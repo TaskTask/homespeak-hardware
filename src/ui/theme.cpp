@@ -95,8 +95,12 @@ lv_obj_t* ui_label(lv_obj_t* parent, const lv_font_t* font, lv_color_t color, co
 }
 
 lv_obj_t* ui_icon(lv_obj_t* parent, int px, uint32_t mdi, lv_color_t color) {
-  const std::string s = mdi ? utf8_encode(mdi) : std::string();
-  lv_obj_t* l = ui_label(parent, ui_icon_font(px), color, s.c_str());
+  const lv_font_t* font = ui_icon_font(px);
+  // An icon missing from the font (a 4 MB board's subset) draws as nothing, not as a box.
+  lv_font_glyph_dsc_t dsc;
+  const bool have = mdi != 0 && lv_font_get_glyph_dsc(font, &dsc, mdi, 0);
+  const std::string s = have ? utf8_encode(mdi) : std::string();
+  lv_obj_t* l = ui_label(parent, font, color, s.c_str());
   lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE);
   return l;
 }

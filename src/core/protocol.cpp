@@ -36,6 +36,8 @@ CmdKind kind_of(std::string_view kw) {
       {"color", CmdKind::Color},
       {"statusUpdate", CmdKind::StatusUpdate},
       {"notify", CmdKind::Notify},
+      {"sectionUpd", CmdKind::SectionUpd},
+      {"trendUpd", CmdKind::TrendUpd},
   };
   for (const auto& e : kTable) {
     if (kw == e.name) return e.kind;

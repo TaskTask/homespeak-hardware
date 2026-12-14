@@ -64,3 +64,6 @@ upload-network video-off video-outline view-dashboard view-grid view-list vpn wa
 water-alert water-outline water-pump weather-cloudy-alert weather-hazy weather-night-partly-cloudy
 weather-partly-rainy weather-partly-snowy weather-sunny-alert web webcam web-off wifi wifi-alert wifi-off
 wifi-strength-1 wifi-strength-2 wifi-strength-3 wifi-strength-4 wifi-strength-off-outline wrench
+
+# The lab wall screen's example config (docs/lab-wall-screen.md) and the entity icons it shows
+battery-charging-high battery-charging battery-high clock-time-five clock-outline

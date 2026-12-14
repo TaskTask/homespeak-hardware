@@ -325,6 +325,109 @@ static void test_entityupd_under_popup_updates_card() {
   TEST_ASSERT_EQUAL_STRING("1", st.list().items[0].value.c_str());
 }
 
+static void data_page(PanelState& st) {
+  st.apply(parse_command("pageType~cardData"));
+  st.apply(parse_command("entityUpd~Servers~delete~~~~~~button~navigate.net~\xEE\x84\x95~65535~~~"
+                         "top-bottom~0~3~1~3~navigate.problems~2~stats~status"));
+}
+
+static void test_data_header() {
+  PanelState st;
+  data_page(st);
+  TEST_ASSERT_TRUE(st.ready());
+  const DataPage& d = st.data();
+  TEST_ASSERT_EQUAL_STRING("Servers", d.title.c_str());
+  TEST_ASSERT_TRUE(d.prev.entity.empty());
+  TEST_ASSERT_EQUAL_STRING("navigate.net", d.next.entity.c_str());
+  TEST_ASSERT_EQUAL_STRING("top-bottom", d.layout.c_str());
+  TEST_ASSERT_EQUAL(0, d.page);
+  TEST_ASSERT_EQUAL(3, d.pages);
+  TEST_ASSERT_EQUAL(1, d.problems);
+  TEST_ASSERT_EQUAL(3, d.problem_level);
+  TEST_ASSERT_EQUAL_STRING("navigate.problems", d.problems_target.c_str());
+  TEST_ASSERT_EQUAL(2, static_cast<int>(d.sections.size()));
+  TEST_ASSERT_EQUAL_STRING("status", d.sections[1].type.c_str());
+  TEST_ASSERT_TRUE(d.sections[1].items.empty());
+}
+
+static void test_data_sections_and_trends() {
+  PanelState st;
+  data_page(st);
+  const uint32_t rev = st.revision();
+  st.apply(parse_command("sectionUpd~0~stats~~~4~2~sensor.cpu~\xEE\x84\x95~CPU~23~%~16 cores~0~1~"
+                         "sensor.mem~~Memory~71~%~45 of 64 GB~1~0"));
+  st.apply(parse_command("sectionUpd~1~status~VMs~1 of 2 up~2~2~binary_sensor.a~up~ha~up 12 d~"
+                         "binary_sensor.b~down~plex~for 14 min"));
+  st.apply(parse_command("trendUpd~0~0~0~100~0,128,,255,300"));
+  TEST_ASSERT_EQUAL(rev, st.revision());  // section updates do not rebuild the page
+  const DataPage& d = st.data();
+  const DataSection& s0 = d.sections[0];
+  TEST_ASSERT_EQUAL(4, s0.columns);
+  TEST_ASSERT_EQUAL(2, static_cast<int>(s0.items.size()));
+  TEST_ASSERT_EQUAL_STRING("CPU", s0.items[0].label.c_str());
+  TEST_ASSERT_EQUAL_STRING("23", s0.items[0].value.c_str());
+  TEST_ASSERT_EQUAL_STRING("%", s0.items[0].unit.c_str());
+  TEST_ASSERT_EQUAL_STRING("16 cores", s0.items[0].sub.c_str());
+  TEST_ASSERT_EQUAL(0, s0.items[0].level);
+  TEST_ASSERT_TRUE(s0.items[0].trend);
+  TEST_ASSERT_TRUE(s0.items[0].icon != 0);
+  TEST_ASSERT_EQUAL(1, s0.items[1].level);
+  TEST_ASSERT_FALSE(s0.items[1].trend);
+  TEST_ASSERT_EQUAL(1, static_cast<int>(s0.trends.size()));
+  const DataTrend& t = s0.trends[0];
+  TEST_ASSERT_EQUAL_STRING("100", t.hi.c_str());
+  TEST_ASSERT_EQUAL(5, static_cast<int>(t.points.size()));
+  TEST_ASSERT_EQUAL(128, t.points[1]);
+  TEST_ASSERT_EQUAL(-1, t.points[2]);
+  TEST_ASSERT_EQUAL(255, t.points[4]);  // clamped
+  const DataSection& s1 = d.sections[1];
+  TEST_ASSERT_EQUAL_STRING("VMs", s1.title.c_str());
+  TEST_ASSERT_EQUAL_STRING("1 of 2 up", s1.summary.c_str());
+  TEST_ASSERT_EQUAL_STRING("down", s1.items[1].state.c_str());
+  TEST_ASSERT_EQUAL_STRING("plex", s1.items[1].label.c_str());
+  TEST_ASSERT_EQUAL_STRING("for 14 min", s1.items[1].sub.c_str());
+  TEST_ASSERT_TRUE(s1.rev > s0.rev || s0.rev > s1.rev);
+}
+
+static void test_data_gauge_alerts_trend_items() {
+  PanelState st;
+  st.apply(parse_command("pageType~cardData"));
+  st.apply(parse_command("entityUpd~Net~delete~~~~~~delete~~~~~~grid~1~3~0~0~~3~gauge~alerts~trend"));
+  st.apply(parse_command("sectionUpd~0~gauge~UPS~~0~1~sensor.load~Load~27~%~11 min~270~0"));
+  st.apply(parse_command("sectionUpd~1~alerts~Problems~~0~1~binary_sensor.x~critical~Gate offline~14 min"));
+  st.apply(parse_command("sectionUpd~2~trend~~-24h~0~1~sensor.rtt~~Ping~12~ms~peak 40~avg 11~"));
+  const DataPage& d = st.data();
+  TEST_ASSERT_EQUAL(270, d.sections[0].items[0].permille);
+  TEST_ASSERT_EQUAL_STRING("11 min", d.sections[0].items[0].sub.c_str());
+  TEST_ASSERT_EQUAL_STRING("critical", d.sections[1].items[0].state.c_str());
+  TEST_ASSERT_EQUAL_STRING("Gate offline", d.sections[1].items[0].label.c_str());
+  TEST_ASSERT_EQUAL_STRING("peak 40", d.sections[2].items[0].sub.c_str());
+  TEST_ASSERT_EQUAL_STRING("avg 11", d.sections[2].items[0].stat2.c_str());
+  TEST_ASSERT_EQUAL(-1, d.sections[2].items[0].level);
+}
+
+static void test_data_header_keeps_items_and_new_page_clears() {
+  PanelState st;
+  data_page(st);
+  st.apply(parse_command("sectionUpd~1~status~VMs~~0~1~binary_sensor.a~up~ha~"));
+  // The badge changes: the header comes again, the sections keep their items.
+  st.apply(parse_command("entityUpd~Servers~delete~~~~~~delete~~~~~~top-bottom~0~3~0~0~~2~stats~status"));
+  TEST_ASSERT_EQUAL(1, static_cast<int>(st.data().sections[1].items.size()));
+  // A mismatched or out-of-range section is ignored.
+  st.apply(parse_command("sectionUpd~1~gauge~X~~0~0"));
+  st.apply(parse_command("sectionUpd~7~status~X~~0~0"));
+  st.apply(parse_command("trendUpd~9~0~0~1~1,2"));
+  TEST_ASSERT_EQUAL_STRING("VMs", st.data().sections[1].title.c_str());
+  // A new view of a data page starts empty.
+  st.apply(parse_command("pageType~cardData"));
+  TEST_ASSERT_FALSE(st.ready());
+  TEST_ASSERT_TRUE(st.data().sections.empty());
+  // Section updates for another card type are ignored.
+  st.apply(parse_command("pageType~cardEntities"));
+  st.apply(parse_command("sectionUpd~0~stats~~~0~0"));
+  TEST_ASSERT_TRUE(st.data().sections.empty());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_glyph_maps_pua_and_strips_font_suffix);
@@ -347,5 +450,9 @@ int main(int, char**) {
   RUN_TEST(test_page_startup);
   RUN_TEST(test_notify);
   RUN_TEST(test_entityupd_under_popup_updates_card);
+  RUN_TEST(test_data_header);
+  RUN_TEST(test_data_sections_and_trends);
+  RUN_TEST(test_data_gauge_alerts_trend_items);
+  RUN_TEST(test_data_header_keeps_items_and_new_page_clears);
   return UNITY_END();
 }

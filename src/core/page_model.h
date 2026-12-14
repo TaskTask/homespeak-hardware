@@ -102,6 +102,46 @@ struct Notify {
   uint32_t timeout_s = 0;
 };
 
+// cardData: a read-only data page (stat tiles, status lists, trends, gauges, problems). The add-on
+// sends the page's header and section list in entityUpd, each section's items in sectionUpd, and
+// sparkline points in trendUpd; only what changed is sent again. See docs/lab-wall-screen.md.
+struct DataItem {
+  std::string entity;
+  uint32_t icon = 0;
+  std::string label;   // stats/gauge/trend label, status name, alert title
+  std::string value, unit;
+  std::string sub;     // stats/gauge sub-line, status detail, alert sub-line, trend first stat
+  std::string stat2;   // trend second stat
+  std::string state;   // status: up, warn, down, unknown; alerts: critical, serious, warning, note
+  int level = -1;      // -1 none, 0 ok, 1 warning, 2 serious, 3 critical
+  int permille = -1;   // gauge fill, 0..1000
+  bool trend = false;  // stats: has a sparkline
+};
+
+struct DataTrend {
+  std::string lo, hi;
+  std::vector<int16_t> points;  // 0..255, -1 = no data at that point
+};
+
+struct DataSection {
+  std::string type;  // stats, status, trend, gauge, alerts
+  std::string title, summary;
+  int columns = 0;   // 0 = automatic
+  std::vector<DataItem> items;
+  std::vector<DataTrend> trends;  // by item index
+  uint32_t rev = 0;  // bumps on any change to this section
+};
+
+struct DataPage {
+  std::string title;
+  NavButton prev, next;
+  std::string layout;  // full, top-bottom, columns, columns-60, grid
+  int page = -1, pages = 0;
+  int problems = 0, problem_level = 0;
+  std::string problems_target;  // navigate.<card> holding the problems list
+  std::vector<DataSection> sections;
+};
+
 struct Dimmode {
   uint8_t dim_pct = 10;
   uint8_t active_pct = 100;
@@ -136,6 +176,7 @@ class PanelState {
   const PopupLight& light() const { return light_; }
   const PopupShutter& shutter() const { return shutter_; }
   const Notify& notify() const { return notify_; }
+  const DataPage& data() const { return data_; }
   const Dimmode& dimmode() const { return dim_; }
   uint32_t timeout_s() const { return timeout_s_; }
   bool has_timeout() const { return has_timeout_; }
@@ -145,6 +186,9 @@ class PanelState {
   void apply_page(const std::string& p);
   void apply_entity_upd(const std::vector<std::string>& f);
   void apply_detail(const std::vector<std::string>& f);
+  void apply_data_header(const std::vector<std::string>& f);
+  void apply_section(const std::vector<std::string>& f);
+  void apply_trend(const std::vector<std::string>& f);
   void bump() { ++rev_; }
 
   std::string page_;
@@ -160,6 +204,8 @@ class PanelState {
   PopupLight light_;
   PopupShutter shutter_;
   Notify notify_;
+  DataPage data_;
+  uint32_t section_rev_ = 0;
   Dimmode dim_;
   uint32_t timeout_s_ = 20;
   bool has_timeout_ = false;

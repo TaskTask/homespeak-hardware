@@ -43,6 +43,9 @@ const NavButton* nav_for(lv_dir_t dir) {
   if (p == "cardThermo") {
     prev = &g_st->thermo().prev;
     next = &g_st->thermo().next;
+  } else if (p == "cardData") {
+    prev = &g_st->data().prev;
+    next = &g_st->data().next;
   } else if (p.rfind("card", 0) == 0) {
     prev = &g_st->list().prev;
     next = &g_st->list().next;
@@ -103,6 +106,8 @@ void rebuild() {
     ui::build_card_list(scr);
   } else if (page == "cardThermo") {
     ui::build_thermo(scr);
+  } else if (page == "cardData") {
+    ui::build_data(scr);
   } else if (page == "popupLight") {
     ui::build_popup_light(scr);
   } else if (page == "popupShutter") {
@@ -194,7 +199,9 @@ void render(uint32_t now_ms, bool even_under_finger) {
     g_clock_rev = g_st->clock_revision();
     if (g_built_page == "screensaver") ui::update_screensaver_clock();
     if (ui::home_shown()) ui::update_home_clock();
+    if (ui::data_shown()) ui::update_data_clock();
   }
+  if (g_built_page == "cardData") ui::data_loop();  // one section at a time, without a rebuild
   ui::thermo_loop(now_ms);  // a pending setpoint is sent even after leaving the page
   if (g_built_page == "popupNotify") ui::notify_loop(now_ms);
 }

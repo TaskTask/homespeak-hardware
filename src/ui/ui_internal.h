@@ -57,5 +57,10 @@ void build_notify(lv_obj_t* scr);
 void voice_screen_hooks(lv_obj_t* scr);
 void voice_home_hooks(lv_obj_t* scr, lv_obj_t* clock);
 void notify_loop(uint32_t now_ms);
+// cardData (ui/card_data.cpp): the page, its section-by-section updates, and its header clock.
+void build_data(lv_obj_t* scr);
+bool data_shown();
+void data_loop();
+void update_data_clock();
 
 }  // namespace ui

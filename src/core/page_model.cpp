@@ -92,6 +92,12 @@ void PanelState::apply(const Command& c) {
     case CmdKind::PageType:
       if (!f.empty() && !f[0].empty()) apply_page(f[0]);
       break;
+    case CmdKind::SectionUpd:
+      apply_section(f);
+      break;
+    case CmdKind::TrendUpd:
+      apply_trend(f);
+      break;
     case CmdKind::EntityUpd:
       apply_entity_upd(f);
       break;
@@ -165,12 +171,18 @@ void PanelState::apply_page(const std::string& p) {
     card_page_ = p;
     card_ready_ = p == "screensaver" || p == "pageStartup";
     detail_entity_.clear();
+    // A new data page view starts empty; the add-on sends it whole again.
+    if (p == "cardData") data_ = DataPage{};
   }
   bump();
 }
 
 void PanelState::apply_entity_upd(const std::vector<std::string>& f) {
   if (f.size() < 1 + kNavFields) return;
+  if (card_page_ == "cardData") {
+    apply_data_header(f);
+    return;
+  }
   if (card_page_ == "cardThermo") {
     if (f.size() < kThermoFields) return;
     Thermo t;
@@ -283,6 +295,115 @@ void PanelState::apply_detail(const std::vector<std::string>& f) {
   }
   detail_ready_ = true;
   bump();
+}
+
+void PanelState::apply_data_header(const std::vector<std::string>& f) {
+  constexpr size_t kHead = 1 + kNavFields;  // title + nav
+  if (f.size() < kHead + 8) return;
+  DataPage d;
+  d.title = f[0];
+  d.prev = parse_nav(f, 1);
+  d.next = parse_nav(f, 7);
+  size_t i = kHead;
+  d.layout = f[i++];
+  d.page = to_int(f[i++], -1);
+  d.pages = to_int(f[i++], 0);
+  d.problems = to_int(f[i++], 0);
+  d.problem_level = to_int(f[i++], 0);
+  d.problems_target = f[i++];
+  const int n = to_int(f[i++], 0);
+  for (int k = 0; k < n && k < 4 && i < f.size(); ++k, ++i) {
+    DataSection sec;
+    sec.type = f[i];
+    // The same section list as before keeps its items: a header change (the problem badge) must not
+    // blank the page until every section is sent again.
+    if (static_cast<size_t>(k) < data_.sections.size() && data_.sections[k].type == sec.type) {
+      sec = std::move(data_.sections[k]);
+    }
+    d.sections.push_back(std::move(sec));
+  }
+  data_ = std::move(d);
+  card_ready_ = true;
+  bump();
+}
+
+void PanelState::apply_section(const std::vector<std::string>& f) {
+  if (card_page_ != "cardData" || f.size() < 6) return;
+  const int index = to_int(f[0], -1);
+  if (index < 0 || static_cast<size_t>(index) >= data_.sections.size()) return;
+  DataSection& sec = data_.sections[index];
+  if (f[1] != sec.type) return;
+  sec.title = f[2];
+  sec.summary = f[3];
+  sec.columns = to_int(f[4], 0);
+  const int n = to_int(f[5], 0);
+  size_t per = 0;
+  if (sec.type == "stats") per = 8;
+  if (sec.type == "status" || sec.type == "alerts") per = 4;
+  if (sec.type == "gauge") per = 7;
+  if (sec.type == "trend") per = 8;
+  if (per == 0 || n < 0) return;
+  std::vector<DataItem> items;
+  for (int k = 0; k < n && 6 + (k + 1) * per <= f.size(); ++k) {
+    const size_t i = 6 + k * per;
+    DataItem it;
+    it.entity = f[i];
+    if (sec.type == "stats" || sec.type == "trend") {
+      it.icon = parse_glyph(f[i + 1]).mdi;
+      it.label = f[i + 2];
+      it.value = f[i + 3];
+      it.unit = f[i + 4];
+      it.sub = f[i + 5];
+      if (sec.type == "stats") {
+        it.level = to_int(f[i + 6], -1);
+        it.trend = f[i + 7] == "1";
+      } else {
+        it.stat2 = f[i + 6];
+        it.level = to_int(f[i + 7], -1);
+      }
+    } else if (sec.type == "status") {
+      it.state = f[i + 1];
+      it.label = f[i + 2];
+      it.sub = f[i + 3];
+    } else if (sec.type == "alerts") {
+      it.state = f[i + 1];
+      it.label = f[i + 2];
+      it.sub = f[i + 3];
+    } else {  // gauge
+      it.label = f[i + 1];
+      it.value = f[i + 2];
+      it.unit = f[i + 3];
+      it.sub = f[i + 4];
+      it.permille = to_int(f[i + 5], -1);
+      it.level = to_int(f[i + 6], -1);
+    }
+    items.push_back(std::move(it));
+  }
+  sec.items = std::move(items);
+  sec.rev = ++section_rev_;
+}
+
+void PanelState::apply_trend(const std::vector<std::string>& f) {
+  if (card_page_ != "cardData" || f.size() < 5) return;
+  const int index = to_int(f[0], -1);
+  const int item = to_int(f[1], -1);
+  if (index < 0 || static_cast<size_t>(index) >= data_.sections.size() || item < 0 || item > 16) return;
+  DataSection& sec = data_.sections[index];
+  if (sec.trends.size() <= static_cast<size_t>(item)) sec.trends.resize(item + 1);
+  DataTrend t;
+  t.lo = f[2];
+  t.hi = f[3];
+  const std::string& csv = f[4];
+  size_t start = 0;
+  while (!csv.empty() && start <= csv.size() && t.points.size() < 240) {
+    size_t comma = csv.find(',', start);
+    if (comma == std::string::npos) comma = csv.size();
+    const int v = to_int(std::string_view(csv).substr(start, comma - start), -1);
+    t.points.push_back(static_cast<int16_t>(v < 0 ? -1 : (v > 255 ? 255 : v)));
+    start = comma + 1;
+  }
+  sec.trends[item] = std::move(t);
+  sec.rev = ++section_rev_;
 }
 
 void PanelState::open_detail(std::string_view page, std::string_view entity) {

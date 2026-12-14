@@ -176,7 +176,7 @@ written from documents and not yet seen on hardware:
 
 The lab wall screen: the basic CrowPanel 7.0 (DIS08070H, ESP32-S3-WROOM-1-**N4R8**: 4 MB flash, 8 MB octal PSRAM;
 7" 800×480 RGB panel, GT911 touch), not the CrowPanel *Advance* 7.0. Build env `crowpanel-7` (`-DNS_BOARD_CROWPANEL_7`).
-The pages proposed for it are in [lab-wall-screen.md](lab-wall-screen.md).
+Its data pages are described in [lab-wall-screen.md](lab-wall-screen.md).
 
 Sources: the `crowpanel-7` build of rgregg/marina-board-screen (`firmware/src/main.cpp`, runs on this board, tested
 on a v3.0), Elecrow's wiki page for the 7.0" HMI display, and Elecrow's forum.

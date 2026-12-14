@@ -23,6 +23,8 @@ enum class CmdKind {
   Color,
   StatusUpdate,
   Notify,
+  SectionUpd,  // cardData: one section's items
+  TrendUpd,    // cardData: one sparkline's points
   Unknown
 };
 
