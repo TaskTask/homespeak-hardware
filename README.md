@@ -68,8 +68,16 @@ python3 scripts/ota_upload.py --password-file ~/.nightstand-admin <board-ip> .pi
 NIGHTSTAND_ADMIN_PASSWORD=... python3 scripts/ota_upload.py <board-ip> .pio/build/nightstand/firmware.bin
 ```
 
-The board reboots into the new image; if it does not reach MQTT within 3 minutes the previous image boots again
-(Wi-Fi, for a board whose MQTT settings are not filled in yet).
+The script refuses an image built for another board (each image carries a `NSBOARD=<board>;` marker, compared with
+the board's `GET /info`), and the board checks it again. Add `--wait` to follow the update until the board has
+confirmed it or rolled back. A board still on firmware from before these checks has no `/info`: pass
+`--first-update` once, after checking the image yourself.
+
+The board reboots into the new image on trial. It is kept once it has been healthy for 60 s without a break (MQTT
+connected, plus the voice link on a voice screen; Wi-Fi for a board whose MQTT settings are not filled in yet).
+A crash or reset before that, or no confirmation within 5 minutes, boots the previous image again. The retained
+boot report on `tele/<panel>/boot` says which happened. Details and the test procedure:
+[docs/ota-rollback.md](docs/ota-rollback.md).
 
 ## Security
 
@@ -102,8 +110,9 @@ The board reboots into the new image; if it does not reach MQTT within 3 minutes
   same way, while the assistant only says a short summary (nightstand-voice's `show_recipe` sends it as `recipe`).
   If noise opens the mic after an answer and nothing is heard, the answer stays as it was. The token is
   kept like the MQTT password: blank keeps it only while the URL is unchanged.
-- OTA: a new image must boot and reach MQTT within 3 minutes or the previous image boots again (a board
-  with no MQTT settings yet only has to reach Wi-Fi).
+- OTA: a new image must stay healthy (MQTT, and the voice link on a voice screen) for 60 s, within 5 minutes
+  and without a reset, or the previous image boots again (a board with no MQTT settings yet only has to reach
+  Wi-Fi). Images for another board are refused.
 - **Out of scope:** signed OTA images, secure boot and flash encryption. Anyone with the admin password, or
   USB access to the board, can install any firmware; the MQTT and Wi-Fi passwords in NVS are readable over
   USB. Plain MQTT (no TLS) is used.

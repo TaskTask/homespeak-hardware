@@ -129,6 +129,11 @@ Decision: A.
 - **Backlight to HA:** publish the duty actually applied as a % sensor (`sensor.<panel>_backlight`, on
   `tele/<panel>/backlight`, 0 when the backlight is off), with or without a light sensor. It goes out on any
   change of a whole point, at most once a second so a smoothed fade doesn't flood the broker, and every 30 s.
+- **Boot report to HA:** retained JSON on `tele/<panel>/boot` (`fw`, `board`, `reset`, `partition`, `ota`,
+  `rolled_back`, `rolled_back_from`, `bootloader`), published at every MQTT session and when a fresh image is
+  confirmed. HA gets three diagnostic sensors from it: Firmware, Last restart and Firmware update (`pending`,
+  `valid`, `usb`, or `new` for a bootloader without rollback), with the whole report as attributes. A rolled-back update
+  shows as `rolled_back: true`. See [ota-rollback.md](ota-rollback.md).
 - **Tap to wake:** the first touch on the screensaver, a dimmed screen, or (with the screensaver disabled) a
   page left alone past the timeout only wakes it. That is the standard
   NSPanel behavior; keep it. *(Claude's call)* The rule also covers an active page that the light sensor has

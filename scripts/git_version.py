@@ -18,4 +18,9 @@ def detect_version():
 
 
 version = detect_version().replace('"', "")
+# The OTA rollback test builds (platformio.ini nightstand-test-*) say so in their version, so a rollback from one
+# reads as such in the boot report.
+pioenv = env.subst("$PIOENV")
+if "-test-" in pioenv:
+    version += "+" + pioenv.split("-test-", 1)[1]
 env.Append(BUILD_FLAGS=[f'-DNS_FIRMWARE_VERSION=\\"{version}\\"'])

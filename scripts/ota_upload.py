@@ -10,20 +10,75 @@ $NIGHTSTAND_ADMIN_PASSWORD, else from $NIGHTSTAND_ADMIN_TOKEN.
 
 It GETs /update first to fetch a digest challenge, so the POST carries the firmware on its first
 try: an empty unauthenticated POST to /update resets the board. Needs only the standard library.
+
+Before uploading it checks the image's board marker (NSBOARD=<board>;) against the board's GET /info, and
+refuses a mismatch; the board checks again itself. With --wait it then follows /info until the new image is
+confirmed (60 s healthy) or the board has rolled back to the previous one (exit status 2).
 """
 import argparse
 import hashlib
+import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 import uuid
+
+MARKER = re.compile(rb"NSBOARD=([a-z0-9.\-]{1,32});")
+
+
+def image_board(data: bytes) -> str:
+    boards = {m.group(1).decode() for m in MARKER.finditer(data)}
+    if not boards:
+        sys.exit("the image has no board marker: not a nightstand-screen build with board checks")
+    if len(boards) > 1:
+        sys.exit(f"the image names more than one board: {sorted(boards)}")
+    return boards.pop()
+
+
+def get_info(host: str):
+    try:
+        with urllib.request.urlopen(f"http://{host}/info", timeout=5) as r:
+            return json.loads(r.read())
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+
+
+def wait_for_verdict(host: str, before: dict, timeout_s: int = 420) -> None:
+    """Follow /info after the upload: the new image confirms itself or the old one comes back."""
+    print("waiting for the board to confirm the new image or roll back ...")
+    deadline = time.time() + timeout_s
+    seen_pending = False
+    while time.time() < deadline:
+        time.sleep(5)
+        info = get_info(host)
+        if info is None:
+            continue
+        if info.get("ota") == "pending":
+            if not seen_pending:
+                print(f"  running {info.get('fw')} on trial")
+            seen_pending = True
+            continue
+        if info.get("rolled_back"):
+            print(f"ROLLED BACK: {info.get('rolled_back_from')} failed; running {info.get('fw')} again "
+                  f"(reset {info.get('reset')})")
+            sys.exit(2)
+        if seen_pending or info.get("fw") != before.get("fw"):
+            print(f"confirmed: {info.get('fw')} ({info.get('ota')})")
+            return
+    sys.exit("no verdict in time: check the board")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="OTA-upload firmware to a nightstand panel.")
     ap.add_argument("--password-file", help="file whose first line is the admin password")
+    ap.add_argument("--first-update", action="store_true",
+                    help="the board runs firmware from before board checks (no /info): skip comparing boards, "
+                         "so make sure the image is the right one")
+    ap.add_argument("--wait", action="store_true",
+                    help="after the upload, wait until the image is confirmed or rolled back")
     ap.add_argument("host")
     ap.add_argument("firmware")
     args = ap.parse_args()
@@ -37,6 +92,21 @@ def main() -> None:
     if not pw:
         sys.exit("no admin password: set NIGHTSTAND_ADMIN_PASSWORD or pass --password-file")
     url = f"http://{host}/update"
+
+    with open(path, "rb") as fh:
+        data = fh.read()
+    board = image_board(data)
+    before = get_info(host)
+    if before is None:
+        if not args.first_update:
+            sys.exit(f"no /info from {host}: it runs firmware from before board checks. Check the image is "
+                     f"for that board (this one is for {board}) and pass --first-update")
+        print(f"{host}: no /info (older firmware); image is for {board}, not compared")
+        before = {}
+    elif before.get("board") != board:
+        sys.exit(f"refusing: the image is for {board}, {host} is {before.get('board')}")
+    else:
+        print(f"{host}: {before.get('board')} running {before.get('fw')}; image is for {board}")
 
     try:
         urllib.request.urlopen(url, timeout=10)
@@ -60,8 +130,6 @@ def main() -> None:
     if opaque:
         auth += f', opaque="{opaque}"'
 
-    with open(path, "rb") as fh:
-        data = fh.read()
     b = uuid.uuid4().hex
     body = (f"--{b}\r\nContent-Disposition: form-data; name=\"update\"; filename=\"firmware.bin\"\r\n"
             f"Content-Type: application/octet-stream\r\n\r\n").encode() + data + f"\r\n--{b}--\r\n".encode()
@@ -74,6 +142,8 @@ def main() -> None:
     except urllib.error.HTTPError as e:
         print("HTTP", e.code, e.read()[:300].decode(errors="replace"))
         sys.exit(1)
+    if args.wait:
+        wait_for_verdict(host, before)
 
 
 if __name__ == "__main__":

@@ -6,9 +6,16 @@
 // loop, so Update.write runs on the loop task's internal-RAM stack.
 void ota_web_setup(WebServer& server);
 bool ota_in_progress();
-// Uploads need the admin digest auth and are refused while the running image is
-// still unconfirmed. Rollback guard: an unconfirmed image (first boot after OTA) is marked valid once
-// healthy within 3 minutes (MQTT connected; Wi-Fi up when MQTT is not
-// configured yet, see ota_image_healthy), else the previous image boots.
+// Uploads need the admin digest auth, are refused while the running image is still unconfirmed, and are refused
+// when the image's board marker names another board (core/ota_guard.h). GET /info (no auth) returns the boot
+// report.
+//
+// Rollback guard: a fresh image (first boot after OTA, ESP-IDF pending-verify) is marked valid once it has been
+// healthy for 60 s without a break (MQTT connected, plus the voice link on a voice screen; Wi-Fi when MQTT is not
+// configured yet, see ota_image_healthy). A reset before that boots the previous image (the bootloader does it);
+// no confirmation within 5 minutes rolls back from a timer, even if loop() is stuck.
+// ota_rollback_begin() also publishes the boot report, retained on tele/<panel>/boot.
 void ota_rollback_begin();
 void ota_rollback_check(bool healthy);
+// Why the board last restarted: poweron, software, panic, task_wdt, int_wdt, brownout, ...
+const char* ota_reset_reason_name();

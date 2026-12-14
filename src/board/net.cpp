@@ -34,6 +34,9 @@ void (*g_on_payload)(std::string_view) = nullptr;
 WiFiClient g_tcp;
 PubSubClient g_mqtt(g_tcp);
 std::string g_send_topic, g_recv_topic, g_lwt_topic, g_lux_topic, g_backlight_topic, g_image_topic, g_client_id;
+std::string g_boot_topic;
+std::string g_boot_report;  // retained on tele/<panel>/boot (board/ota.cpp); g_mu
+bool g_boot_new = false;    // g_mu: (re)publish it
 
 std::mutex g_mu;
 std::deque<std::string> g_in;   // net task -> main
@@ -84,7 +87,20 @@ void publish_sensor_discovery(const std::string& id, const char* name, const std
   g_mqtt.publish(("homeassistant/sensor/" + id + "/config").c_str(), j.c_str(), true);
 }
 
+// A text sensor read out of the boot report; the whole report is its attributes.
+void publish_boot_discovery(const char* suffix, const char* name, const char* field, const char* icon) {
+  const std::string id = g_cfg.panel + suffix;
+  std::string j = "{\"name\":\"" + std::string(name) + "\",\"unique_id\":\"" + id + "\",\"object_id\":\"" + id +
+                  "\",\"state_topic\":\"" + g_boot_topic + "\",\"value_template\":\"{{ value_json." + field +
+                  " }}\",\"json_attributes_topic\":\"" + g_boot_topic + "\",\"icon\":\"" + icon +
+                  "\",\"entity_category\":\"diagnostic\"," + device_block();
+  g_mqtt.publish(("homeassistant/sensor/" + id + "/config").c_str(), j.c_str(), true);
+}
+
 void publish_discovery() {
+  publish_boot_discovery("_firmware", "Firmware", "fw", "mdi:chip");
+  publish_boot_discovery("_last_reset", "Last restart", "reset", "mdi:restart-alert");
+  publish_boot_discovery("_ota", "Firmware update", "ota", "mdi:update");
   if (g_lux_present) {
     publish_sensor_discovery(g_cfg.panel + "_lux", "Illuminance", g_lux_topic,
                              "\"device_class\":\"illuminance\",\"unit_of_measurement\":\"lx\",");
@@ -104,6 +120,10 @@ bool mqtt_connect() {
   g_mqtt.subscribe(g_send_topic.c_str());
   g_mqtt.subscribe(g_image_topic.c_str());
   publish_discovery();
+  {
+    std::lock_guard<std::mutex> lock(g_mu);
+    g_boot_new = true;  // every session: the broker may have lost the retained copy
+  }
   Serial.println("[net] mqtt connected");
   return true;
 }
@@ -167,14 +187,18 @@ void net_task(void*) {
       std::deque<std::string> out;
       float lux = -1.f;
       bool lux_new = false;
+      std::string boot;
       {
         std::lock_guard<std::mutex> lock(g_mu);
         out.swap(g_out);
+        if (g_boot_new) boot = g_boot_report;
+        g_boot_new = false;
         lux = g_lux;
         lux_new = g_lux_new;
         g_lux_new = false;
       }
       for (const auto& m : out) g_mqtt.publish(g_recv_topic.c_str(), m.c_str());
+      if (!boot.empty()) g_mqtt.publish(g_boot_topic.c_str(), boot.c_str(), true);
       if (lux_new && lux >= 0.f && lux_report.should_publish(lux, millis())) {
         char buf[16];
         snprintf(buf, sizeof(buf), "%.2f", lux);
@@ -204,6 +228,7 @@ void net_begin(const PanelConfig& cfg, void (*on_payload)(std::string_view)) {
   g_lwt_topic = lwt_topic(cfg);
   g_lux_topic = "tele/" + cfg.panel + "/lux";
   g_backlight_topic = "tele/" + cfg.panel + "/backlight";
+  g_boot_topic = "tele/" + cfg.panel + "/boot";
   g_image_topic = image_topic(cfg);
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
@@ -262,5 +287,11 @@ void net_publish_lux(float lux) {
 }
 
 void net_report_backlight(uint8_t duty) { g_backlight_duty = duty; }
+
+void net_set_boot_report(const std::string& json) {
+  std::lock_guard<std::mutex> lock(g_mu);
+  g_boot_report = json;
+  g_boot_new = true;
+}
 
 std::string net_ip() { return g_ip; }

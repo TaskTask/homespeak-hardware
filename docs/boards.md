@@ -17,11 +17,13 @@ pio run -e nightstand-7b -t upload            # first flash over USB (7B: the "U
 pio run -e crowpanel-7                        # CrowPanel 7.0 firmware (4 MB flash)
 ```
 
-After the first flash every board updates over Wi-Fi with `scripts/ota_upload.py` (see the README). **Send each
-board its own image.** The OTA page does not check which board an image was built for. A 4.3" image on the 7B
-(or the reverse) boots with the wrong panel pins and a dark screen, but it still reaches Wi-Fi and MQTT, so the
-3-minute rollback does not save you: recover with a USB flash. The boot log names the
-board (`[boot] nightstand-screen <version> (waveshare-7b) ...`).
+After the first flash every board updates over Wi-Fi with `scripts/ota_upload.py` (see the README). Each image
+carries its board's marker (`NSBOARD=sunton-4.3;`, `waveshare-7b`, `crowpanel-7`; `NS_BOARD_ID` in
+`src/core/screen.h`), and both the script and `/update` refuse an image for another board. That matters because a
+4.3" image on the 7B (or the reverse) boots with the wrong panel pins and a dark screen but still reaches Wi-Fi and
+MQTT, so rollback ([ota-rollback.md](ota-rollback.md)) would keep it. Firmware from before the marker accepts any
+image, so check the first update to it by hand. The boot log names the board
+(`[boot] nightstand-screen <version> (waveshare-7b) ...`).
 
 ## Waveshare ESP32-S3-Touch-LCD-7B
 
@@ -170,7 +172,7 @@ written from documents and not yet seen on hardware:
 8. **BOOT wipe:** hold BOOT just after power-on for 3 s: dark screen, then "Settings erased".
 9. **Power:** runs from J9 at 5 V off the plinth socket; measure current at full brightness (Waveshare: about
    350 mA) and check the rail under a Wi-Fi burst (no brown-out resets in the log).
-10. **OTA:** one OTA of a new `nightstand-7b` build, and the 3-minute rollback check.
+10. **OTA:** one OTA of a new `nightstand-7b` build, and the rollback check ([ota-rollback.md](ota-rollback.md)).
 
 ## Elecrow CrowPanel 7.0 (basic)
 
@@ -235,4 +237,4 @@ of this build (WebSockets client and the voice overlay; the wall screen has no m
 4. Backlight: on at boot; `POST /dark?s=30` turns it off and a tap wakes it.
 5. Setup: the Wi-Fi portal screen (QR code fits), then the "Finish setup" page; BOOT held just after power-on
    erases the settings (the screen stays dark while it is held, as on the 7B).
-6. One OTA of a new `crowpanel-7` build and the 3-minute rollback check.
+6. One OTA of a new `crowpanel-7` build and the rollback check ([ota-rollback.md](ota-rollback.md)).

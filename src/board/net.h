@@ -22,4 +22,7 @@ void net_set_lux_sensor_present(bool present);
 void net_publish_lux(float lux);
 // The backlight duty actually applied (0-255); call every pass. Published as a % sensor, debounced.
 void net_report_backlight(uint8_t duty);
+// The boot report (core/ota_guard.h), retained on tele/<panel>/boot: published once MQTT is up, again on every new
+// session and whenever it changes. HA gets diagnostic sensors Firmware, Last restart and Firmware update from it.
+void net_set_boot_report(const std::string& json);
 std::string net_ip();

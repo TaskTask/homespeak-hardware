@@ -1,0 +1,86 @@
+# OTA rollback
+
+An over-the-air update that crashes, hangs or never gets back online puts the previous image back by itself. It
+uses ESP-IDF's app rollback, which this firmware's bootloader and sdkconfig already have
+(`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`, `CONFIG_APP_ROLLBACK_ENABLE=y`). No eFuse, anti-rollback, secure boot
+or flash encryption is involved, and none should be turned on.
+
+## Why it did not work before
+
+Arduino-ESP32's `initArduino()` marks a fresh OTA image valid *before `setup()`* unless the sketch defines
+`verifyRollbackLater()` returning true. This firmware did not, so every image was confirmed on its first boot,
+the guard in `src/board/ota.cpp` never saw a pending image, and e84f0e4's crash loop on voice_dev (a reset every
+2 s, before MQTT) kept going until a USB reflash. `src/board/ota.cpp` now defines it (`extern "C"`: the core's
+weak default is a C symbol; `nm firmware.elf | grep verifyRollbackLater` shows `T`, not `W`).
+
+## How it works
+
+1. `/update` writes the image to the other OTA slot. Before `Update.end()` makes it bootable, it checks the
+   image's board marker (`NSBOARD=<board>;`, `core/ota_guard.h`) and refuses (409) an image for another board, or
+   one with no marker. `scripts/ota_upload.py` makes the same check before sending.
+2. The uploading image notes the new image's version in NVS (`ota`/`trying`) and reboots. The bootloader boots
+   the new image as *pending verify*. The new image logs `[ota] new image pending verification ...`, rewrites
+   the note with its full version, and starts a 5-minute `esp_timer`. This also happens in setup mode, so an
+   update that lost the settings rolls back too.
+3. It is confirmed (`esp_ota_mark_app_valid_cancel_rollback`) once it has been healthy for 60 s without a break
+   (`OtaConfirmGate`). Healthy means MQTT connected, plus the voice link on a voice screen
+   (`ota_image_healthy` in `core/panel_config.h`); a board without MQTT settings only needs Wi-Fi.
+   Log: `[ota] image confirmed after 60 s healthy (ESP_OK)`.
+4. Otherwise:
+   - **Any reset before confirmation** (panic, watchdog, brownout, a crash loop, also a power cut or a
+     restart from the settings page): on the next boot the bootloader finds the image still pending, marks it
+     aborted and boots the previous slot.
+   - **Never healthy:** at 5 minutes the timer (it runs on the esp_timer task, so a stuck `loop()` does not stop
+     it) logs `[ota] not healthy within 300 s, rolling back` and calls
+     `esp_ota_mark_app_invalid_rollback_and_reboot()`.
+5. The previous image finds the NVS note and an aborted slot, logs `[ota] ROLLED BACK: <failed version> failed
+   to confirm, running <version> again`, and reports it.
+6. While an image is on trial `/update` refuses another upload (409): writing over the other slot would destroy
+   the last known good image.
+
+A voice screen whose voice server is down during an update rolls a good image back. That costs nothing but a
+retry.
+
+## Boot report
+
+Retained on `tele/<panel>/boot`, logged as `[ota] boot report {...}`, and served without auth at `GET /info`:
+
+```json
+{"fw":"<git describe>","board":"sunton-4.3","reset":"panic","partition":"ota_0","ota":"valid",
+ "rolled_back":true,"rolled_back_from":"<failed version>","bootloader":"v5.5.2"}
+```
+
+- `ota`: `pending` (on trial), `valid` (an OTA image, confirmed), `usb` (flashed over USB, nothing to confirm),
+  `new` (the bootloader does not do rollback: flash that board over USB once), or `unknown`.
+- `reset`: `esp_reset_reason()`, the same as `reset=` in the startup event.
+- `bootloader`: the IDF version in the bootloader's description, empty if it has none (an old bootloader).
+
+HA discovery adds three diagnostic sensors per panel: Firmware, Last restart and Firmware update, each with the
+whole report as attributes.
+
+## Room for two images
+
+| Board (env) | Flash | OTA slots | Image |
+|---|---|---|---|
+| Sunton 4.3" (`nightstand`), incl. the voice screens | 16 MB | 2 × 6.25 MB | 3.03 MB (48 %) |
+| Waveshare 7B (`nightstand-7b`) | 16 MB | 2 × 6.25 MB | 3.02 MB (48 %) |
+| CrowPanel 7.0 (`crowpanel-7`, lab wall) | 4 MB | 2 × 1.94 MB | 1.84 MB (94.9 %, about 102 KB left) |
+
+The CrowPanel is the tight one. An image that outgrows its slot cannot be sent over the air at all.
+
+## Testing on a spare screen
+
+Two deliberately bad 4.3" builds exist for this. Never install them on a screen in use:
+
+- `pio run -e nightstand-test-panic` aborts 2 s into `loop()` on every boot.
+- `pio run -e nightstand-test-never-healthy` runs normally but never counts as healthy.
+
+Procedure, on a screen with USB attached so a failure costs nothing:
+
+1. USB-flash the good build: `pio run -e nightstand -t upload`. A USB flash boots as valid (not on trial).
+2. OTA the good build again (`scripts/ota_upload.py --wait ...`). This checks the confirm path: pending, then
+   `[ota] image confirmed after 60 s healthy`.
+3. OTA `.pio/build/nightstand-test-panic/firmware.bin`. Expect `[ota] new image pending verification`, then
+   `[ota] TEST BUILD: panicking on purpose` and a panic. The next boot runs the good version again with
+   `reset panic` and `[ota] ROLLED BACK: ...`, and the boot report has `"rolled_back":true`.
+4. Optional: OTA `nightstand-test-never-healthy`. It rolls back at 5 minutes with `reset software`.

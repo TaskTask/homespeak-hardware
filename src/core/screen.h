@@ -15,7 +15,7 @@ constexpr int kDisplayWidth = 1024;
 constexpr int kDisplayHeight = 600;
 constexpr int kEuScaleNum = 15;  // 320 EU -> 600 px
 constexpr int kEuScaleDen = 8;
-constexpr const char* kBoardName = "waveshare-7b";
+#define NS_BOARD_ID "waveshare-7b"
 #else
 // The 4.3" Sunton and the 7" CrowPanel share the 800x480 geometry.
 constexpr int kDisplayWidth = 800;
@@ -23,11 +23,15 @@ constexpr int kDisplayHeight = 480;
 constexpr int kEuScaleNum = 3;  // 320 EU -> 480 px
 constexpr int kEuScaleDen = 2;
 #if defined(NS_BOARD_CROWPANEL_7)
-constexpr const char* kBoardName = "crowpanel-7";
+#define NS_BOARD_ID "crowpanel-7"
 #else
-constexpr const char* kBoardName = "sunton-4.3";
+#define NS_BOARD_ID "sunton-4.3"
 #endif
 #endif
+
+// The board's name: the boot log, the startup event, HA's device model, and the firmware image's board
+// marker (core/ota_guard.h), which /update and scripts/ota_upload.py check before installing an image.
+constexpr const char* kBoardName = NS_BOARD_ID;
 
 constexpr int kEuWidth = 480;
 constexpr int kEuHeight = 320;

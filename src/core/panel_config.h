@@ -29,9 +29,11 @@ std::optional<std::string> validate(const PanelConfig& c);
 // complete runs Wi-Fi only, serving the (password-protected) LAN settings page until it is finished.
 bool config_complete(const PanelConfig& c);
 
-// What a fresh OTA image must reach before it is confirmed: MQTT when it is configured, else Wi-Fi
-// (a board that simply has no MQTT settings yet must not roll back).
-bool ota_image_healthy(const PanelConfig& c, bool wifi_up, bool mqtt_up);
+// What a fresh OTA image must reach before it is confirmed (core/ota_guard.h holds it there for a minute):
+// MQTT when it is configured, else Wi-Fi (a board that simply has no MQTT settings yet must not roll back);
+// on a voice screen (voice configured) also the voice link.
+bool ota_image_healthy(const PanelConfig& c, bool wifi_up, bool mqtt_up, bool voice_on = false,
+                       bool voice_up = false);
 
 std::string send_topic(const PanelConfig& c);  // cmnd/<panel>/CustomSend
 std::string recv_topic(const PanelConfig& c);  // tele/<panel>/RESULT

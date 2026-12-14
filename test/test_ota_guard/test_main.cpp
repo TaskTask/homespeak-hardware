@@ -1,0 +1,145 @@
+#include <unity.h>
+
+#include <cstring>
+#include <string>
+
+#include "core/ota_guard.h"
+#include "core/panel_config.h"
+
+void setUp() {}
+void tearDown() {}
+
+namespace {
+
+PanelConfig complete() {
+  PanelConfig c;
+  c.wifi_ssid = "net";
+  c.mqtt_host = "broker";
+  c.panel = "voice_dev";
+  c.admin_pass = "admin-secret";
+  return c;
+}
+
+void feed(BoardMarkerScanner& s, const std::string& bytes) {
+  s.feed(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size());
+}
+
+// The image arrives in chunks of `chunk` bytes, as /update receives it.
+BoardMarkerScanner scan(const std::string& image, size_t chunk) {
+  BoardMarkerScanner s;
+  for (size_t i = 0; i < image.size(); i += chunk) feed(s, image.substr(i, chunk));
+  return s;
+}
+
+}  // namespace
+
+static void test_health_needs_voice_on_voice_screens() {
+  TEST_ASSERT_TRUE(ota_image_healthy(complete(), true, true));
+  TEST_ASSERT_FALSE(ota_image_healthy(complete(), true, true, true, false));  // voice screen, link down
+  TEST_ASSERT_TRUE(ota_image_healthy(complete(), true, true, true, true));
+  TEST_ASSERT_FALSE(ota_image_healthy(complete(), true, false, true, true));  // MQTT down
+  // Wi-Fi only (no MQTT settings yet): voice cannot be configured, Wi-Fi is enough.
+  PanelConfig wifi_only = complete();
+  wifi_only.mqtt_host.clear();
+  wifi_only.panel.clear();
+  TEST_ASSERT_TRUE(ota_image_healthy(wifi_only, true, false, true, false));
+}
+
+static void test_gate_needs_a_minute_without_a_break() {
+  OtaConfirmGate g;
+  TEST_ASSERT_FALSE(g.update(false, 0));
+  TEST_ASSERT_FALSE(g.update(true, 1000));
+  TEST_ASSERT_FALSE(g.update(true, 60999));
+  TEST_ASSERT_TRUE(g.update(true, 61000));
+}
+
+static void test_gate_restarts_after_a_drop() {
+  OtaConfirmGate g;
+  TEST_ASSERT_FALSE(g.update(true, 0));
+  TEST_ASSERT_FALSE(g.update(true, 59000));
+  TEST_ASSERT_FALSE(g.update(false, 59500));  // MQTT dropped just before the minute
+  TEST_ASSERT_FALSE(g.update(true, 60000));
+  TEST_ASSERT_FALSE(g.update(true, 119999));
+  TEST_ASSERT_TRUE(g.update(true, 120000));
+}
+
+static void test_gate_survives_millis_wrap() {
+  OtaConfirmGate g(1000);
+  TEST_ASSERT_FALSE(g.update(true, 0xFFFFFF00u));
+  TEST_ASSERT_FALSE(g.update(true, 0x100u));
+  TEST_ASSERT_TRUE(g.update(true, 0x2F0u));
+}
+
+static void test_marker_found_across_chunks() {
+  const std::string image = std::string(1000, '\xAA') + "NSBOARD=sunton-4.3;" + std::string(1000, '\0');
+  for (size_t chunk : {1u, 3u, 7u, 1436u}) {
+    const BoardMarkerScanner s = scan(image, chunk);
+    TEST_ASSERT_EQUAL_STRING("sunton-4.3", s.board().c_str());
+    TEST_ASSERT_FALSE(s.conflict());
+    TEST_ASSERT_EQUAL_STRING("", board_marker_problem(s, "sunton-4.3").c_str());
+  }
+}
+
+static void test_marker_ignores_the_bare_prefix_and_junk() {
+  // The scanner's own prefix constant (NUL-terminated), a format string, a near miss, a repeated N.
+  std::string image("NSBOARD=\0", 9);
+  image += "NSBOARD=%s;NSBOARD=;NSBOARDX=a;NNSBOARD=crowpanel-7;";
+  const BoardMarkerScanner s = scan(image, 5);
+  TEST_ASSERT_EQUAL_STRING("crowpanel-7", s.board().c_str());
+  TEST_ASSERT_FALSE(s.conflict());
+}
+
+static void test_wrong_board_missing_and_conflicting_markers() {
+  BoardMarkerScanner s;
+  feed(s, "...NSBOARD=waveshare-7b;...");
+  TEST_ASSERT_EQUAL_STRING("the image is for waveshare-7b, this board is sunton-4.3",
+                           board_marker_problem(s, "sunton-4.3").c_str());
+
+  BoardMarkerScanner none;
+  feed(none, "an image from before board markers");
+  TEST_ASSERT_TRUE(board_marker_problem(none, "sunton-4.3").find("no board marker") != std::string::npos);
+
+  BoardMarkerScanner two;
+  feed(two, "NSBOARD=sunton-4.3;NSBOARD=crowpanel-7;");
+  TEST_ASSERT_TRUE(two.conflict());
+  TEST_ASSERT_FALSE(board_marker_problem(two, "sunton-4.3").empty());
+
+  BoardMarkerScanner same_twice;
+  feed(same_twice, "NSBOARD=sunton-4.3;NSBOARD=sunton-4.3;");
+  TEST_ASSERT_FALSE(same_twice.conflict());
+
+  same_twice.reset();
+  TEST_ASSERT_EQUAL_STRING("", same_twice.board().c_str());
+}
+
+static void test_boot_report_json() {
+  BootReport r;
+  r.fw = "v1.2-3-gabc";
+  r.board = "sunton-4.3";
+  r.reset = "panic";
+  r.partition = "ota_0";
+  r.ota = "valid";
+  r.bootloader = "v5.5.2";
+  TEST_ASSERT_EQUAL_STRING(
+      "{\"fw\":\"v1.2-3-gabc\",\"board\":\"sunton-4.3\",\"reset\":\"panic\",\"partition\":\"ota_0\","
+      "\"ota\":\"valid\",\"rolled_back\":false,\"bootloader\":\"v5.5.2\"}",
+      boot_report_json(r).c_str());
+  r.rolled_back_from = "v1.2-4-gdef";
+  TEST_ASSERT_EQUAL_STRING(
+      "{\"fw\":\"v1.2-3-gabc\",\"board\":\"sunton-4.3\",\"reset\":\"panic\",\"partition\":\"ota_0\","
+      "\"ota\":\"valid\",\"rolled_back\":true,\"rolled_back_from\":\"v1.2-4-gdef\",\"bootloader\":\"v5.5.2\"}",
+      boot_report_json(r).c_str());
+}
+
+int main(int, char**) {
+  UNITY_BEGIN();
+  RUN_TEST(test_health_needs_voice_on_voice_screens);
+  RUN_TEST(test_gate_needs_a_minute_without_a_break);
+  RUN_TEST(test_gate_restarts_after_a_drop);
+  RUN_TEST(test_gate_survives_millis_wrap);
+  RUN_TEST(test_marker_found_across_chunks);
+  RUN_TEST(test_marker_ignores_the_bare_prefix_and_junk);
+  RUN_TEST(test_wrong_board_missing_and_conflicting_markers);
+  RUN_TEST(test_boot_report_json);
+  return UNITY_END();
+}

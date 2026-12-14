@@ -3,20 +3,39 @@
 #include <Arduino.h>
 #include <Update.h>
 #include <WiFi.h>
+#include <Preferences.h>
 #include <esp_heap_caps.h>
 #include <esp_ota_ops.h>
+#include <esp_system.h>
+#include <esp_timer.h>
 
 #include "board/display.h"
+#include "board/net.h"
 #include "board/portal.h"
+#include "core/ota_guard.h"
+#include "core/screen.h"
+
+#ifndef NS_FIRMWARE_VERSION
+#define NS_FIRMWARE_VERSION "dev"
+#endif
+
+// The board marker (core/ota_guard.h): in every image, and what /update expects to find in a new one.
+extern "C" __attribute__((used)) const char kNsBoardMarker[] = "NSBOARD=" NS_BOARD_ID ";";
+
+// Arduino-ESP32's initArduino() marks a pending OTA image valid before setup() unless this says to wait. Without
+// it every new image was confirmed on its first boot and could never roll back (voice_dev, e84f0e4). C linkage:
+// the core's weak default is a C symbol.
+extern "C" bool verifyRollbackLater() { return true; }
 
 namespace {
 
 bool s_in_progress = false;
 bool s_failed = false;
+String s_error;
 uint32_t s_reboot_at_ms = 0;
+BoardMarkerScanner s_marker;
+
 bool s_rollback_armed = false;
-uint32_t s_rollback_start_ms = 0;
-constexpr uint32_t kRollbackTimeoutMs = 180000;
 // WebServer reads an upload byte by byte and silently aborts it (closing the socket with data unread: the
 // uploader sees a broken pipe) when no byte arrives for the client timeout, 5 s by default. Writing the image
 // to flash stalls Wi-Fi long enough for TCP retransmit backoff to open gaps longer than that, so a real image
@@ -24,6 +43,40 @@ constexpr uint32_t kRollbackTimeoutMs = 180000;
 constexpr uint32_t kUploadReadTimeoutMs = 30000;
 uint32_t s_last_chunk_ms = 0;
 uint32_t s_longest_gap_ms = 0;
+OtaConfirmGate s_gate;
+esp_timer_handle_t s_deadline = nullptr;
+BootReport s_report;
+
+constexpr const char* kNvsNs = "ota";
+constexpr const char* kNvsTrying = "trying";  // the version on trial, kept until it is confirmed
+
+const char* my_board() { return kNsBoardMarker + 8; }  // past "NSBOARD="; ends at the ';'
+
+std::string board_name() {
+  const char* b = my_board();
+  return std::string(b, strcspn(b, ";"));
+}
+
+void on_deadline(void*) {
+  // esp_timer task: runs even when loop() is stuck.
+  Serial.printf("[ota] not healthy within %u s, rolling back\n", static_cast<unsigned>(kOtaDeadlineMs / 1000));
+  const esp_err_t err = esp_ota_mark_app_invalid_rollback_and_reboot();
+  Serial.printf("[ota] rollback failed: %s\n", esp_err_to_name(err));  // only returns on failure
+}
+
+void publish_report() { net_set_boot_report(boot_report_json(s_report)); }
+
+// Note the image about to go on trial, so that if it dies before its own setup() can (a crash early in boot), the
+// image that boots instead still knows it was a rollback. The new image replaces this with its full version.
+void note_trial_from_upload() {
+  esp_app_desc_t desc;
+  const esp_partition_t* next = esp_ota_get_boot_partition();
+  const bool have_desc = next != nullptr && esp_ota_get_partition_description(next, &desc) == ESP_OK;
+  Preferences nvs;
+  if (!nvs.begin(kNvsNs, false)) return;
+  nvs.putString(kNvsTrying, have_desc ? desc.version : "the uploaded image");
+  nvs.end();
+}
 
 const char kForm[] PROGMEM =
     "<!DOCTYPE html><html><head><meta charset=utf-8><meta name=viewport "
@@ -101,6 +154,10 @@ void ota_web_setup(WebServer& server) {
           server.send(409, "text/plain", "running image not confirmed yet; try again once it is online");
           return;
         }
+        if (!s_error.isEmpty()) {
+          server.send(409, "text/plain", "refused: " + s_error);
+          return;
+        }
         const bool ok = !s_failed && !Update.hasError();
         server.send(ok ? 200 : 500, "text/html",
                     ok ? "<html><body><h3>Update OK, rebooting.</h3></body></html>"
@@ -111,6 +168,8 @@ void ota_web_setup(WebServer& server) {
         HTTPUpload& up = server.upload();
         if (up.status == UPLOAD_FILE_START) {
           s_failed = false;
+          s_error = "";
+          s_marker.reset();
           // Authenticate before writing anything. Rollback is never cancelled here:
           // the new image confirms itself once it has booted and reached MQTT.
           if (!portal_request_allowed(true) || s_rollback_armed) {
@@ -128,13 +187,25 @@ void ota_web_setup(WebServer& server) {
           const uint32_t now = millis();
           if (now - s_last_chunk_ms > s_longest_gap_ms) s_longest_gap_ms = now - s_last_chunk_ms;
           s_last_chunk_ms = now;
+          if (!s_failed) s_marker.feed(up.buf, up.currentSize);
           if (!s_failed && Update.write(up.buf, up.currentSize) != up.currentSize) {
             s_failed = true;
             Serial.printf("[ota] write failed at %u bytes: %s\n", up.totalSize, Update.errorString());
           }
         } else if (up.status == UPLOAD_FILE_END) {
           if (!s_in_progress) return;
+          if (!s_failed) {
+            // Check the board before Update.end() makes the image bootable.
+            const std::string problem = board_marker_problem(s_marker, board_name());
+            if (!problem.empty()) {
+              s_error = problem.c_str();
+              s_failed = true;
+              Update.abort();
+              Serial.printf("[ota] refused: %s\n", problem.c_str());
+            }
+          }
           if (!s_failed && !Update.end(true)) s_failed = true;
+          if (!s_failed) note_trial_from_upload();
           Serial.printf("[ota] end %u bytes %s (longest gap between chunks %u ms)\n", up.totalSize,
                         s_failed ? "FAILED" : "ok", s_longest_gap_ms);
           s_in_progress = false;
@@ -146,6 +217,10 @@ void ota_web_setup(WebServer& server) {
           s_in_progress = false;
         }
       });
+  // Unauthenticated, for scripts/ota_upload.py: which board this is, what runs, and whether it is still on trial.
+  server.on("/info", HTTP_GET, [&server]() {
+    server.send(200, "application/json", boot_report_json(s_report).c_str());
+  });
   server.on("/screenshot", HTTP_GET, [&server]() {
     if (!portal_guard(false)) return;
     handle_screenshot(server);
@@ -159,25 +234,101 @@ bool ota_in_progress() {
   return s_in_progress;
 }
 
-void ota_rollback_begin() {
-  esp_ota_img_states_t state;
-  const esp_partition_t* running = esp_ota_get_running_partition();
-  if (running != nullptr && esp_ota_get_state_partition(running, &state) == ESP_OK &&
-      state == ESP_OTA_IMG_PENDING_VERIFY) {
-    s_rollback_armed = true;
-    s_rollback_start_ms = millis();
-    Serial.println("[ota] new image pending verification");
+const char* ota_reset_reason_name() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "poweron";
+    case ESP_RST_EXT: return "external";
+    case ESP_RST_SW: return "software";
+    case ESP_RST_PANIC: return "panic";
+    case ESP_RST_INT_WDT: return "int_wdt";
+    case ESP_RST_TASK_WDT: return "task_wdt";
+    case ESP_RST_WDT: return "wdt";
+    case ESP_RST_DEEPSLEEP: return "deepsleep";
+    case ESP_RST_BROWNOUT: return "brownout";
+    case ESP_RST_SDIO: return "sdio";
+    case ESP_RST_USB: return "usb";
+    case ESP_RST_JTAG: return "jtag";
+    default: return "unknown";
   }
 }
 
-void ota_rollback_check(bool healthy) {
-  if (!s_rollback_armed) return;
-  if (healthy) {
-    esp_ota_mark_app_valid_cancel_rollback();
-    s_rollback_armed = false;
-    Serial.println("[ota] image confirmed");
-  } else if (millis() - s_rollback_start_ms > kRollbackTimeoutMs) {
-    Serial.println("[ota] not healthy in time, rolling back");
-    esp_ota_mark_app_invalid_rollback_and_reboot();
+void ota_rollback_begin() {
+  s_report.fw = NS_FIRMWARE_VERSION;
+  s_report.board = board_name();
+  s_report.reset = ota_reset_reason_name();
+  s_report.ota = "unknown";
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  if (running != nullptr) s_report.partition = running->label;
+  esp_bootloader_desc_t bl;
+  if (esp_ota_get_bootloader_description(nullptr, &bl) == ESP_OK) s_report.bootloader = bl.idf_ver;
+
+  esp_ota_img_states_t state;
+  const bool have_state = running != nullptr && esp_ota_get_state_partition(running, &state) == ESP_OK;
+  Preferences nvs;
+  const bool nvs_ok = nvs.begin(kNvsNs, false);
+  if (have_state && state == ESP_OTA_IMG_PENDING_VERIFY) {
+    s_report.ota = "pending";
+    s_rollback_armed = true;
+    // Remember what is on trial: if it fails, the previous image boots and reports it.
+    if (nvs_ok) nvs.putString(kNvsTrying, NS_FIRMWARE_VERSION);
+    const esp_timer_create_args_t args = {.callback = on_deadline, .arg = nullptr,
+                                          .dispatch_method = ESP_TIMER_TASK, .name = "ota_deadline",
+                                          .skip_unhandled_events = false};
+    if (esp_timer_create(&args, &s_deadline) == ESP_OK) {
+      esp_timer_start_once(s_deadline, static_cast<uint64_t>(kOtaDeadlineMs) * 1000ULL);
+    }
+    Serial.printf("[ota] new image pending verification: confirmed after %u s healthy, else rolled back at %u s\n",
+                  static_cast<unsigned>(kOtaStableMs / 1000), static_cast<unsigned>(kOtaDeadlineMs / 1000));
+  } else {
+    if (have_state && state == ESP_OTA_IMG_VALID) s_report.ota = "valid";
+    // A USB flash (boot_app0.bin) leaves the slot with no OTA state: it boots as good, nothing on trial.
+    if (have_state && state == ESP_OTA_IMG_UNDEFINED) s_report.ota = "usb";
+    // ESP_OTA_IMG_NEW on a running image: the bootloader does not do rollback, so a bad update cannot undo itself.
+    if (have_state && state == ESP_OTA_IMG_NEW) {
+      s_report.ota = "new";
+      Serial.println("[ota] WARNING: this bootloader does not support rollback (flash it over USB once)");
+    }
+    if (nvs_ok && nvs.isKey(kNvsTrying)) {
+      const String tried = nvs.getString(kNvsTrying);
+      // The note outlives only an image that never confirmed (confirming removes it first), so with an aborted
+      // slot this boot is the rollback, even back to the same version.
+      if (esp_ota_get_last_invalid_partition() != nullptr) {
+        s_report.rolled_back_from = tried.c_str();
+        Serial.printf("[ota] ROLLED BACK: %s failed to confirm, running %s again\n", tried.c_str(),
+                      NS_FIRMWARE_VERSION);
+      }
+      nvs.remove(kNvsTrying);
+    }
   }
+  if (nvs_ok) nvs.end();
+  Serial.printf("[ota] boot report %s\n", boot_report_json(s_report).c_str());
+  publish_report();
 }
+
+void ota_rollback_check(bool healthy) {
+#ifdef NS_TEST_PANIC_AFTER_MS
+  // Test build: crash-loops like e84f0e4 did, so the bootloader must boot the previous image.
+  if (millis() > NS_TEST_PANIC_AFTER_MS) {
+    Serial.println("[ota] TEST BUILD: panicking on purpose");
+    abort();
+  }
+#endif
+  if (!s_rollback_armed) return;
+#ifdef NS_TEST_NEVER_HEALTHY
+  healthy = false;  // test build: an image that never gets healthy must roll back at the deadline
+#endif
+  if (!s_gate.update(healthy, millis())) return;
+  if (s_deadline != nullptr) esp_timer_stop(s_deadline);
+  Preferences nvs;
+  if (nvs.begin(kNvsNs, false)) {
+    nvs.remove(kNvsTrying);  // before confirming: a confirmed image must never look like a failed one
+    nvs.end();
+  }
+  const esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
+  s_rollback_armed = false;
+  s_report.ota = err == ESP_OK ? "valid" : "unknown";
+  Serial.printf("[ota] image confirmed after %u s healthy (%s)\n", static_cast<unsigned>(kOtaStableMs / 1000),
+                esp_err_to_name(err));
+  publish_report();
+}
+

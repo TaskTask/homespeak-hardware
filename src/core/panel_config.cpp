@@ -46,8 +46,9 @@ bool config_complete(const PanelConfig& c) {
   return !validate(c).has_value() && !c.mqtt_host.empty() && !c.panel.empty();
 }
 
-bool ota_image_healthy(const PanelConfig& c, bool wifi_up, bool mqtt_up) {
-  return config_complete(c) ? mqtt_up : wifi_up;
+bool ota_image_healthy(const PanelConfig& c, bool wifi_up, bool mqtt_up, bool voice_on, bool voice_up) {
+  if (!config_complete(c)) return wifi_up;
+  return mqtt_up && (!voice_on || voice_up);
 }
 
 std::string send_topic(const PanelConfig& c) { return "cmnd/" + c.panel + "/CustomSend"; }
