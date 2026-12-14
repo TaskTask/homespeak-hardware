@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <esp_mac.h>
+#include <esp_heap_caps.h>
 #include <lvgl.h>
 
 #include <ctime>
@@ -506,6 +507,18 @@ void setup() {
 }
 
 void loop() {
+  {  // DIAGNOSTIC (branch diag/e84f0e4-heap only): find heap corruption near where it happens
+    static uint32_t last_check = 0;
+    if (millis() - last_check >= 100) {
+      last_check = millis();
+      if (!heap_caps_check_integrity_all(true)) {
+        Serial.printf("[diag] HEAP CORRUPT at %lu ms (page %s)\n", static_cast<unsigned long>(millis()),
+                      g_state.page().c_str());
+        Serial.flush();
+        abort();
+      }
+    }
+  }
   portal_loop();
   if (ota_in_progress()) return;
   if (g_setup_mode) {
