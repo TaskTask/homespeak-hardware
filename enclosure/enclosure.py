@@ -3,7 +3,10 @@
 --sensor=slots|skin|open picks the cover over the light sensor (default plinth.SENS_COVER, "slots"); the default export
 also writes the other covers' plinth bodies as nightstand_plinth_sensor-<cover>.stl.
 --voice exports the voice plinth (plinth_voice.py: ReSpeaker Lite + speaker) to out/voice/, with stand-ins of the
-parts inside it for render_voice.py."""
+parts inside it for render_voice.py.
+The default export also writes the 7-inch slab (slab7.py, for the Waveshare ESP32-S3-Touch-LCD-7B) next to the 4.3-inch
+one: nightstand_7b_bezel.stl and nightstand_7b_back.stl. The plinth is the same for both slabs.
+--7b writes only the 7-inch slab's STLs, plus the stand-ins render_7b.py needs (out/7b/standins/)."""
 import os
 import sys
 
@@ -59,6 +62,7 @@ def export(out_dir="out"):
             continue                                    # the slab and base don't change with the variants
         _stl(part, os.path.join(out_dir, name + tag + ".stl"))
     if not tag:
+        export_7b(out_dir, with_standins=False)
         # the alternative sensor covers: only the plinth body differs
         for cover in COVERS:
             if cover == DEFAULT_COVER:
@@ -68,6 +72,40 @@ def export(out_dir="out"):
                 _stl(print_parts()["nightstand_plinth"], os.path.join(out_dir, f"nightstand_plinth_sensor-{cover}.stl"))
             finally:
                 pl.SENS_COVER = DEFAULT_COVER
+
+
+PRINT_7B = {"bezel": "nightstand_7b_bezel", "back": "nightstand_7b_back"}
+
+
+def print_parts_7b():
+    """The 7-inch slab in print orientation: bezel front face down, back cover back face down (as the 4.3-inch)."""
+    import slab7 as s7
+    sl = s7.build()
+    bez = sl["bezel"].translate((0, 0, -s7.Z_F))
+    bk = sl["back"].rotate((0, 0, 0), (1, 0, 0), 180)
+    bk = bk.translate((0, 0, -bk.val().BoundingBox().zmin))
+    return {PRINT_7B["bezel"]: bez, PRINT_7B["back"]: bk}
+
+
+def export_7b(out_dir="out", with_standins=True):
+    """The 7-inch slab's STLs (print orientation) into out_dir, and for render_7b.py its parts and stand-ins in the
+    slab's board frame (out_dir/7b/standins/board/) and on the plinth in the desk frame (.../standins/desk/)."""
+    import slab7 as s7
+    os.makedirs(out_dir, exist_ok=True)
+    for name, part in print_parts_7b().items():
+        _stl(part, os.path.join(out_dir, name + ".stl"))
+    if not with_standins:
+        return
+    out_dir = os.path.join(out_dir, "7b")
+    parts = {**s7.build(), **s7.standins()}
+    pp = pl.build()
+    for frame in ("board", "desk"):
+        sd = os.path.join(out_dir, "standins", frame)
+        os.makedirs(sd, exist_ok=True)
+        for name, part in parts.items():
+            _stl(part if frame == "board" else pl.to_desk(part), os.path.join(sd, name + ".stl"))
+    for name, part in pp.items():
+        _stl(part, os.path.join(out_dir, "standins", "desk", name + ".stl"))
 
 
 def render_covers(out_dir="out"):
@@ -183,6 +221,10 @@ if __name__ == "__main__":
         import plinth_voice as pv
         args = [x for x in sys.argv[1:] if not x.startswith("--")]
         pv.export(args[0] if args else os.path.join("out", "voice"))
+        sys.exit(0)
+    if "--7b" in sys.argv:
+        args = [x for x in sys.argv[1:] if not x.startswith("--")]
+        export_7b(args[0] if args else "out")
         sys.exit(0)
     if "--cable" in sys.argv:
         pl.REAR_EXIT = "cable"

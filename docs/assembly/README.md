@@ -5,6 +5,7 @@ screen enclosure (the "slab"), and a bezel opening sized to the lit picture. Eve
 on a render of the real print files, numbered where it goes. The design notes behind the plinth are in
 [`docs/plinth-two-piece.md`](../plinth-two-piece.md).
 For the voice plinth (ReSpeaker Lite and speaker), see [`docs/voice-plinth.md`](../voice-plinth.md).
+For the 7-inch slab (Waveshare ESP32-S3-Touch-LCD-7B) on this same plinth, see [`docs/slab-7b.md`](../slab-7b.md).
 
 ![Assembled nightstand screen on its plinth](img/hero.png)
 

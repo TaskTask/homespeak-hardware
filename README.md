@@ -10,7 +10,8 @@ then goes off (dark room) or eases up; without a sensor it eases up to the add-o
 Status: early bring-up. See [docs/design.md](docs/design.md) and [docs/plan.md](docs/plan.md).
 
 The 3D-printed enclosure (a screen "slab" on a weighted plinth) is modelled in CadQuery under `enclosure/`.
-To build one, follow the [assembly guide](docs/assembly/README.md).
+To build one, follow the [assembly guide](docs/assembly/README.md); the 7" Waveshare board's slab, on the same plinth,
+is in [docs/slab-7b.md](docs/slab-7b.md).
 
 ## Supported boards
 
