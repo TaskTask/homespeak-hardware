@@ -87,8 +87,10 @@ code.
 
 ## Power and the clock
 
-Always on: the panel's config sets `sleepTimeout: 0` (the firmware never goes to the screensaver) and
-`sleepBrightness`/`screenBrightness` 100. The CrowPanel's backlight is on/off only (boards.md), so any non-zero
+Always on: the panel's config sets `screensaver: {disable: true}` (the add-on starts the panel on its first
+card instead of the screensaver clock), `sleepTimeout: 0` (the firmware never goes to the screensaver) and
+`sleepBrightness`/`screenBrightness` 100. `sleepTimeout: 0` alone is not enough: without `disable` the add-on puts
+every panel on its screensaver at each startup, so the screen shows only a clock until it is touched. The CrowPanel's backlight is on/off only (boards.md), so any non-zero
 level is fully lit. The header clock is the add-on's `time~`, or the firmware's SNTP fallback.
 
 ## Flash
