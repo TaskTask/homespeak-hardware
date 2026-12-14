@@ -722,6 +722,24 @@ The screen keeps its MQTT link to the NSPanel add-on exactly as it is. Voice is 
   at once. Otherwise it stays 8 s after the turn ends plus reading time for the answer (50 ms a character, at
   most 52 s more), counted from the later of the turn's end and the last touch, so it never goes while a finger
   is on it or soon after. A new question (a new turn, or a follow-up's first words) starts again at the top.
+- **Instructions stay** (Ryan, Dec 14: "for instructions we need to keep instructions on the screen and have some
+  way for the user to scroll and close them"). A final answer that doesn't fit on the screen (measured as drawn, so
+  it depends on the board) or reads as a list of steps (two or more lines starting `1.`, `2)`, `-`, `*`, a bullet
+  or `Step 3`) is *held* when the turn ends (or when a follow-up's first words replace it): it stays on the screen
+  with a close button where the mic was, scrolls by touch, and goes only when the close button is tapped, when
+  "close" / "close that" / "done" is said (the server's `close`), or 15 minutes after the last touch on it
+  (`VoiceState::kHoldMs`, from when it was held if never touched). A tap on it does nothing (a messy hand while
+  cooking must not lose it); holding a finger on it asks something, like the clock does. The screen tells the
+  server with `reading{on}` while one is held, which is what lets "close" and "done" close it.
+  - A new turn shows over it as usual. A turn that ends with no answer (a bare "stop", "stop listening", "never
+    mind", a timeout, or one tapped away) goes straight back to it, scrolled where it was left. Any new answer
+    replaces it (held again if it is long too). A ringing timer or alarm shows over it (the chips stay in the
+    header, the alert turn's announcement shows as usual) and leaves it held. An add-on notification
+    (`popupNotify`) takes the screen while it is up; the held answer comes back after.
+  - The backlight treats a held answer as in use: the add-on's active level under the light sensor rather than
+    the dim (screensaver) level, and in a dark room the readable floor rather than off (the panel never blanks
+    under it). The screensaver may come up beneath it; a touch on the overlay scrolls it instead of leaving the
+    screensaver, and the page header's dead band doesn't apply to the overlay.
 - **Timers:** a small countdown chip in the header area for each running timer; tap it to cancel.
 - **Mute:** a crossed-out mic in the header while muted, on every page.
 - **Sleep sounds:** a tile on the home page under the clock (drawn by the firmware, like the clock: it's not an HA

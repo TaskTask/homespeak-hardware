@@ -39,6 +39,10 @@ class VoiceState {
   // How fast the reply is spoken, for following it on screen: ~150 words a minute.
   static constexpr uint32_t kSpokenCharsPerSec = 15;
   static constexpr int kMaxVolume = 8;
+  // A long reply (instructions, a recipe: one that doesn't fit on the screen, or a list of steps) is held on
+  // the screen after the turn ends, until closed (the close button, or "close"/"done" said to the server) or
+  // until this long after the last touch on it. Change it here.
+  static constexpr uint32_t kHoldMs = 15u * 60u * 1000u;
 
   // One text message from the server. Returns true if anything shown changed. Unknown messages are ignored.
   bool apply(std::string_view json, uint32_t now_ms);
@@ -63,12 +67,32 @@ class VoiceState {
   const std::vector<VoiceSound>& catalog() const { return catalog_; }
   const VoicePlaying& sound() const { return sound_; }
 
-  // Whether the turn overlay (heard / reply / level) is up.
+  // Whether the overlay is up: the turn (heard / reply / level), or a held reply.
   bool overlay_visible(uint32_t now_ms) const;
-  // A tap on the overlay hides it until the next turn.
+  // Only the turn's part of it.
+  bool turn_visible(uint32_t now_ms) const;
+  // A tap on the overlay hides the turn until the next one. A held reply stays (close_held() closes it).
   void dismiss() { dismissed_ = true; ++rev_; }
-  // A finger on the overlay (press, drag, scroll): the linger countdown starts again from now.
+  // A finger on the overlay (press, drag, scroll): the linger countdown, and a held reply's, start again from now.
   void touch(uint32_t now_ms);
+
+  // ---- a held reply (instructions) ----
+  // The UI reports whether the turn's words (heard, notice, reply) overflow the overlay as last drawn.
+  void note_overflow(bool overflows, uint32_t now_ms);
+  // Whether the current reply is long enough to hold: final, and overflowing or a list of steps.
+  bool reply_is_long() const;
+  // Whether a held reply is up (or the open turn's reply will be held when it ends): told to the server
+  // (`reading`), so "close" or "done" can close it.
+  bool reading(uint32_t now_ms) const;
+  // A held reply that hasn't timed out or been closed.
+  bool held(uint32_t now_ms) const;
+  // The overlay shows the held reply (rather than a turn): held, and no turn up or lingering.
+  bool showing_held(uint32_t now_ms) const;
+  const std::string& held_heard() const { return held_heard_; }
+  const std::string& held_reply() const { return held_reply_; }
+  const std::string& held_notice() const { return held_notice_; }
+  // The close button, or the server's `close`: the held reply goes, and so does the turn's (it won't be held).
+  void close_held();
   // How long the overlay stays after the turn ends (or after the last touch): kLingerMs plus reading time.
   uint32_t linger_ms() const;
   // Bumped when a new exchange starts (a new turn, or a follow-up's first words replace the answer):
@@ -114,7 +138,19 @@ class VoiceState {
   double clock_base_s_ = 0;
   uint32_t clock_base_ms_ = 0;
   uint32_t rev_ = 0;
+  // A held reply.
+  bool alert_turn_ = false;  // this turn rang a timer or alarm: its announcement is never held
+  bool overflow_ = false;
+  bool pending_hold_ = false;  // the turn ended with a reply the UI may yet report as overflowing
+  bool hold_ = false;
+  uint32_t hold_touch_ms_ = 0;
+  std::string held_heard_, held_reply_, held_notice_;
+  void turn_ended(uint32_t now_ms);
+  void hold_reply(uint32_t now_ms);
 };
+
+// A reply that reads as a list of steps: two or more lines starting "1." / "2)" / "-" / "*" / "Step 3".
+bool voice_reply_is_steps(std::string_view text);
 
 // Code points in a UTF-8 string.
 size_t voice_utf8_length(std::string_view s);
@@ -130,6 +166,7 @@ std::string voice_msg_sound_play(const std::string& id);
 std::string voice_msg_sound_volume(int level);
 std::string voice_msg_sound_minutes(int minutes);  // 0 clears the sleep timer (n: null)
 std::string voice_msg_timer_cancel(const std::string& id);
+std::string voice_msg_reading(bool on);  // {"t":"reading","on":true}: a held reply is up (or not)
 
 // "mdi:waves" -> its Material Design Icons code point, for the icons the voice catalog uses; 0 if unknown.
 uint32_t voice_icon_cp(std::string_view mdi_name);

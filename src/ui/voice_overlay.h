@@ -13,3 +13,10 @@ void voice_ui_init(VoiceState* state, VoiceSend send);
 void voice_ui_render(uint32_t now_ms);
 // Whether the turn overlay is up (the backlight keeps the panel at its readable floor meanwhile).
 bool voice_ui_wants_screen(uint32_t now_ms);
+// Whether a long reply (instructions) is held on the screen: the backlight treats the panel as in use
+// (the awake level under the light sensor; the readable floor in a dark room, never off), and touches go
+// to it even over the screensaver.
+bool voice_ui_holds_screen(uint32_t now_ms);
+// Whether the overlay or the sounds popup is drawn over the page: a touch is theirs, not the page's
+// (on the screensaver it doesn't leave the screensaver).
+bool voice_ui_covers_screen();

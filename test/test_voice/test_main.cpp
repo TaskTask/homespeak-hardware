@@ -1,5 +1,8 @@
 #include <unity.h>
 
+#include <cstdio>
+#include <string>
+
 #include "core/panel_config.h"
 #include "core/voice_state.h"
 
@@ -264,6 +267,233 @@ static void test_voice_token_kept_only_for_same_server() {
   TEST_ASSERT_EQUAL_STRING("", setup_form_model(stored).voice_token.c_str());
 }
 
+// ---- held replies (instructions) ----
+
+static const uint32_t kHold = VoiceState::kHoldMs;
+
+// One turn: asked, answered (final), spoken, then idle at `end`. The UI reports overflow when `overflows`.
+static void answer(VoiceState& v, int turn, const char* heard, const char* reply, bool overflows, uint32_t start,
+                   uint32_t end) {
+  char buf[256];
+  snprintf(buf, sizeof(buf), R"({"t":"state","phase":"listening","turn":%d})", turn);
+  v.apply(buf, start);
+  snprintf(buf, sizeof(buf), R"({"t":"heard","text":"%s","final":true})", heard);
+  v.apply(buf, start + 100);
+  std::string r = std::string(R"({"t":"reply","final":true,"text":")") + reply + "\"}";
+  v.apply(r, start + 200);
+  v.note_overflow(overflows, start + 250);
+  snprintf(buf, sizeof(buf), R"({"t":"state","phase":"speaking","turn":%d})", turn);
+  v.apply(buf, start + 300);
+  snprintf(buf, sizeof(buf), R"({"t":"state","phase":"idle","turn":%d})", turn);
+  v.apply(buf, end);
+}
+
+static void test_long_reply_held_until_closed() {
+  VoiceState v;
+  connect(v);
+  answer(v, 1, "how do I make rice", "Rinse a cup of rice...", true, 1000, 20000);
+  TEST_ASSERT_TRUE(v.held(20000));
+  TEST_ASSERT_TRUE(v.showing_held(20000));
+  TEST_ASSERT_EQUAL_STRING("Rinse a cup of rice...", v.held_reply().c_str());
+  TEST_ASSERT_EQUAL_STRING("how do I make rice", v.held_heard().c_str());
+  TEST_ASSERT_TRUE(v.reading(20000));
+  // long after the ordinary linger and reading time, still up
+  TEST_ASSERT_TRUE(v.overlay_visible(20000 + VoiceState::kLingerMs + VoiceState::kMaxReadMs + 1000));
+  TEST_ASSERT_TRUE(v.overlay_visible(20000 + kHold - 1));
+  v.close_held();
+  TEST_ASSERT_FALSE(v.overlay_visible(20001));
+  TEST_ASSERT_FALSE(v.reading(20001));
+}
+
+static void test_held_reply_times_out_after_last_touch() {
+  VoiceState v;
+  connect(v);
+  answer(v, 1, "recipe", "Step one...", true, 1000, 10000);
+  v.touch(10000 + kHold - 1000);  // scrolled with a second to spare
+  TEST_ASSERT_TRUE(v.overlay_visible(10000 + kHold + 1000));
+  TEST_ASSERT_TRUE(v.overlay_visible(10000 + 2 * kHold - 1001));
+  TEST_ASSERT_FALSE(v.overlay_visible(10000 + 2 * kHold - 1000));
+  TEST_ASSERT_FALSE(v.reading(10000 + 2 * kHold));
+  v.touch(10000 + 2 * kHold + 5);  // a touch after it timed out doesn't bring it back
+  TEST_ASSERT_FALSE(v.held(10000 + 2 * kHold + 6));
+}
+
+static void test_short_reply_not_held_and_replaces_held() {
+  VoiceState v;
+  connect(v);
+  answer(v, 1, "what time is it", "It's 9:41.", false, 1000, 3000);
+  TEST_ASSERT_FALSE(v.held(3000));
+  TEST_ASSERT_FALSE(v.overlay_visible(3000 + v.linger_ms()));  // as before
+  answer(v, 2, "recipe", "Long recipe", true, 10000, 30000);
+  TEST_ASSERT_TRUE(v.held(30000));
+  answer(v, 3, "what's the weather", "Sunny.", false, 40000, 42000);
+  TEST_ASSERT_FALSE(v.held(42000));  // a new reply replaces it
+  TEST_ASSERT_TRUE(v.overlay_visible(42000));
+  TEST_ASSERT_EQUAL_STRING("Sunny.", v.reply().c_str());
+  TEST_ASSERT_FALSE(v.overlay_visible(42000 + v.linger_ms()));
+}
+
+static void test_new_long_reply_replaces_held() {
+  VoiceState v;
+  connect(v);
+  answer(v, 1, "rice", "Rice recipe", true, 1000, 5000);
+  answer(v, 2, "beans", "Beans recipe", true, 6000, 9000);
+  TEST_ASSERT_EQUAL_STRING("Beans recipe", v.held_reply().c_str());
+  TEST_ASSERT_TRUE(v.showing_held(9000));
+}
+
+static void test_steps_held_even_when_they_fit() {
+  VoiceState v;
+  connect(v);
+  answer(v, 1, "reset the router", "1. Unplug it.\n2. Wait ten seconds.\n3. Plug it back in.", false, 1000, 5000);
+  TEST_ASSERT_TRUE(v.held(5000));
+}
+
+static void test_stop_keeps_held_reply() {
+  VoiceState v;
+  connect(v);
+  answer(v, 1, "recipe", "Long recipe", true, 1000, 5000);
+  // "stop" / "stop listening": the server ends the turn with no reply
+  v.apply(R"({"t":"state","phase":"listening","turn":2})", 6000);
+  TEST_ASSERT_TRUE(v.overlay_visible(6000));
+  TEST_ASSERT_FALSE(v.showing_held(6000));  // the new turn shows over it
+  TEST_ASSERT_TRUE(v.reading(6000));
+  v.apply(R"({"t":"heard","text":"stop","final":true})", 6500);
+  v.apply(R"({"t":"state","phase":"thinking","turn":2})", 6500);
+  v.apply(R"({"t":"state","phase":"idle","turn":2})", 6600);
+  TEST_ASSERT_TRUE(v.held(6600));
+  TEST_ASSERT_TRUE(v.showing_held(6600));  // straight back to it, without the "stop" lingering
+  TEST_ASSERT_EQUAL_STRING("Long recipe", v.held_reply().c_str());
+}
+
+static void test_tap_on_turn_over_held_reply_goes_back_to_it() {
+  VoiceState v;
+  connect(v);
+  answer(v, 1, "recipe", "Long recipe", true, 1000, 5000);
+  v.apply(R"({"t":"state","phase":"listening","turn":2})", 6000);
+  v.dismiss();  // the UI also sends cancel
+  TEST_ASSERT_TRUE(v.showing_held(6001));
+  v.apply(R"({"t":"state","phase":"idle","turn":2})", 6100);
+  TEST_ASSERT_TRUE(v.showing_held(6100));
+}
+
+static void test_alert_turn_keeps_held_reply() {
+  VoiceState v;
+  connect(v);
+  answer(v, 1, "recipe", "Long recipe", true, 1000, 5000);
+  v.apply(R"({"t":"state","phase":"speaking","turn":2})", 60000);
+  v.apply(R"({"t":"reply","text":"Your pasta timer is done.","final":true})", 60000);
+  v.apply(R"({"t":"state","phase":"listening","turn":2,"alert":true})", 62000);
+  TEST_ASSERT_FALSE(v.showing_held(62000));  // the ringing timer's turn is on top
+  TEST_ASSERT_TRUE(v.held(62000));  // still held underneath
+  v.apply(R"({"t":"heard","text":"stop","final":true})", 63000);
+  v.apply(R"({"t":"state","phase":"idle","turn":2})", 63500);
+  TEST_ASSERT_TRUE(v.held(63500));
+  TEST_ASSERT_EQUAL_STRING("Long recipe", v.held_reply().c_str());
+  // a long announcement is never held, even one that overflows
+  v.apply(R"({"t":"state","phase":"speaking","turn":3})", 70000);
+  v.apply(R"({"t":"reply","text":"Your pasta and bread timers are done.","final":true})", 70000);
+  v.apply(R"({"t":"state","phase":"listening","turn":3,"alert":true})", 71000);
+  v.note_overflow(true, 71000);
+  v.apply(R"({"t":"state","phase":"idle","turn":3})", 72000);
+  TEST_ASSERT_EQUAL_STRING("Long recipe", v.held_reply().c_str());
+}
+
+static void test_follow_up_holds_the_last_answer() {
+  VoiceState v;
+  connect(v);
+  v.apply(R"({"t":"state","phase":"listening","turn":1})", 1000);
+  v.apply(R"({"t":"heard","text":"how do I make rice","final":true})", 1100);
+  v.apply(R"({"t":"reply","text":"Long rice recipe","final":true})", 1200);
+  v.note_overflow(true, 1250);
+  TEST_ASSERT_TRUE(v.reading(1250));  // the server can tell "done" closes it, even before the turn ends
+  v.apply(R"({"t":"state","phase":"listening","turn":1,"follow_up":true})", 9000);
+  v.apply(R"({"t":"heard","text":"thanks","final":false})", 9500);
+  TEST_ASSERT_TRUE(v.held(9500));
+  TEST_ASSERT_EQUAL_STRING("Long rice recipe", v.held_reply().c_str());
+  TEST_ASSERT_EQUAL_STRING("thanks", v.heard().c_str());
+  TEST_ASSERT_EQUAL_STRING("", v.reply().c_str());
+  v.apply(R"({"t":"state","phase":"idle","turn":1})", 10000);
+  TEST_ASSERT_TRUE(v.showing_held(10000));
+}
+
+static void test_server_close_closes_it() {
+  VoiceState v;
+  connect(v);
+  v.apply(R"({"t":"state","phase":"listening","turn":1})", 1000);
+  v.apply(R"({"t":"heard","text":"recipe","final":true})", 1100);
+  v.apply(R"({"t":"reply","text":"Long recipe","final":true})", 1200);
+  v.note_overflow(true, 1250);
+  v.apply(R"({"t":"state","phase":"listening","turn":1,"follow_up":true})", 9000);
+  v.apply(R"({"t":"heard","text":"done","final":true})", 9500);
+  v.apply(R"({"t":"close"})", 9600);
+  TEST_ASSERT_FALSE(v.overlay_visible(9600));
+  v.apply(R"({"t":"state","phase":"idle","turn":1})", 9700);
+  TEST_ASSERT_FALSE(v.overlay_visible(9700));
+  TEST_ASSERT_FALSE(v.reading(9700));
+  // the next turn shows as usual
+  v.apply(R"({"t":"state","phase":"listening","turn":2})", 20000);
+  TEST_ASSERT_TRUE(v.overlay_visible(20000));
+}
+
+static void test_overflow_measured_after_the_turn_ended() {
+  VoiceState v;
+  connect(v);
+  // the final reply and idle arrive before the UI draws it (no speech)
+  v.apply(R"({"t":"state","phase":"thinking","turn":1})", 1000);
+  v.apply(R"({"t":"reply","text":"Long recipe","final":true})", 1200);
+  v.apply(R"({"t":"state","phase":"idle","turn":1})", 1200);
+  TEST_ASSERT_FALSE(v.held(1200));
+  v.note_overflow(true, 1300);
+  TEST_ASSERT_TRUE(v.held(1300));
+  TEST_ASSERT_TRUE(v.showing_held(1300));
+}
+
+static void test_reminder_outside_a_turn_never_held() {
+  VoiceState v;
+  connect(v);
+  answer(v, 1, "time", "9:41", false, 1000, 2000);
+  v.apply(R"({"t":"reply","text":"Reminder: take out the bins, and the recycling, tonight.","final":true})", 90000);
+  v.note_overflow(true, 90100);
+  TEST_ASSERT_FALSE(v.held(90100));
+}
+
+static void test_tapped_away_reply_not_held() {
+  VoiceState v;
+  connect(v);
+  v.apply(R"({"t":"state","phase":"speaking","turn":1})", 1000);
+  v.apply(R"({"t":"reply","text":"Long recipe","final":true})", 1000);
+  v.note_overflow(true, 1100);
+  v.dismiss();
+  TEST_ASSERT_FALSE(v.reading(1100));
+  v.apply(R"({"t":"state","phase":"idle","turn":1})", 1500);
+  TEST_ASSERT_FALSE(v.held(1500));
+}
+
+static void test_held_through_link_drop() {
+  VoiceState v;
+  connect(v);
+  v.apply(R"({"t":"state","phase":"speaking","turn":1})", 1000);
+  v.apply(R"({"t":"reply","text":"Long recipe","final":true})", 1000);
+  v.note_overflow(true, 1100);
+  v.set_link(false, 5000);
+  TEST_ASSERT_TRUE(v.showing_held(5000));
+}
+
+static void test_steps_detection() {
+  TEST_ASSERT_TRUE(voice_reply_is_steps("1. Rinse.\n2. Boil."));
+  TEST_ASSERT_TRUE(voice_reply_is_steps("Here's how:\n  1) Rinse.\n  2) Boil.\nDone."));
+  TEST_ASSERT_TRUE(voice_reply_is_steps("- flour\n- water"));
+  TEST_ASSERT_TRUE(voice_reply_is_steps("Step 1 rinse\nStep 2 boil"));
+  TEST_ASSERT_TRUE(voice_reply_is_steps("\xE2\x80\xA2 one\n\xE2\x80\xA2 two"));
+  TEST_ASSERT_FALSE(voice_reply_is_steps("1. Rinse the rice."));
+  TEST_ASSERT_FALSE(voice_reply_is_steps("It's 72 degrees.\n2024 was warm."));
+  TEST_ASSERT_FALSE(voice_reply_is_steps("-5 degrees\n-3 tomorrow"));
+  TEST_ASSERT_FALSE(voice_reply_is_steps(""));
+  TEST_ASSERT_EQUAL_STRING(R"({"t":"reading","on":true})", voice_msg_reading(true).c_str());
+  TEST_ASSERT_EQUAL_STRING(R"({"t":"reading","on":false})", voice_msg_reading(false).c_str());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_offline_mark);
@@ -282,5 +512,20 @@ int main(int, char**) {
   RUN_TEST(test_voice_url);
   RUN_TEST(test_voice_config_rules);
   RUN_TEST(test_voice_token_kept_only_for_same_server);
+  RUN_TEST(test_long_reply_held_until_closed);
+  RUN_TEST(test_held_reply_times_out_after_last_touch);
+  RUN_TEST(test_short_reply_not_held_and_replaces_held);
+  RUN_TEST(test_new_long_reply_replaces_held);
+  RUN_TEST(test_steps_held_even_when_they_fit);
+  RUN_TEST(test_stop_keeps_held_reply);
+  RUN_TEST(test_tap_on_turn_over_held_reply_goes_back_to_it);
+  RUN_TEST(test_alert_turn_keeps_held_reply);
+  RUN_TEST(test_follow_up_holds_the_last_answer);
+  RUN_TEST(test_server_close_closes_it);
+  RUN_TEST(test_overflow_measured_after_the_turn_ended);
+  RUN_TEST(test_reminder_outside_a_turn_never_held);
+  RUN_TEST(test_tapped_away_reply_not_held);
+  RUN_TEST(test_held_through_link_drop);
+  RUN_TEST(test_steps_detection);
   return UNITY_END();
 }

@@ -125,7 +125,9 @@ void touch_indev_cb(lv_indev_t*, lv_indev_data_t* data) {
   if (g_ui_active) {
     const uint32_t now = millis();
     TouchAction act = TouchAction::None;
-    const bool screensaver = g_state.page() == "screensaver";
+    // Over the voice overlay (a held reply above the screensaver), a touch scrolls or closes it instead.
+    const bool covered = voice_ui_covers_screen();
+    const bool screensaver = g_state.page() == "screensaver" && !covered;
     // Wake-only is decided by the backlight when the finger goes down, not by idle time.
     const bool deliver = g_gate.sample(pressed, backlight_duty(), g_brightness.readable_duty(), screensaver, &act);
     if (pressed) {
@@ -137,8 +139,10 @@ void touch_indev_cb(lv_indev_t*, lv_indev_data_t* data) {
     } else if (act == TouchAction::ExitScreensaver) {
       send_event(ev_button("screensaver", "bExit", "1"));
     }
-    // The header's dead band, and a settle time after a new screen (core/interaction.h).
-    pressed = g_filter.sample(deliver, y, ui_header_shown(), lv_tick_get(), ui_screen_shown_ms());
+    // The header's dead band, and a settle time after a new screen (core/interaction.h). Neither applies
+    // to the voice overlay: the page's header and its new screen are under it.
+    pressed = covered ? g_filter.sample(deliver, y, false, lv_tick_get(), lv_tick_get() - PressFilter::kSettleMs)
+                      : g_filter.sample(deliver, y, ui_header_shown(), lv_tick_get(), ui_screen_shown_ms());
   }
   data->point.x = x;
   data->point.y = y;
@@ -285,7 +289,10 @@ void update_backlight(uint32_t now) {
   const Dimmode& d = g_state.dimmode();
   const bool awake = g_setup_mode || g_wifi_only || static_cast<int32_t>(g_awake_until - now) > 0;
   // Sleeping = the screensaver, or (with the screensaver disabled) any page left alone past the timeout.
-  const bool sleeping = screensaver || !awake;
+  // A held voice reply (instructions being followed) counts as in use: the awake ceiling, and in a dark room
+  // the readable floor rather than off.
+  const bool held = g_ui_active && voice_ui_holds_screen(now);
+  const bool sleeping = (screensaver || !awake) && !held;
   // A voice turn wakes the panel only to its readable floor: the sleeping ceiling, kept readable.
   const bool voice_wake = g_ui_active && voice_ui_wants_screen(now);
   std::optional<float> lux = light_sensor_lux();  // empty without a working sensor

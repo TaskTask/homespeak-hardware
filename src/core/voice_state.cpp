@@ -52,7 +52,11 @@ bool VoiceState::apply(std::string_view json, uint32_t now_ms) {
     }
   } else if (t == "satellite") {
     satellite_ = doc["online"].as<bool>();
-    if (!satellite_) phase_ = VoicePhase::Idle;
+    if (!satellite_ && phase_ != VoicePhase::Idle) {
+      phase_ = VoicePhase::Idle;
+      idle_since_ms_ = now_ms;
+      turn_ended(now_ms);
+    }
   } else if (t == "mute") {
     mute_ = doc["state"].as<bool>();
   } else if (t == "state") {
@@ -68,28 +72,39 @@ bool VoiceState::apply(std::string_view json, uint32_t now_ms) {
       dismissed_ = false;
       touched_ = false;
       level_db_ = -90.f;
+      alert_turn_ = false;
+      overflow_ = false;
+      pending_hold_ = false;
       ++exchange_;
     }
+    if (doc["alert"].as<bool>()) alert_turn_ = true;
     if (p == VoicePhase::Speaking && phase_ != VoicePhase::Speaking) speaking_since_ms_ = now_ms;
     if (p == VoicePhase::Listening && fu && !follow_up_) level_db_ = -90.f;
-    if (p == VoicePhase::Idle && phase_ != VoicePhase::Idle) idle_since_ms_ = now_ms;
+    const bool ended = p == VoicePhase::Idle && phase_ != VoicePhase::Idle;
+    if (ended) idle_since_ms_ = now_ms;
     phase_ = p;
     follow_up_ = fu;
+    if (ended) turn_ended(now_ms);
   } else if (t == "level") {
     const float db = doc["db"].as<float>();
     if (std::fabs(db - level_db_) < 0.5f) return false;
     level_db_ = db;
   } else if (t == "heard") {
-    heard_ = str(doc["text"]);
-    if (reply_final_) {  // the first words of a follow-up: the last answer goes
+    if (reply_final_) {  // the first words of a follow-up: the last answer goes (held, if it is instructions)
+      if (!alert_turn_ && !dismissed_ && reply_is_long()) hold_reply(now_ms);
       reply_.clear();
       refused_.clear();
       reply_final_ = false;
+      overflow_ = false;
       ++exchange_;
     }
+    heard_ = str(doc["text"]);
   } else if (t == "reply") {
     reply_ = str(doc["text"]);
     reply_final_ = doc["final"].as<bool>();
+    if (phase_ == VoicePhase::Idle) pending_hold_ = false;  // said outside a turn (a reminder): never held
+  } else if (t == "close") {
+    close_held();  // "close" / "done" said while a held reply is up (the server sends it only then)
   } else if (t == "timers") {
     timers_.clear();
     for (JsonVariantConst v : doc["list"].as<JsonArrayConst>()) {
@@ -134,15 +149,20 @@ void VoiceState::set_link(bool up, uint32_t now_ms) {
   link_ = up;
   if (!up) {
     satellite_ = false;
-    if (phase_ != VoicePhase::Idle) idle_since_ms_ = now_ms;
-    phase_ = VoicePhase::Idle;
     follow_up_ = false;
+    if (phase_ != VoicePhase::Idle) {
+      idle_since_ms_ = now_ms;
+      phase_ = VoicePhase::Idle;
+      turn_ended(now_ms);  // a reply being read is held through a server restart
+    }
     dismissed_ = true;
   }
   ++rev_;
 }
 
-bool VoiceState::overlay_visible(uint32_t now_ms) const {
+bool VoiceState::overlay_visible(uint32_t now_ms) const { return turn_visible(now_ms) || held(now_ms); }
+
+bool VoiceState::turn_visible(uint32_t now_ms) const {
   if (dismissed_) return false;
   if (phase_ != VoicePhase::Idle) return true;
   if (heard_.empty() && reply_.empty() && error_.empty() && refused_.empty()) return false;
@@ -154,6 +174,101 @@ bool VoiceState::overlay_visible(uint32_t now_ms) const {
 void VoiceState::touch(uint32_t now_ms) {
   touched_ = true;
   touch_ms_ = now_ms;
+  if (held(now_ms)) hold_touch_ms_ = now_ms;
+}
+
+// The turn is over (idle, the satellite or the link went). A long reply is held; any other reply replaces
+// a held one; a turn with nothing to show ("stop", "never mind", a timeout) goes straight back to it.
+void VoiceState::turn_ended(uint32_t now_ms) {
+  pending_hold_ = false;
+  if (alert_turn_) return;  // a ringing timer's announcement lingers as usual; a held reply stays
+  const bool replied = reply_final_ && !reply_.empty();
+  if (replied && !dismissed_) {
+    if (reply_is_long()) {
+      hold_reply(now_ms);
+      return;
+    }
+    pending_hold_ = true;  // the final reply may not have been drawn and measured yet (note_overflow)
+    hold_ = false;
+    held_heard_.clear();
+    held_reply_.clear();
+    held_notice_.clear();
+  } else if (!replied && hold_ && refused_.empty() && error_.empty()) {
+    heard_.clear();
+    reply_.clear();
+  }
+}
+
+void VoiceState::hold_reply(uint32_t now_ms) {
+  held_heard_ = heard_;
+  held_reply_ = reply_;
+  held_notice_ = refused_;
+  hold_ = true;
+  hold_touch_ms_ = now_ms;
+  pending_hold_ = false;
+  heard_.clear();
+  reply_.clear();
+  refused_.clear();
+  reply_final_ = false;
+  overflow_ = false;
+}
+
+void VoiceState::note_overflow(bool overflows, uint32_t now_ms) {
+  if (overflows == overflow_) return;
+  overflow_ = overflows;
+  if (overflows && pending_hold_ && phase_ == VoicePhase::Idle && !dismissed_ && reply_is_long()) {
+    hold_reply(now_ms);
+  }
+  ++rev_;
+}
+
+bool VoiceState::reply_is_long() const {
+  return reply_final_ && !reply_.empty() && (overflow_ || voice_reply_is_steps(reply_));
+}
+
+bool VoiceState::held(uint32_t now_ms) const { return hold_ && now_ms - hold_touch_ms_ < kHoldMs; }
+
+bool VoiceState::showing_held(uint32_t now_ms) const { return held(now_ms) && !turn_visible(now_ms); }
+
+bool VoiceState::reading(uint32_t now_ms) const {
+  return held(now_ms) || (turn_active() && !alert_turn_ && !dismissed_ && reply_is_long());
+}
+
+void VoiceState::close_held() {
+  hold_ = false;
+  held_heard_.clear();
+  held_reply_.clear();
+  held_notice_.clear();
+  pending_hold_ = false;
+  dismissed_ = true;
+  ++rev_;
+}
+
+bool voice_reply_is_steps(std::string_view text) {
+  int steps = 0;
+  size_t i = 0;
+  while (i < text.size()) {
+    size_t end = text.find('\n', i);
+    if (end == std::string_view::npos) end = text.size();
+    std::string_view line = text.substr(i, end - i);
+    i = end + 1;
+    while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) line.remove_prefix(1);
+    if (line.size() < 2) continue;
+    bool step = false;
+    if (line.front() == '-' || line.front() == '*') {
+      step = line[1] == ' ';
+    } else if (line.substr(0, 3) == "\xE2\x80\xA2") {  // a bullet
+      step = true;
+    } else {
+      const bool word = line.size() > 5 && (line.substr(0, 5) == "Step " || line.substr(0, 5) == "step ");
+      if (word) line.remove_prefix(5);
+      size_t d = 0;
+      while (d < line.size() && d < 3 && line[d] >= '0' && line[d] <= '9') ++d;
+      step = d > 0 && (d == line.size() || line[d] == '.' || line[d] == ')' || line[d] == ':' || (word && line[d] == ' '));
+    }
+    if (step) ++steps;
+  }
+  return steps >= 2;
 }
 
 uint32_t VoiceState::linger_ms() const {
@@ -240,6 +355,10 @@ std::string voice_msg_sound_minutes(int minutes) {
 
 std::string voice_msg_timer_cancel(const std::string& id) {
   return "{\"t\":\"timer.cancel\",\"id\":\"" + escape(id) + "\"}";
+}
+
+std::string voice_msg_reading(bool on) {
+  return on ? "{\"t\":\"reading\",\"on\":true}" : "{\"t\":\"reading\",\"on\":false}";
 }
 
 uint32_t voice_icon_cp(std::string_view name) {

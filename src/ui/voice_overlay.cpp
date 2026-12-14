@@ -24,6 +24,15 @@ lv_obj_t* g_reply = nullptr;
 std::string g_heard_text, g_notice_text, g_reply_text;
 uint32_t g_exchange = 0xFFFFFFFF;
 bool g_follow = true;  // follow the speech until a finger touches the overlay
+// A held reply (instructions): shown with a close button in place of the mic, until closed or timed out.
+lv_obj_t* g_close = nullptr;
+bool g_held_shown = false;
+std::string g_held_left;   // the held reply a turn was shown over, and where it was scrolled to
+int32_t g_held_left_y = 0;
+bool g_overflow = false;     // the turn's words, as last drawn, don't fit in the view
+bool g_notify_up = false;    // an add-on notification is up: a held reply steps aside for it
+bool g_link_seen = false;
+bool g_reading_sent = false;  // what the server was last told (`reading`)
 
 // Header marks: mute, voice offline, timer chips.
 lv_obj_t* g_mute = nullptr;
@@ -68,10 +77,24 @@ void clear_on_delete_cb(lv_event_t* e) {
 
 // ---- turn overlay ----
 // A tap (not a drag: a scroll never ends in a click) cancels an open turn and hides the overlay.
+// A held reply only closes with its close button: a tap while following a recipe keeps it.
 void bar_tap_cb(lv_event_t*) {
   if (g_vs == nullptr) return;
+  if (g_vs->showing_held(lv_tick_get())) return;
   if (g_vs->turn_active()) send(voice_msg("cancel"));
   g_vs->dismiss();
+}
+
+// Holding a finger on a held reply asks something (as on the clock): the reply stays until a new one.
+void bar_long_cb(lv_event_t*) {
+  if (g_vs == nullptr || !g_vs->showing_held(lv_tick_get())) return;
+  lv_indev_t* indev = lv_indev_active();
+  if (indev != nullptr) lv_indev_wait_release(indev);
+  send(voice_msg("tap_listen"));
+}
+
+void close_cb(lv_event_t*) {
+  if (g_vs != nullptr) g_vs->close_held();
 }
 
 // Any finger on the overlay (pressed, dragging or scrolling, released): it stays up (the linger restarts
@@ -84,6 +107,7 @@ void bar_touch_cb(lv_event_t*) {
 
 void take_touches(lv_obj_t* o) {
   lv_obj_add_event_cb(o, bar_tap_cb, LV_EVENT_SHORT_CLICKED, nullptr);
+  lv_obj_add_event_cb(o, bar_long_cb, LV_EVENT_LONG_PRESSED, nullptr);
   lv_obj_add_event_cb(o, bar_touch_cb, LV_EVENT_PRESSED, nullptr);
   lv_obj_add_event_cb(o, bar_touch_cb, LV_EVENT_PRESSING, nullptr);
   lv_obj_add_event_cb(o, bar_touch_cb, LV_EVENT_RELEASED, nullptr);
@@ -116,6 +140,10 @@ void build_bar() {
   lv_bar_set_range(g_level, 0, 100);
   lv_obj_set_style_bg_color(g_level, theme_surface(), LV_PART_MAIN);
   lv_obj_set_style_bg_color(g_level, theme_accent(), LV_PART_INDICATOR);
+  // The held reply's close button, where the mic is during a turn.
+  g_close = ui::make_button(g_bar, kSideMargin - S(8), top, S(52), S(52), close_cb, nullptr);
+  lv_obj_center(ui_icon(g_close, S(30), mdi::kClose, theme_text()));
+  lv_obj_add_flag(g_close, LV_OBJ_FLAG_HIDDEN);
 
   const int text_x = kSideMargin + S(56);
   g_scroll = ui_box(g_bar, text_x, top, kDisplayWidth - text_x - kSideMargin / 2, kDisplayHeight - top);
@@ -156,10 +184,54 @@ void follow_speech(uint32_t now) {
   if (y > lv_obj_get_scroll_y(g_scroll)) lv_obj_scroll_to_y(g_scroll, y, LV_ANIM_ON);
 }
 
+// Whether the turn's words overflow the view as now laid out. The voice state holds a final reply that does.
+bool measure_overflow() {
+  lv_obj_update_layout(g_scroll);
+  return lv_obj_get_scroll_y(g_scroll) + lv_obj_get_scroll_bottom(g_scroll) > S(2);
+}
+
+void set_mode(bool held) {
+  g_held_shown = held;
+  show(g_close, held);
+  show(g_bar_icon, !held);
+  show(g_level, !held);
+}
+
+void update_held() {
+  const std::string& heard = g_vs->held_heard();
+  const std::string& reply = g_vs->held_reply();
+  const std::string& notice = g_vs->held_notice();
+  // The reply just read stays where it was scrolled to; after a turn shown over it, it comes back where it
+  // was left; a different reply starts at the top.
+  const bool same = heard == g_heard_text && reply == g_reply_text && notice == g_notice_text;
+  if (!g_held_shown) set_mode(true);
+  set_text(g_heard, g_heard_text, heard);
+  set_text(g_notice, g_notice_text, notice);
+  set_text(g_reply, g_reply_text, reply);
+  show(g_heard, !heard.empty());
+  show(g_notice, !notice.empty());
+  show(g_reply, !reply.empty());
+  if (!same) {
+    lv_obj_update_layout(g_scroll);
+    lv_obj_scroll_to_y(g_scroll, reply == g_held_left ? g_held_left_y : 0, LV_ANIM_OFF);
+  }
+}
+
 void update_bar(uint32_t now) {
-  const bool on = g_vs->overlay_visible(now);
+  const bool held = g_vs->showing_held(now);
+  const bool on = g_vs->overlay_visible(now) && !(held && g_notify_up);
   show(g_bar, on);
   if (!on) return;
+  if (held) {
+    update_held();
+    return;
+  }
+  if (g_held_shown) {
+    g_held_left = g_vs->held_reply();
+    g_held_left_y = lv_obj_get_scroll_y(g_scroll);
+    set_mode(false);
+    g_exchange = 0xFFFFFFFF;  // a turn over a held reply starts at the top
+  }
   if (g_vs->exchange() != g_exchange) {  // a new question: back to the top, following the speech
     g_exchange = g_vs->exchange();
     g_follow = true;
@@ -172,12 +244,15 @@ void update_bar(uint32_t now) {
   if (reply.empty() && p == VoicePhase::Thinking) reply = "...";
   std::string notice = g_vs->refused();
   if (!g_vs->error().empty()) notice += (notice.empty() ? "" : "\n") + g_vs->error();
+  const bool text_changed = heard != g_heard_text || notice != g_notice_text || reply != g_reply_text;
   set_text(g_heard, g_heard_text, heard);
   set_text(g_notice, g_notice_text, notice);
   set_text(g_reply, g_reply_text, reply);
   show(g_heard, !heard.empty());
   show(g_notice, !notice.empty());
   show(g_reply, !reply.empty());
+  if (text_changed) g_overflow = measure_overflow();
+  g_vs->note_overflow(g_overflow, now);
   const float db = g_vs->level_db();
   int pct = static_cast<int>((db + 60.f) * 2.f);  // -60 dBFS .. -10 dBFS
   if (pct < 0 || p != VoicePhase::Listening) pct = 0;
@@ -423,10 +498,31 @@ bool voice_ui_wants_screen(uint32_t now_ms) {
   return g_vs != nullptr && (g_vs->turn_active() || g_vs->overlay_visible(now_ms) || g_popup != nullptr);
 }
 
+bool voice_ui_covers_screen() {
+  return (g_bar != nullptr && !lv_obj_has_flag(g_bar, LV_OBJ_FLAG_HIDDEN)) || g_popup != nullptr;
+}
+
+bool voice_ui_holds_screen(uint32_t now_ms) { return g_vs != nullptr && g_vs->held(now_ms); }
+
 void voice_ui_render(uint32_t now) {
   if (g_vs == nullptr) return;
+  // Tell the server whether a held reply is up, so "close" or "done" can close it (again after a reconnect).
+  const bool link = g_vs->link_up();
+  if (link != g_link_seen) {
+    g_link_seen = link;
+    g_reading_sent = false;
+  }
+  if (link && g_vs->reading(now) != g_reading_sent) {
+    g_reading_sent = !g_reading_sent;
+    send(voice_msg_reading(g_reading_sent));
+  }
+  const bool notify = ui::state().page() == "popupNotify";
+  const bool bar_up = g_bar != nullptr && !lv_obj_has_flag(g_bar, LV_OBJ_FLAG_HIDDEN);
   const bool tick = now - g_last_tick >= 1000;
-  const bool changed = g_vs->revision() != g_rev;
+  // A turn's linger ending over a held reply, or a notification coming or going, redraws at once.
+  const bool changed = g_vs->revision() != g_rev || notify != g_notify_up ||
+                       (bar_up && g_vs->showing_held(now) != g_held_shown);
+  g_notify_up = notify;
   if (!changed && !tick && !g_tile_dirty && !g_vs->overlay_visible(now) && g_bar != nullptr &&
       lv_obj_has_flag(g_bar, LV_OBJ_FLAG_HIDDEN)) {
     return;
