@@ -26,9 +26,11 @@ float Brightness::target_pct(std::optional<float> lux, uint8_t ceiling_pct, bool
 
 uint8_t Brightness::update(std::optional<float> lux, uint8_t addon_ceiling_pct, bool /*screensaver*/,
                            bool awake_override, float dt_s) {
+  bool first_reading = false;
   if (awaiting_lux_) {
     if (lux) {
       awaiting_lux_ = false;
+      first_reading = true;
     } else {
       waited_s_ += std::max(dt_s, 0.f);
       if (waited_s_ < cfg_.first_lux_timeout_s) return static_cast<uint8_t>(std::lround(duty_));  // hold
@@ -37,11 +39,16 @@ uint8_t Brightness::update(std::optional<float> lux, uint8_t addon_ceiling_pct, 
   }
   if (!lux) {
     dark_ = false;  // never go dark for lack of data
-  } else if (dark_ && *lux > cfg_.dark_off_lux) {
-    dark_ = false;
-  } else if (!dark_ && *lux < cfg_.dark_on_lux) {
-    dark_ = true;
+    below_s_ = 0.f;
+  } else if (dark_) {
+    if (*lux > cfg_.dark_off_lux) dark_ = false;  // waking is immediate
+  } else if (*lux < cfg_.dark_on_lux) {
+    below_s_ += std::max(dt_s, 0.f);
+    if (first_reading || below_s_ >= cfg_.dark_delay_s) dark_ = true;
+  } else {
+    below_s_ = 0.f;  // the light came back: start the wait over
   }
+  if (dark_) below_s_ = 0.f;
 
   const float target = pct_to_duty(target_pct(lux, addon_ceiling_pct, awake_override));
   const float readable = pct_to_duty(cfg_.min_readable_pct);

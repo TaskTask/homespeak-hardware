@@ -103,7 +103,10 @@ Decision: A.
   backlight is fully off (a deliberate decision)**, even on the screensaver; there is no faint night clock. A tap
   wakes the screen to a readable level for the add-on's timeout, then it goes dark again. Hysteresis around the
   threshold stops a lamp's fade or a passing headlight from flicking it on and off. Changes are smoothed (no
-  visible stepping).
+  visible stepping). Going dark waits: the light has to stay below the threshold (0.5 lx) for 5 s in a row
+  (`BrightnessCfg::dark_delay_s`), so a shadow over the sensor does not black the screen out; meanwhile the
+  backlight only eases toward the readable floor. Waking is immediate, on the first reading above 1.5 lx. The
+  first reading after power-on still goes dark at once, so a restart at night does not light the room.
 - **Lux to HA:** publish lux as an MQTT-discovery sensor, one per panel (`sensor.<panel>_illuminance`, on
   `tele/<panel>/lux`): every 30 s, and at once on a change over 10%.
 - **Backlight to HA:** publish the duty actually applied as a % sensor (`sensor.<panel>_backlight`, on
@@ -327,5 +330,5 @@ at touch-down), and the black layer is clickable as well. Only the normal panel 
 setup screen never go below the readable floor, and the BOOT-wipe prompt runs before the loop. The offline icon
 state does blank, since it only blanks when the backlight is off for the dark room anyway. Rules in
 `src/core/panel_blank.h`, tested in `test/test_behaviour`. `POST /dark?s=N` (admin) makes the backlight see a dark
-room for N seconds (0 ends it), for checking this from the bench; `/screenshot` reads the panel's front
+room for N seconds (0 ends it; the screen goes dark after the 5 s dark delay), for checking this from the bench; `/screenshot` reads the panel's front
 framebuffer, so it shows the black.

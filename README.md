@@ -3,7 +3,8 @@
 Firmware for an ESP32-S3 touch screen (a Sunton ESP32-8048S043C 4.3" 800x480, a Waveshare
 ESP32-S3-Touch-LCD-7B 7" 1024x600, or an Elecrow CrowPanel 7.0 800x480; see [Supported boards](#supported-boards)) that acts as an
 [NSPanel Lovelace UI](https://github.com/joBr99/nspanel-lovelace-ui) panel over MQTT, so the add-on and its
-editor drive the screen unchanged. A VEML7700 light sensor sets the backlight, fully dark in a dark room.
+editor drive the screen unchanged. A VEML7700 light sensor sets the backlight, fully dark in a dark room
+(below 0.5 lx for 5 s; back on at once above 1.5 lx).
 At power-on the backlight starts at the readable floor (8%) and waits up to 5 s for the sensor's first reading,
 then goes off (dark room) or eases up; without a sensor it eases up to the add-on's level.
 

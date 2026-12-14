@@ -38,6 +38,7 @@ static void test_awake_override_in_dark() {
 
 static void test_hysteresis_holds_state() {
   Brightness b;
+  settle(b, 0.4f, 100);  // dark, after the delay
   for (float lux : {0.4f, 1.0f, 0.8f, 1.0f}) {
     b.update(lux, 100, false, false, kDt);
     TEST_ASSERT_TRUE(b.is_dark());
@@ -322,6 +323,92 @@ static void test_boot_hold_never_blanks() {
   }
 }
 
+// A shadow dips the light below dark_on for 2 s: the screen dims toward the floor but stays lit.
+static void test_short_dip_does_not_blank() {
+  Brightness b;
+  PanelBlank pb;
+  settle(b, 5.f, 75);
+  for (int i = 0; i < 100; ++i) {  // 2 s of 20 ms passes at 0.1 lx
+    const uint8_t d = b.update(0.1f, 75, false, false, 0.02f);
+    TEST_ASSERT_FALSE(b.is_dark());
+    TEST_ASSERT_TRUE(d > 0);
+    TEST_ASSERT_EQUAL(PanelBlank::Step::None, pb.on_duty(d, b.is_dark(), true));
+  }
+  const uint8_t back = settle(b, 5.f, 75);  // the light returns
+  TEST_ASSERT_FALSE(b.is_dark());
+  TEST_ASSERT_TRUE(back > b.readable_duty());
+}
+
+// Below dark_on for the whole 5 s: dark, the backlight goes off and the panel blanks.
+static void test_five_seconds_below_goes_dark() {
+  Brightness b;
+  PanelBlank pb;
+  settle(b, 5.f, 75);
+  for (int i = 0; i < 245; ++i) {  // 4.9 s: not yet
+    b.update(0.1f, 75, false, false, 0.02f);
+    TEST_ASSERT_FALSE(b.is_dark());
+  }
+  for (int i = 0; i < 10; ++i) b.update(0.1f, 75, false, false, 0.02f);  // past 5 s
+  TEST_ASSERT_TRUE(b.is_dark());
+  bool blanked = false;
+  uint8_t d = 255;
+  for (int i = 0; i < 100; ++i) {
+    d = b.update(0.1f, 75, false, false, 0.02f);
+    if (pb.on_duty(d, b.is_dark(), true) == PanelBlank::Step::Blank) blanked = true;
+  }
+  TEST_ASSERT_EQUAL_UINT8(0, d);
+  TEST_ASSERT_TRUE(blanked);
+}
+
+// Light back above dark_on during the wait cancels it; the next dip waits the full 5 s again.
+static void test_light_returning_cancels_the_wait() {
+  Brightness b;
+  settle(b, 5.f, 75);
+  for (int i = 0; i < 200; ++i) b.update(0.1f, 75, false, false, 0.02f);  // 4 s below
+  b.update(0.6f, 75, false, false, 0.02f);  // one reading above dark_on (still under dark_off)
+  TEST_ASSERT_FALSE(b.is_dark());
+  for (int i = 0; i < 200; ++i) {  // another 4 s below: 8 s in all, but not 5 s in a row
+    b.update(0.1f, 75, false, false, 0.02f);
+    TEST_ASSERT_FALSE(b.is_dark());
+  }
+  for (int i = 0; i < 60; ++i) b.update(0.1f, 75, false, false, 0.02f);
+  TEST_ASSERT_TRUE(b.is_dark());
+}
+
+// Waking stays immediate: the first reading above dark_off ends the dark and the light rises.
+static void test_wake_on_light_is_immediate() {
+  Brightness b;
+  TEST_ASSERT_EQUAL_UINT8(0, settle(b, 0.1f, 75));
+  const uint8_t d = b.update(2.f, 75, false, false, 0.02f);
+  TEST_ASSERT_FALSE(b.is_dark());
+  TEST_ASSERT_TRUE(d >= b.readable_duty());
+}
+
+// Tap-to-wake in the dark after the delay: the tap is swallowed, the panel lights to the floor
+// at once, and once the wake ends it goes straight back off (no second 5 s wait).
+static void test_tap_wake_after_delay() {
+  Brightness b;
+  PanelBlank pb;
+  TouchGate gate;
+  uint8_t duty = 0;
+  for (int i = 0; i < 1000; ++i) {
+    duty = b.update(0.1f, 75, true, false, 0.02f);
+    pb.on_duty(duty, b.is_dark(), true);
+  }
+  TEST_ASSERT_TRUE(b.is_dark());
+  TEST_ASSERT_TRUE(pb.blanked());
+  TouchAction act = TouchAction::None;
+  TEST_ASSERT_FALSE(gate.sample(true, duty, b.readable_duty(), false, &act));
+  TEST_ASSERT_EQUAL(TouchAction::Wake, act);
+  for (int i = 0; i < 1500; ++i) {  // ~30 s awake
+    const uint8_t lit = b.update(0.1f, 75, true, true, 0.02f);
+    TEST_ASSERT_TRUE(lit >= b.readable_duty());
+    if (i == 0) TEST_ASSERT_EQUAL(PanelBlank::Step::Unblank, pb.on_duty(lit, b.is_dark(), true));
+  }
+  TEST_ASSERT_EQUAL_UINT8(0, b.update(0.1f, 75, true, false, 0.02f));
+  TEST_ASSERT_TRUE(b.is_dark());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_dark_is_zero);
@@ -351,5 +438,10 @@ int main(int, char**) {
   RUN_TEST(test_dark_tap_wakes_without_press);
   RUN_TEST(test_room_lit_unblanks);
   RUN_TEST(test_boot_hold_never_blanks);
+  RUN_TEST(test_short_dip_does_not_blank);
+  RUN_TEST(test_five_seconds_below_goes_dark);
+  RUN_TEST(test_light_returning_cancels_the_wait);
+  RUN_TEST(test_wake_on_light_is_immediate);
+  RUN_TEST(test_tap_wake_after_delay);
   return UNITY_END();
 }
