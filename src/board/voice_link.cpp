@@ -47,7 +47,13 @@ void on_event(WStype_t type, uint8_t* payload, size_t len) {
         break;
       }
       std::lock_guard<std::mutex> lock(g_mu);
-      if (g_in.size() >= kMaxInbound) g_in.pop_front();  // level messages are the bulk; old ones don't matter
+      if (g_in.size() >= kMaxInbound) {
+        // Full (the UI loop is behind): shed the oldest level reading, which nobody misses, so a
+        // state or the final reply is never lost; only if there is none, the oldest message.
+        auto it = g_in.begin();
+        while (it != g_in.end() && it->find("\"t\":\"level\"") == std::string::npos) ++it;
+        g_in.erase(it != g_in.end() ? it : g_in.begin());
+      }
       g_in.emplace_back(m);
       break;
     }

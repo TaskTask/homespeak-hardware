@@ -1,6 +1,7 @@
 #pragma once
 // What the voice overlay shows, built from the voice server's screen messages (nightstand-voice
 // docs/protocol.md, "Screen <-> server"). Portable: no LVGL or Arduino, unit tested natively.
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -29,8 +30,14 @@ struct VoicePlaying {
 
 class VoiceState {
  public:
-  // The overlay stays this long after a reply ends (or the turn goes idle), unless tapped away.
+  // The overlay stays this long after a reply ends (or the turn goes idle), unless tapped away,
+  // plus reading time for a long reply (kReadMsPerChar, at most kMaxReadMs), counted from the
+  // later of the turn's end and the last touch on the overlay.
   static constexpr uint32_t kLingerMs = 8000;
+  static constexpr uint32_t kReadMsPerChar = 50;  // ~20 characters a second
+  static constexpr uint32_t kMaxReadMs = 52000;
+  // How fast the reply is spoken, for following it on screen: ~150 words a minute.
+  static constexpr uint32_t kSpokenCharsPerSec = 15;
   static constexpr int kMaxVolume = 8;
 
   // One text message from the server. Returns true if anything shown changed. Unknown messages are ignored.
@@ -49,6 +56,8 @@ class VoiceState {
   const std::string& heard() const { return heard_; }
   const std::string& reply() const { return reply_; }
   const std::string& error() const { return error_; }
+  // The server's own words for a request it refused (safe mode: unlocking, opening the garage).
+  const std::string& refused() const { return refused_; }
   bool muted() const { return mute_; }
   const std::vector<VoiceTimer>& timers() const { return timers_; }
   const std::vector<VoiceSound>& catalog() const { return catalog_; }
@@ -58,6 +67,15 @@ class VoiceState {
   bool overlay_visible(uint32_t now_ms) const;
   // A tap on the overlay hides it until the next turn.
   void dismiss() { dismissed_ = true; ++rev_; }
+  // A finger on the overlay (press, drag, scroll): the linger countdown starts again from now.
+  void touch(uint32_t now_ms);
+  // How long the overlay stays after the turn ends (or after the last touch): kLingerMs plus reading time.
+  uint32_t linger_ms() const;
+  // Bumped when a new exchange starts (a new turn, or a follow-up's first words replace the answer):
+  // the overlay scrolls back to the top and follows the speech again.
+  uint32_t exchange() const { return exchange_; }
+  // Roughly how many characters (code points) of the reply have been spoken so far; 0 unless speaking.
+  size_t spoken_chars(uint32_t now_ms) const;
   // Whether a turn is open (listening, thinking or speaking): the screen wakes to its readable floor.
   bool turn_active() const { return phase_ != VoicePhase::Idle; }
 
@@ -79,9 +97,13 @@ class VoiceState {
   VoicePhase phase_ = VoicePhase::Idle;
   bool follow_up_ = false;
   float level_db_ = -90.f;
-  std::string heard_, reply_, error_;
+  std::string heard_, reply_, error_, refused_;
   bool reply_final_ = false;
   uint32_t idle_since_ms_ = 0;
+  bool touched_ = false;
+  uint32_t touch_ms_ = 0;
+  uint32_t speaking_since_ms_ = 0;
+  uint32_t exchange_ = 0;
   bool dismissed_ = true;
   bool mute_ = false;
   std::vector<VoiceTimer> timers_;
@@ -93,6 +115,9 @@ class VoiceState {
   uint32_t clock_base_ms_ = 0;
   uint32_t rev_ = 0;
 };
+
+// Code points in a UTF-8 string.
+size_t voice_utf8_length(std::string_view s);
 
 // "4:05" for 245 s, "1:02:03" for an hour or more.
 std::string voice_format_remaining(double seconds);

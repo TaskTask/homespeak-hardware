@@ -710,9 +710,18 @@ The screen keeps its MQTT link to the NSPanel add-on exactly as it is. Voice is 
 - If the voice server is down, the screen behaves exactly as today plus a small "voice offline" mark.
 
 **What it shows.**
-- **Listening:** a bar across the bottom with a live level meter, then the words heard as they come.
-- **Thinking / speaking:** the heard text stays; the answer appears under it. The overlay fades 8 s after the
-  reply ends, or at once on a tap.
+- **Listening:** the overlay takes the whole screen (below the header marks): a mic with a live level meter on
+  the left, then the words heard as they come.
+- **Thinking / speaking:** the heard text stays; the answer appears under it in full, never cut off. An answer
+  longer than the screen scrolls by touch (a scrollbar shows when there is more). While it is spoken the view
+  follows the speech, estimated at ~15 characters a second from when speaking began, keeping the words being said
+  in the upper third; it only ever scrolls down, and stops following once a finger touches the overlay.
+- **Refused:** a safe-mode refusal (`refused{text}`, e.g. unlocking the door) shows in the server's own words, in
+  amber above the answer, whatever the model says. A server `error` shows the same way.
+- **Going away.** A tap (not a drag: scrolling never counts as a tap) cancels an open turn and hides the overlay
+  at once. Otherwise it stays 8 s after the turn ends plus reading time for the answer (50 ms a character, at
+  most 52 s more), counted from the later of the turn's end and the last touch, so it never goes while a finger
+  is on it or soon after. A new question (a new turn, or a follow-up's first words) starts again at the top.
 - **Timers:** a small countdown chip in the header area for each running timer; tap it to cancel.
 - **Mute:** a crossed-out mic in the header while muted, on every page.
 - **Sleep sounds:** a tile on the home page under the clock (drawn by the firmware, like the clock: it's not an HA
@@ -731,6 +740,14 @@ page, the mute mark sits left of the MQTT offline mark, and a small crossed-out 
 "voice offline" mark. The settings page has two new fields, voice server (`ws://host:8765`) and voice token; the
 screen connects with its panel name, so the voice server's `screen:` name must match it. Not yet run on a real
 screen.
+
+**Full-screen answers** (after the first run on the spare screen, where a long answer was cut off in the old
+bottom bar): the overlay above. Nothing on the screen's side shortens an answer: each `reply` carries the whole
+text so far and the screen keeps all of it. The limits that remain are the links2004 WebSocket library's 15 KB
+frame cap (a bigger message drops the link; a reply is far smaller, ~2 KB at the brains' 400-token
+`max_tokens`) and Roboto's Latin subset (a character outside it draws as nothing). The inbound queue (32
+messages) sheds `level` readings first when the UI loop falls behind, so a state change or the final reply is
+never the one dropped.
 
 **At night.** A voice turn wakes the screen only to its readable floor, not the add-on's active level; in a dark
 room the overlay draws dim text on black. When the turn ends the screen goes back to dark on the usual timeout.
@@ -953,11 +970,13 @@ Done and pushed (server: rgregg/nightstand-voice `main`; overlay: this repo `mai
   sounds. Push-to-talk by Enter; optional openWakeWord.
 - Sleep sounds: `.nsnd` tooling; ocean (CC0 clips over synthesised surf, 118 s) and rain (synthesised, 75 s);
   a git-ignored local override for listening tests with audio we can't ship.
-- Screen overlay (above), built and unit tested; not yet flashed.
+- Screen overlay (above), built and unit tested. First live run on the spare screen (2026-12-13) worked but cut
+  a long answer off in the bottom bar; the overlay is now full screen and scrolls (rendered on the host, not yet
+  re-run on the screen).
 - Komodo stack prepared (image, compose, secrets plan); not deployed.
 
 Still to do in phase 0: listen to the sounds on the real speaker at night volume, run the laptop client from the
-bed, flash the overlay on the real screen, deploy to Komodo, and pick the default brain once a realtime brain can
+bed, run the full-screen overlay on the real screen, deploy to Komodo, and pick the default brain once a realtime brain can
 be run.
 
 ### Phase 1: XIAO bring-up (first week after it arrives)

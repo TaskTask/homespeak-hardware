@@ -154,6 +154,83 @@ static void test_voice_url() {
   }
 }
 
+static void test_long_reply_kept_whole() {
+  VoiceState v;
+  connect(v);
+  v.apply(R"({"t":"state","phase":"thinking","turn":1})", 1000);
+  std::string text;
+  for (int i = 0; i < 400; ++i) text += "word" + std::to_string(i) + " ";
+  text += "café — end.";
+  std::string json = R"({"t":"reply","final":true,"text":")" + text + R"("})";
+  TEST_ASSERT_TRUE(v.apply(json, 1000));
+  TEST_ASSERT_EQUAL(text.size(), v.reply().size());
+  TEST_ASSERT_EQUAL_STRING(text.c_str(), v.reply().c_str());
+  // escaped non-ASCII (the server's json.dumps) arrives as UTF-8
+  v.apply(R"({"t":"reply","final":true,"text":"café — ok"})", 1100);
+  TEST_ASSERT_EQUAL_STRING("caf\xc3\xa9 \xe2\x80\x94 ok", v.reply().c_str());
+  TEST_ASSERT_EQUAL(9, voice_utf8_length(v.reply()));
+}
+
+static void test_long_reply_lingers_longer_and_touch_keeps_it() {
+  VoiceState v;
+  connect(v);
+  v.apply(R"({"t":"state","phase":"speaking","turn":1})", 1000);
+  v.apply(R"({"t":"reply","text":"Done.","final":true})", 1000);
+  TEST_ASSERT_EQUAL(VoiceState::kLingerMs + 5 * VoiceState::kReadMsPerChar, v.linger_ms());
+  v.apply((R"({"t":"reply","final":true,"text":")" + std::string(400, 'a') + R"("})").c_str(), 1000);
+  TEST_ASSERT_EQUAL(VoiceState::kLingerMs + 400 * VoiceState::kReadMsPerChar, v.linger_ms());
+  v.apply((R"({"t":"reply","final":true,"text":")" + std::string(5000, 'a') + R"("})").c_str(), 1000);
+  TEST_ASSERT_EQUAL(VoiceState::kLingerMs + VoiceState::kMaxReadMs, v.linger_ms());  // capped
+  v.apply(R"({"t":"state","phase":"idle","turn":1})", 2000);
+  const uint32_t linger = v.linger_ms();
+  TEST_ASSERT_TRUE(v.overlay_visible(2000 + linger - 1));
+  // a finger on the overlay late in the linger: it counts again from the touch
+  v.touch(2000 + linger - 100);
+  TEST_ASSERT_TRUE(v.overlay_visible(2000 + linger + 1000));
+  TEST_ASSERT_TRUE(v.overlay_visible(2000 + 2 * linger - 101));
+  TEST_ASSERT_FALSE(v.overlay_visible(2000 + 2 * linger - 100));
+  // a new turn forgets the touch
+  v.apply(R"({"t":"state","phase":"listening","turn":2})", 200000);
+  v.apply(R"({"t":"heard","text":"hi","final":true})", 200000);
+  v.apply(R"({"t":"state","phase":"idle","turn":2})", 201000);
+  TEST_ASSERT_FALSE(v.overlay_visible(201000 + VoiceState::kLingerMs));
+}
+
+static void test_spoken_chars_and_exchanges() {
+  VoiceState v;
+  connect(v);
+  const uint32_t e0 = v.exchange();
+  v.apply(R"({"t":"state","phase":"thinking","turn":1})", 1000);
+  TEST_ASSERT_EQUAL(e0 + 1, v.exchange());
+  TEST_ASSERT_EQUAL(0, v.spoken_chars(5000));  // not speaking yet
+  v.apply(R"({"t":"state","phase":"speaking","turn":1})", 2000);
+  TEST_ASSERT_EQUAL(0, v.spoken_chars(2000));
+  TEST_ASSERT_EQUAL(2 * VoiceState::kSpokenCharsPerSec, v.spoken_chars(4000));
+  v.apply(R"({"t":"reply","text":"First answer.","final":true})", 4000);
+  v.apply(R"({"t":"state","phase":"listening","turn":1,"follow_up":true})", 5000);
+  TEST_ASSERT_EQUAL(0, v.spoken_chars(6000));
+  TEST_ASSERT_EQUAL(e0 + 1, v.exchange());  // the answer stays up through the follow-up window
+  v.apply(R"({"t":"heard","text":"and","final":false})", 6000);
+  TEST_ASSERT_EQUAL(e0 + 2, v.exchange());  // new words: a new exchange
+  v.apply(R"({"t":"state","phase":"speaking","turn":1})", 7000);
+  TEST_ASSERT_EQUAL(VoiceState::kSpokenCharsPerSec, v.spoken_chars(8000));
+}
+
+static void test_refused_shown_until_next_exchange() {
+  VoiceState v;
+  connect(v);
+  v.apply(R"({"t":"state","phase":"thinking","turn":1})", 1000);
+  const char* words = "Safe mode: I can lock the front door or tell you if it's locked, but I can't unlock it from here.";
+  TEST_ASSERT_TRUE(v.apply(std::string(R"({"t":"refused","reason":"safe_mode","text":")") + words + R"("})", 1000));
+  TEST_ASSERT_EQUAL_STRING(words, v.refused().c_str());
+  v.apply(R"({"t":"reply","text":"Sorry, I can't do that.","final":true})", 1500);
+  TEST_ASSERT_EQUAL_STRING(words, v.refused().c_str());  // whatever the reply says
+  v.apply(R"({"t":"state","phase":"idle","turn":1})", 2000);
+  TEST_ASSERT_TRUE(v.overlay_visible(2000 + VoiceState::kLingerMs));  // reading time covers it
+  v.apply(R"({"t":"state","phase":"listening","turn":2})", 100000);
+  TEST_ASSERT_EQUAL_STRING("", v.refused().c_str());
+}
+
 static PanelConfig good() {
   PanelConfig c;
   c.wifi_ssid = "net";
@@ -198,6 +275,10 @@ int main(int, char**) {
   RUN_TEST(test_mute_and_errors);
   RUN_TEST(test_outgoing_messages);
   RUN_TEST(test_formatting_and_steps);
+  RUN_TEST(test_long_reply_kept_whole);
+  RUN_TEST(test_long_reply_lingers_longer_and_touch_keeps_it);
+  RUN_TEST(test_spoken_chars_and_exchanges);
+  RUN_TEST(test_refused_shown_until_next_exchange);
   RUN_TEST(test_voice_url);
   RUN_TEST(test_voice_config_rules);
   RUN_TEST(test_voice_token_kept_only_for_same_server);

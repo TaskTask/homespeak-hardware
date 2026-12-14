@@ -63,10 +63,14 @@ bool VoiceState::apply(std::string_view json, uint32_t now_ms) {
       heard_.clear();
       reply_.clear();
       error_.clear();
+      refused_.clear();
       reply_final_ = false;
       dismissed_ = false;
+      touched_ = false;
       level_db_ = -90.f;
+      ++exchange_;
     }
+    if (p == VoicePhase::Speaking && phase_ != VoicePhase::Speaking) speaking_since_ms_ = now_ms;
     if (p == VoicePhase::Listening && fu && !follow_up_) level_db_ = -90.f;
     if (p == VoicePhase::Idle && phase_ != VoicePhase::Idle) idle_since_ms_ = now_ms;
     phase_ = p;
@@ -79,7 +83,9 @@ bool VoiceState::apply(std::string_view json, uint32_t now_ms) {
     heard_ = str(doc["text"]);
     if (reply_final_) {  // the first words of a follow-up: the last answer goes
       reply_.clear();
+      refused_.clear();
       reply_final_ = false;
+      ++exchange_;
     }
   } else if (t == "reply") {
     reply_ = str(doc["text"]);
@@ -112,6 +118,8 @@ bool VoiceState::apply(std::string_view json, uint32_t now_ms) {
     if (!doc["volume"].isNull()) sound_.volume = doc["volume"].as<int>();
     sound_.ends_at = doc["ends_at"].is<double>() ? std::optional<double>(doc["ends_at"].as<double>()) : std::nullopt;
     if (sound_.playing && !sound_.sound.empty()) last_ = sound_.sound;
+  } else if (t == "refused") {
+    refused_ = str(doc["text"]);
   } else if (t == "error") {
     error_ = str(doc["message"]);
   } else {
@@ -137,7 +145,34 @@ void VoiceState::set_link(bool up, uint32_t now_ms) {
 bool VoiceState::overlay_visible(uint32_t now_ms) const {
   if (dismissed_) return false;
   if (phase_ != VoicePhase::Idle) return true;
-  return now_ms - idle_since_ms_ < kLingerMs && (!heard_.empty() || !reply_.empty() || !error_.empty());
+  if (heard_.empty() && reply_.empty() && error_.empty() && refused_.empty()) return false;
+  uint32_t since = now_ms - idle_since_ms_;
+  if (touched_ && now_ms - touch_ms_ < since) since = now_ms - touch_ms_;
+  return since < linger_ms();
+}
+
+void VoiceState::touch(uint32_t now_ms) {
+  touched_ = true;
+  touch_ms_ = now_ms;
+}
+
+uint32_t VoiceState::linger_ms() const {
+  const size_t chars = voice_utf8_length(reply_) + voice_utf8_length(refused_);
+  const uint64_t read = static_cast<uint64_t>(chars) * kReadMsPerChar;
+  return kLingerMs + static_cast<uint32_t>(read < kMaxReadMs ? read : kMaxReadMs);
+}
+
+size_t VoiceState::spoken_chars(uint32_t now_ms) const {
+  if (phase_ != VoicePhase::Speaking) return 0;
+  return static_cast<size_t>(static_cast<uint64_t>(now_ms - speaking_since_ms_) * kSpokenCharsPerSec / 1000);
+}
+
+size_t voice_utf8_length(std::string_view s) {
+  size_t n = 0;
+  for (char c : s) {
+    if ((static_cast<unsigned char>(c) & 0xC0) != 0x80) ++n;
+  }
+  return n;
 }
 
 double VoiceState::server_now(uint32_t now_ms) const {

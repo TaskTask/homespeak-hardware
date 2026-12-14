@@ -13,13 +13,17 @@ VoiceSend g_send = nullptr;
 uint32_t g_rev = 0xFFFFFFFF;
 uint32_t g_last_tick = 0;
 
-// Turn overlay: a bar across the bottom.
-lv_obj_t* g_bar = nullptr;
+// Turn overlay: the whole screen, under the header marks (built after it, so they stay on top).
+lv_obj_t* g_bar = nullptr;     // the full-screen backdrop; takes taps
 lv_obj_t* g_bar_icon = nullptr;
 lv_obj_t* g_level = nullptr;
+lv_obj_t* g_scroll = nullptr;  // heard, notice and reply, scrolled by touch when they don't fit
 lv_obj_t* g_heard = nullptr;
+lv_obj_t* g_notice = nullptr;  // a safe-mode refusal or a server error
 lv_obj_t* g_reply = nullptr;
-std::string g_heard_text, g_reply_text;
+std::string g_heard_text, g_notice_text, g_reply_text;
+uint32_t g_exchange = 0xFFFFFFFF;
+bool g_follow = true;  // follow the speech until a finger touches the overlay
 
 // Header marks: mute, voice offline, timer chips.
 lv_obj_t* g_mute = nullptr;
@@ -63,29 +67,49 @@ void clear_on_delete_cb(lv_event_t* e) {
 }
 
 // ---- turn overlay ----
+// A tap (not a drag: a scroll never ends in a click) cancels an open turn and hides the overlay.
 void bar_tap_cb(lv_event_t*) {
   if (g_vs == nullptr) return;
   if (g_vs->turn_active()) send(voice_msg("cancel"));
   g_vs->dismiss();
 }
 
+// Any finger on the overlay (pressed, dragging or scrolling, released): it stays up (the linger restarts
+// from the last touch) and stops following the speech. A scroll keeps sending PRESSING, never a click.
+void bar_touch_cb(lv_event_t*) {
+  if (g_vs == nullptr) return;
+  g_vs->touch(lv_tick_get());
+  g_follow = false;
+}
+
+void take_touches(lv_obj_t* o) {
+  lv_obj_add_event_cb(o, bar_tap_cb, LV_EVENT_SHORT_CLICKED, nullptr);
+  lv_obj_add_event_cb(o, bar_touch_cb, LV_EVENT_PRESSED, nullptr);
+  lv_obj_add_event_cb(o, bar_touch_cb, LV_EVENT_PRESSING, nullptr);
+  lv_obj_add_event_cb(o, bar_touch_cb, LV_EVENT_RELEASED, nullptr);
+}
+
+lv_obj_t* wrapped_label(lv_obj_t* parent, const lv_font_t* font, lv_color_t color) {
+  lv_obj_t* l = ui_label(parent, font, color, "");
+  lv_obj_set_width(l, lv_pct(100));
+  lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+  return l;
+}
+
 void build_bar() {
-  const int w = kDisplayWidth, h = S(96);
   g_bar = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(g_bar);
-  lv_obj_set_size(g_bar, w, h);
-  lv_obj_align(g_bar, LV_ALIGN_BOTTOM_MID, 0, 0);
+  lv_obj_set_size(g_bar, kDisplayWidth, kDisplayHeight);
   lv_obj_set_style_bg_color(g_bar, lv_color_black(), 0);
-  lv_obj_set_style_bg_opa(g_bar, LV_OPA_90, 0);
-  lv_obj_set_style_border_side(g_bar, LV_BORDER_SIDE_TOP, 0);
-  lv_obj_set_style_border_width(g_bar, 2, 0);
-  lv_obj_set_style_border_color(g_bar, theme_accent(), 0);
+  lv_obj_set_style_bg_opa(g_bar, LV_OPA_COVER, 0);
   lv_obj_remove_flag(g_bar, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_flag(g_bar, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_add_event_cb(g_bar, bar_tap_cb, LV_EVENT_SHORT_CLICKED, nullptr);
+  lv_obj_add_flag(g_bar, LV_OBJ_FLAG_CLICKABLE);  // nothing under it takes taps
+  take_touches(g_bar);
 
+  // The header band (timer chips, mute and offline marks) stays clear.
+  const int top = S(32);
   g_bar_icon = ui_icon(g_bar, S(32), voice_mdi::kMicrophone, theme_accent());
-  lv_obj_align(g_bar_icon, LV_ALIGN_TOP_LEFT, kSideMargin, S(10));
+  lv_obj_set_pos(g_bar_icon, kSideMargin, top + S(4));
   g_level = lv_bar_create(g_bar);
   lv_obj_set_size(g_level, S(36), S(6));
   lv_obj_align_to(g_level, g_bar_icon, LV_ALIGN_OUT_BOTTOM_MID, 0, S(4));
@@ -93,36 +117,74 @@ void build_bar() {
   lv_obj_set_style_bg_color(g_level, theme_surface(), LV_PART_MAIN);
   lv_obj_set_style_bg_color(g_level, theme_accent(), LV_PART_INDICATOR);
 
-  const int text_x = kSideMargin + S(56), text_w = w - text_x - kSideMargin;
-  g_heard = ui_label(g_bar, ui_font(S(18)), theme_text_dim(), "");
-  lv_obj_set_width(g_heard, text_w);
-  lv_label_set_long_mode(g_heard, LV_LABEL_LONG_MODE_DOTS);
-  lv_obj_set_pos(g_heard, text_x, S(8));
-  g_reply = ui_label(g_bar, ui_font_medium(S(22)), theme_text(), "");
-  lv_obj_set_size(g_reply, text_w, S(56));
-  lv_label_set_long_mode(g_reply, LV_LABEL_LONG_MODE_DOTS);
-  lv_obj_set_pos(g_reply, text_x, S(34));
+  const int text_x = kSideMargin + S(56);
+  g_scroll = ui_box(g_bar, text_x, top, kDisplayWidth - text_x - kSideMargin / 2, kDisplayHeight - top);
+  lv_obj_add_flag(g_scroll, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(g_scroll, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_scroll_dir(g_scroll, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(g_scroll, LV_SCROLLBAR_MODE_AUTO);
+  lv_obj_set_style_pad_right(g_scroll, kSideMargin / 2, 0);  // text clear of the scrollbar
+  lv_obj_set_style_pad_top(g_scroll, S(4), 0);
+  lv_obj_set_style_pad_bottom(g_scroll, S(16), 0);
+  lv_obj_set_style_pad_row(g_scroll, S(10), 0);
+  lv_obj_set_style_width(g_scroll, S(3), LV_PART_SCROLLBAR);
+  lv_obj_set_style_radius(g_scroll, S(2), LV_PART_SCROLLBAR);
+  lv_obj_set_style_bg_color(g_scroll, theme_text_dim(), LV_PART_SCROLLBAR);
+  lv_obj_set_style_bg_opa(g_scroll, LV_OPA_70, LV_PART_SCROLLBAR);
+  lv_obj_set_flex_flow(g_scroll, LV_FLEX_FLOW_COLUMN);
+  take_touches(g_scroll);
+
+  g_heard = wrapped_label(g_scroll, ui_font(S(18)), theme_text_dim());
+  g_notice = wrapped_label(g_scroll, ui_font_medium(S(20)), lv_color_make(0xFF, 0xB3, 0x00));
+  g_reply = wrapped_label(g_scroll, ui_font_medium(S(22)), theme_text());
   lv_obj_add_flag(g_bar, LV_OBJ_FLAG_HIDDEN);
+}
+
+// While the reply is spoken, keep the words being said (estimated from the time since speaking
+// began) in the upper third of the view. Only ever scrolls down; stops once a finger touches it.
+void follow_speech(uint32_t now) {
+  if (!g_follow || g_vs->phase() != VoicePhase::Speaking || g_reply_text.empty()) return;
+  lv_obj_update_layout(g_scroll);
+  const size_t len = voice_utf8_length(g_reply_text);
+  size_t at = g_vs->spoken_chars(now);
+  if (at > len) at = len;
+  lv_point_t pos;
+  lv_label_get_letter_pos(g_reply, static_cast<uint32_t>(at), &pos);
+  const int32_t target = lv_obj_get_y(g_reply) + pos.y - lv_obj_get_content_height(g_scroll) / 3;
+  const int32_t max_y = lv_obj_get_scroll_y(g_scroll) + lv_obj_get_scroll_bottom(g_scroll);
+  const int32_t y = target < max_y ? target : max_y;
+  if (y > lv_obj_get_scroll_y(g_scroll)) lv_obj_scroll_to_y(g_scroll, y, LV_ANIM_ON);
 }
 
 void update_bar(uint32_t now) {
   const bool on = g_vs->overlay_visible(now);
   show(g_bar, on);
   if (!on) return;
+  if (g_vs->exchange() != g_exchange) {  // a new question: back to the top, following the speech
+    g_exchange = g_vs->exchange();
+    g_follow = true;
+    lv_obj_scroll_to_y(g_scroll, 0, LV_ANIM_OFF);
+  }
   const VoicePhase p = g_vs->phase();
   std::string heard = g_vs->heard();
   if (heard.empty() && p == VoicePhase::Listening) heard = g_vs->follow_up() ? "Anything else?" : "Listening...";
   std::string reply = g_vs->reply();
   if (reply.empty() && p == VoicePhase::Thinking) reply = "...";
-  if (!g_vs->error().empty()) reply = g_vs->error();
+  std::string notice = g_vs->refused();
+  if (!g_vs->error().empty()) notice += (notice.empty() ? "" : "\n") + g_vs->error();
   set_text(g_heard, g_heard_text, heard);
+  set_text(g_notice, g_notice_text, notice);
   set_text(g_reply, g_reply_text, reply);
+  show(g_heard, !heard.empty());
+  show(g_notice, !notice.empty());
+  show(g_reply, !reply.empty());
   const float db = g_vs->level_db();
   int pct = static_cast<int>((db + 60.f) * 2.f);  // -60 dBFS .. -10 dBFS
   if (pct < 0 || p != VoicePhase::Listening) pct = 0;
   if (pct > 100) pct = 100;
   lv_bar_set_value(g_level, pct, LV_ANIM_OFF);
   lv_obj_set_style_text_color(g_bar_icon, p == VoicePhase::Listening ? theme_accent() : theme_text_dim(), 0);
+  follow_speech(now);
 }
 
 // ---- header marks ----

@@ -54,7 +54,9 @@ The board reboots into the new image; if it does not reach MQTT within 3 minutes
   stored password is never sent to a new network or broker.
 - Voice (optional): the settings page takes a voice server URL (`ws://host:8765`) and a voice token
   (`voice-server token <panel name>` on the server). With them the screen shows the voice overlay
-  ([docs/voice-assistant-design.md](docs/voice-assistant-design.md)); without them nothing changes. The token is
+  ([docs/voice-assistant-design.md](docs/voice-assistant-design.md)); without them nothing changes. During a
+  turn the overlay takes the whole screen; a long answer scrolls by touch, a tap closes it (and cancels the turn),
+  and it stays while you read or scroll. The token is
   kept like the MQTT password: blank keeps it only while the URL is unchanged.
 - OTA: a new image must boot and reach MQTT within 3 minutes or the previous image boots again (a board
   with no MQTT settings yet only has to reach Wi-Fi).
