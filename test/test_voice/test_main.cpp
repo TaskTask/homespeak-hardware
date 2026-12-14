@@ -180,7 +180,7 @@ static void test_voice_pin() {
 }
 
 static void test_hello_and_versions() {
-  TEST_ASSERT_EQUAL_STRING(R"({"t":"hello","proto":{"major":1,"minor":0},"fw":"v1.2-3"})",
+  TEST_ASSERT_EQUAL_STRING(R"({"t":"hello","proto":{"major":1,"minor":1},"fw":"v1.2-3"})",
                            voice_hello("v1.2-3").c_str());
   VoiceState v;
   TEST_ASSERT_FALSE(v.incompatible());
@@ -191,6 +191,25 @@ static void test_hello_and_versions() {
   v.apply(R"({"t":"hello","proto":{"major":2,"minor":0},"server_time":1000})", 0);
   TEST_ASSERT_TRUE(v.incompatible());
   TEST_ASSERT_EQUAL(2, v.server_major());
+}
+
+static void test_mute_button_state() {
+  VoiceState v;
+  TEST_ASSERT_EQUAL_STRING(R"({"t":"mute.set","state":true})", voice_msg_mute_set(true).c_str());
+  TEST_ASSERT_EQUAL_STRING(R"({"t":"mute.set","state":false})", voice_msg_mute_set(false).c_str());
+  const uint32_t r0 = v.revision();
+  v.apply(R"({"t":"mute","state":true,"device":false,"screen":true})", 0);
+  TEST_ASSERT_TRUE(v.muted());
+  TEST_ASSERT_TRUE(v.screen_muted());
+  TEST_ASSERT_TRUE(v.revision() != r0);  // the button redraws
+  v.apply(R"({"t":"mute","state":true,"device":true,"screen":false})", 0);
+  TEST_ASSERT_TRUE(v.muted());
+  TEST_ASSERT_FALSE(v.screen_muted());
+  v.apply(R"({"t":"mute","state":true})", 0);  // a 1.0 server
+  TEST_ASSERT_TRUE(v.muted());
+  TEST_ASSERT_FALSE(v.screen_muted());
+  v.apply(R"({"t":"mute","state":false,"device":false,"screen":false})", 0);
+  TEST_ASSERT_FALSE(v.muted());
 }
 
 static void test_long_reply_kept_whole() {
@@ -776,6 +795,7 @@ int main(int, char**) {
   RUN_TEST(test_voice_url);
   RUN_TEST(test_voice_pin);
   RUN_TEST(test_hello_and_versions);
+  RUN_TEST(test_mute_button_state);
   RUN_TEST(test_voice_config_rules);
   RUN_TEST(test_voice_token_kept_only_for_same_server);
   RUN_TEST(test_long_reply_held_until_closed);

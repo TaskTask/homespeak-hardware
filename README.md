@@ -100,7 +100,10 @@ boot report on `tele/<panel>/boot` says which happened. Details and the test pro
   live server's, `577fea77…bb61578`). Over wss:// the screen takes the certificate the server presents, keeps it
   only if its SHA-256 is the pin, and then uses it as the link's only trust anchor (mbedTLS), so the token and
   everything after it go only to that server, encrypted; a wrong pin never connects. Plain `ws://host:8765` still
-  works while the server allows it. Moving the same host from ws:// to wss:// keeps the stored token. With them the screen shows the voice overlay
+  works while the server allows it. Moving the same host from ws:// to wss:// keeps the stored token. The tile beside
+  the clock is the sleep sound by default; the setting "Voice tile beside the clock" can make it a Mute button
+  instead, which mutes and unmutes the paired satellite through the server (`mute.set`, protocol 1.1) and turns red
+  while it is muted, like the mute mark at the top right ("Muted on device" when the device's own switch muted it). With them the screen shows the voice overlay
   ([docs/voice-assistant-design.md](docs/voice-assistant-design.md)); without them nothing changes. During a
   turn the overlay takes the whole screen; a long answer scrolls by touch, a tap closes it (and cancels the turn),
   and it stays while you read or scroll. Instructions (an answer that doesn't fit on the screen, or a list of

@@ -26,6 +26,7 @@ bool config_load(PanelConfig& c) {
   c.voice_url = get(p, "vurl");
   c.voice_token = get(p, "vtok");
   c.voice_pin = get(p, "vpin");
+  c.voice_tile = get(p, "vtile", d.voice_tile);
   p.end();
   return !validate(c).has_value();
 }
@@ -45,6 +46,7 @@ void config_save(const PanelConfig& c) {
   p.putString("vurl", c.voice_url.c_str());
   p.putString("vtok", c.voice_token.c_str());
   p.putString("vpin", c.voice_pin.c_str());
+  p.putString("vtile", c.voice_tile.c_str());
   p.end();
 }
 

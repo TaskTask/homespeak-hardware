@@ -506,7 +506,7 @@ void setup() {
     ota_rollback_begin();
     ui_init(&g_state, send_event);
     voice_begin(g_cfg, NS_FIRMWARE_VERSION);
-    if (voice_enabled()) voice_ui_init(&g_voice, send_voice);
+    if (voice_enabled()) voice_ui_init(&g_voice, send_voice, g_cfg.voice_tile == "mute");
     g_ui_active = true;
   }
   lv_timer_handler();

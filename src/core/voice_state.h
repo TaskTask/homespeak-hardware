@@ -46,7 +46,7 @@ struct VoicePlaying {
 
 // The protocol version this screen speaks (nightstand-voice docs/protocol.md, "Versions").
 inline constexpr int kVoiceProtoMajor = 1;
-inline constexpr int kVoiceProtoMinor = 0;
+inline constexpr int kVoiceProtoMinor = 1;  // 1.1: mute.set
 
 class VoiceState {
  public:
@@ -89,6 +89,8 @@ class VoiceState {
   // The turn's recipe (empty if none).
   const VoiceRecipe& recipe() const { return recipe_; }
   bool muted() const { return mute_; }
+  // Muted by this screen's mute button (mute.screen, protocol 1.1): what the button toggles.
+  bool screen_muted() const { return screen_mute_; }
   const std::vector<VoiceTimer>& timers() const { return timers_; }
   const std::vector<VoiceSound>& catalog() const { return catalog_; }
   const VoicePlaying& sound() const { return sound_; }
@@ -164,6 +166,7 @@ class VoiceState {
   uint32_t exchange_ = 0;
   bool dismissed_ = true;
   bool mute_ = false;
+  bool screen_mute_ = false;
   std::vector<VoiceTimer> timers_;
   std::vector<VoiceSound> catalog_;
   std::string default_, last_;
@@ -202,7 +205,8 @@ std::string voice_msg_sound_play(const std::string& id);
 std::string voice_msg_sound_volume(int level);
 std::string voice_msg_sound_minutes(int minutes);  // 0 clears the sleep timer (n: null)
 std::string voice_msg_timer_cancel(const std::string& id);
-std::string voice_msg_reading(bool on);  // {"t":"reading","on":true}: a held reply is up (or not)
+std::string voice_msg_reading(bool on);
+std::string voice_msg_mute_set(bool on);  // {"t":"mute.set","state":true}: the screen's mute button (1.1)  // {"t":"reading","on":true}: a held reply is up (or not)
 
 // "mdi:waves" -> its Material Design Icons code point, for the icons the voice catalog uses; 0 if unknown.
 uint32_t voice_icon_cp(std::string_view mdi_name);

@@ -113,6 +113,10 @@ String form_html(const String& error) {
   b += field("Voice token", "vtok", "", "password", c.voice_token.empty() ? "" : "placeholder=\"(unchanged)\"");
   b += field("Voice certificate pin (SHA-256)", "vpin", esc(c.voice_pin), "text",
              "placeholder=\"blank: the live server's\" spellcheck=false");
+  b += "<label>Voice tile beside the clock</label><select name=vtile style=\"font-size:1rem;width:100%;padding:.5rem\">";
+  b += String("<option value=sound") + (c.voice_tile == "mute" ? "" : " selected") + ">Sleep sound</option>";
+  b += String("<option value=mute") + (c.voice_tile == "mute" ? " selected" : "") + ">Mute button (the satellite's mic)</option>";
+  b += "</select>";
   b += "<p class=hint>Token from <code>voice-server token &lt;panel name&gt;</code>. Leave the server blank for no "
        "voice. For wss:// the screen connects only to a server whose certificate has this SHA-256 (from "
        "<code>voice-server tls</code> or the server log's <code>tls:</code> line; colons are fine). Blank uses ";
@@ -165,6 +169,8 @@ void handle_save() {
   form.voice_url = arg("vurl");
   form.voice_token = arg("vtok");
   form.voice_pin = arg("vpin");
+  form.voice_tile = arg("vtile");
+  if (form.voice_tile.empty()) form.voice_tile = PanelConfig{}.voice_tile;
   if (form.tz.empty()) form.tz = PanelConfig{}.tz;
   PanelConfig merged = apply_form(s_setup ? FormMode::Setup : FormMode::Authenticated, s_current, form);
   if (auto err = validate(merged)) {

@@ -13,6 +13,7 @@ struct PanelConfig {
   // Voice assistant (optional; nightstand-voice). Empty URL = no voice. The screen connects as `panel`.
   std::string voice_url;    // wss://host:8766 of the voice server (ws://host:8765 while the server allows plain)
   std::string voice_token;  // this screen's device token (voice-server token <panel>)
+  std::string voice_tile = "sound";  // the home tile right of the clock: "sound" (sleep sound) or "mute"
   std::string voice_pin;    // for wss://: the server certificate's SHA-256; blank = the live server's (kVoiceDefaultPin)
 };
 

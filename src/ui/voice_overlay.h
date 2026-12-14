@@ -8,7 +8,9 @@
 
 using VoiceSend = void (*)(const std::string& msg);
 
-void voice_ui_init(VoiceState* state, VoiceSend send);
+// mute_tile: the home tile beside the clock is a Mute button for the satellite (mute.set) instead of the
+// sleep sound (panel setting "Voice tile beside the clock").
+void voice_ui_init(VoiceState* state, VoiceSend send, bool mute_tile = false);
 // Call from the main loop while the panel isn't blanked. Cheap when nothing changed.
 void voice_ui_render(uint32_t now_ms);
 // Whether the turn overlay is up (the backlight keeps the panel at its readable floor meanwhile).

@@ -49,6 +49,8 @@ lv_obj_t* g_tile_icon = nullptr;
 lv_obj_t* g_tile_name = nullptr;
 lv_obj_t* g_tile_info = nullptr;
 bool g_tile_dirty = false;
+bool g_mute_tile = false;  // the tile is a Mute button, not the sleep sound
+lv_color_t mute_red() { return lv_color_make(0xF4, 0x43, 0x36); }  // the header's mute mark
 lv_obj_t* g_popup = nullptr;
 std::string g_popup_sig;
 std::deque<std::string> g_popup_ids;  // event user data for the popup's buttons (outlives page rebuilds)
@@ -347,7 +349,7 @@ void chip_cb(lv_event_t* e) {
 }
 
 void build_marks() {
-  g_mute = ui_icon(lv_layer_top(), S(22), voice_mdi::kMicrophoneOff, lv_color_make(0xF4, 0x43, 0x36));
+  g_mute = ui_icon(lv_layer_top(), S(22), voice_mdi::kMicrophoneOff, mute_red());
   lv_obj_align(g_mute, LV_ALIGN_TOP_RIGHT, -8 - S(30), 4);
   lv_obj_add_flag(g_mute, LV_OBJ_FLAG_HIDDEN);
   g_offline = ui_icon(lv_layer_top(), S(18), voice_mdi::kMicrophoneOff, theme_text_dim());
@@ -496,16 +498,37 @@ void build_popup(uint32_t now) {
   lv_obj_center(ui_label(sleep, ui_font(S(18)), theme_text(), st.c_str()));
 }
 
-void tile_tap_cb(lv_event_t*) { send(voice_msg("sound.toggle")); }
+void tile_tap_cb(lv_event_t*) {
+  // Mute button: flip the screen's own mute (a device muted by its switch stays muted).
+  send(g_mute_tile ? voice_msg_mute_set(!g_vs->screen_muted()) : voice_msg("sound.toggle"));
+}
 
 void tile_long_cb(lv_event_t*) {
+  if (g_mute_tile) return;
   lv_indev_t* indev = lv_indev_active();
   if (indev != nullptr) lv_indev_wait_release(indev);
   build_popup(lv_tick_get());
 }
 
+void update_mute_tile() {
+  const bool muted = g_vs->muted();
+  show(g_tile, true);
+  const std::string icon = utf8_encode(muted ? voice_mdi::kMicrophoneOff : voice_mdi::kMicrophone);
+  lv_label_set_text(g_tile_icon, icon.c_str());
+  lv_obj_set_style_text_color(g_tile_icon, muted ? mute_red() : theme_text_dim(), 0);
+  lv_label_set_text(g_tile_name, muted ? "Muted" : "Mute");
+  lv_obj_set_style_text_color(g_tile_name, muted ? mute_red() : theme_text(), 0);
+  lv_label_set_text(g_tile_info, muted ? (g_vs->screen_muted() ? "Tap to unmute" : "Muted on device") : "Mic on");
+  lv_obj_set_style_border_color(g_tile, mute_red(), 0);
+  lv_obj_set_style_border_width(g_tile, muted ? 2 : 0, 0);
+}
+
 void update_tile(uint32_t now) {
   if (g_tile == nullptr) return;
+  if (g_mute_tile) {
+    update_mute_tile();
+    return;
+  }
   const VoiceSound* s = g_vs->tile_sound();
   show(g_tile, s != nullptr);
   if (s == nullptr) return;
@@ -550,7 +573,7 @@ void voice_home_hooks(lv_obj_t* scr, lv_obj_t* clock) {
     lv_obj_add_flag(clock, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(clock, clock_tap_cb, LV_EVENT_SHORT_CLICKED, nullptr);
   }
-  // The sleep-sound tile, right of the clock.
+  // The sleep-sound tile (or the Mute button), right of the clock.
   g_tile = make_button(scr, X(372), S(20), S(100), S(104), tile_tap_cb, nullptr);
   home_clock_keep_left_of(X(372) - S(8));
   lv_obj_add_event_cb(g_tile, tile_long_cb, LV_EVENT_LONG_PRESSED, nullptr);
@@ -565,8 +588,9 @@ void voice_home_hooks(lv_obj_t* scr, lv_obj_t* clock) {
 
 }  // namespace ui
 
-void voice_ui_init(VoiceState* state, VoiceSend send_fn) {
+void voice_ui_init(VoiceState* state, VoiceSend send_fn, bool mute_tile) {
   g_vs = state;
+  g_mute_tile = mute_tile;
   g_send = send_fn;
   build_bar();
   build_marks();

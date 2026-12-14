@@ -33,6 +33,7 @@ std::optional<std::string> validate(const PanelConfig& c) {
   }
   if (c.voice_token.size() > 128) return "Voice token is longer than 128 characters";
   if (c.voice_pin.size() > 128) return "Voice certificate pin is longer than 128 characters";
+  if (c.voice_tile != "sound" && c.voice_tile != "mute") return "Voice home tile must be sound or mute";
   return std::nullopt;
 }
 

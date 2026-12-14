@@ -71,6 +71,15 @@ static void test_voice_tls_config() {
   TEST_ASSERT_TRUE(validate(c).has_value());
 }
 
+static void test_voice_tile_setting() {
+  PanelConfig c = good();
+  TEST_ASSERT_EQUAL_STRING("sound", c.voice_tile.c_str());  // the sleep sound unless set
+  c.voice_tile = "mute";
+  TEST_ASSERT_FALSE(validate(c).has_value());
+  c.voice_tile = "ocean";
+  TEST_ASSERT_TRUE(validate(c).has_value());
+}
+
 static void test_merge_keeps_voice_token_when_moving_to_tls() {
   PanelConfig stored = good();
   stored.voice_url = "ws://10.0.1.175:8765";
@@ -309,6 +318,7 @@ int main(int, char**) {
   RUN_TEST(test_requires_ssid_and_host);
   RUN_TEST(test_merge_keeps_blank_passwords);
   RUN_TEST(test_voice_tls_config);
+  RUN_TEST(test_voice_tile_setting);
   RUN_TEST(test_merge_keeps_voice_token_when_moving_to_tls);
   RUN_TEST(test_lux_report_cadence);
   RUN_TEST(test_backlight_pct);

@@ -137,7 +137,8 @@ def main() -> None:
         "Authorization": auth, "Content-Type": f"multipart/form-data; boundary={b}"})
     print(f"uploading {len(data)} bytes to {url}")
     try:
-        r = urllib.request.urlopen(req, timeout=180)
+        # Python counts this timeout over the whole upload (sendall), and a board takes 4-5 min for 3 MB.
+        r = urllib.request.urlopen(req, timeout=900)
         print(r.status, r.read()[:300].decode(errors="replace"))
     except urllib.error.HTTPError as e:
         print("HTTP", e.code, e.read()[:300].decode(errors="replace"))

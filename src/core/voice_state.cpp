@@ -75,6 +75,7 @@ bool VoiceState::apply(std::string_view json, uint32_t now_ms) {
     }
   } else if (t == "mute") {
     mute_ = doc["state"].as<bool>();
+    screen_mute_ = doc["screen"].is<bool>() ? doc["screen"].as<bool>() : false;  // 1.1; a 1.0 server never has it
   } else if (t == "state") {
     const VoicePhase p = parse_phase(str(doc["phase"]));
     const bool fu = doc["follow_up"].as<bool>();
@@ -441,6 +442,10 @@ std::string voice_msg_timer_cancel(const std::string& id) {
 
 std::string voice_msg_reading(bool on) {
   return on ? "{\"t\":\"reading\",\"on\":true}" : "{\"t\":\"reading\",\"on\":false}";
+}
+
+std::string voice_msg_mute_set(bool on) {
+  return on ? "{\"t\":\"mute.set\",\"state\":true}" : "{\"t\":\"mute.set\",\"state\":false}";
 }
 
 uint32_t voice_icon_cp(std::string_view name) {

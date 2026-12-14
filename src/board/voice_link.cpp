@@ -226,9 +226,10 @@ void voice_begin(const PanelConfig& cfg, const char* fw) {
   Serial.printf("[voice] server %s://%s:%u as %s%s%s\n", g_tls ? "wss" : "ws", g_host.c_str(), g_port,
                 cfg.panel.c_str(), g_tls ? ", certificate pin sha256 " : " (plain, not encrypted)",
                 g_tls ? g_pin.c_str() : "");
-  // The TLS handshake (P-384 ECDSA) needs more stack than plain ws:// did (6 KB); mbedTLS's record
+  // The TLS handshake (P-384 ECDSA) needs more stack than plain ws:// (6 KB): voice_dev used 3.8 KB of 12 KB, so
+  // 8 KB keeps 4 KB spare and gives 4 KB of internal RAM back. mbedTLS's record
   // buffers are on the heap, in PSRAM (CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC).
-  xTaskCreatePinnedToCore(voice_task, "voice", g_tls ? 12288 : 6144, nullptr, 1, &g_task, 0);
+  xTaskCreatePinnedToCore(voice_task, "voice", g_tls ? 8192 : 6144, nullptr, 1, &g_task, 0);
 }
 
 bool voice_enabled() { return g_enabled; }
