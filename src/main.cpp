@@ -499,6 +499,7 @@ void loop() {
         device.firmware = NS_FIRMWARE_VERSION;
         device.width = kDisplayWidth;
         device.height = kDisplayHeight;
+        device.board = kBoardName;
         device.lux = g_lux_present;
         device.voice = voice_enabled();
         net_publish_event(ev_startup(device));

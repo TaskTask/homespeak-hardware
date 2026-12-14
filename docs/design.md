@@ -90,8 +90,9 @@ Decision: A.
   config sets `updateMode: manual`, so the add-on never tries to flash a TFT.
 - **Device type (2026-12-13):** the screens are their own device type in the add-on, `model: custom` (fork
   `docs/superpowers/specs/2026-12-13-device-type-design.md`). The startup event keeps the NSPanel fields above and
-  adds `device=nightstand-screen,fw=<version>,screen=<w>x<h>,caps=cardData+touch[+lux][+voice]`
-  (`core/protocol.cpp`). An add-on that does not read the extra fields sees an EU NSPanel, as before. The fork's
+  adds `device=nightstand-screen,fw=<version>,screen=<w>x<h>,board=<board>,caps=cardData+touch[+lux][+voice]`
+  (`core/protocol.cpp`; `board=` since 2026-12-14: `sunton-4.3`, `crowpanel-7` or `waveshare-7b`, so the add-on's
+  editor previews the page with that board's fonts, `tools/web`). An add-on that does not read the extra fields sees an EU NSPanel, as before. The fork's
   add-on never offers a TFT update or sends Tasmota button rules to a device that announces itself, and allows
   `cardData` only on `model: custom`. `updateMode: manual` is then no longer needed; with `model: eu` it still
   works as before.

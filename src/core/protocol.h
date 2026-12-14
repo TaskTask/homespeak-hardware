@@ -40,13 +40,14 @@ struct DeviceInfo {
   std::string firmware;  // firmware version (git describe)
   int width = 0;         // panel pixels
   int height = 0;
+  std::string board;      // core/screen.h kBoardName: the board, which fixes the fonts (800x480 is two boards)
   bool card_data = true;  // draws cardData pages
   bool touch = true;
   bool lux = false;   // a light sensor sets the backlight (dimmode levels are a ceiling)
   bool voice = false;  // the voice overlay is configured
 };
 
-// event,startup,55,eu,device=nightstand-screen,fw=<version>,screen=<w>x<h>,caps=cardData+touch[+lux][+voice]
+// event,startup,55,eu,device=nightstand-screen,fw=<version>,screen=<w>x<h>,board=<board>,caps=cardData+touch[+lux][+voice]
 // The first fields stay those of an EU NSPanel with display version 55, the protocol level this firmware
 // speaks, so an add-on that does not read the rest treats it as one. The key=value fields tell a newer add-on
 // (rgregg/nspanel-lovelace-ui, model custom) that this is not a Nextion: no TFT updates, no Tasmota rules.

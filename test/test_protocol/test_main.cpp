@@ -98,8 +98,10 @@ static void test_startup_announces_the_device() {
   d.voice = true;
   d.width = 1024;
   d.height = 600;
+  d.board = "waveshare-7b";
   TEST_ASSERT_EQUAL_STRING(
-      "event,startup,55,eu,device=nightstand-screen,fw=v1.4-3-gabc1234,screen=1024x600,caps=cardData+touch+lux+voice",
+      "event,startup,55,eu,device=nightstand-screen,fw=v1.4-3-gabc1234,screen=1024x600,board=waveshare-7b,"
+      "caps=cardData+touch+lux+voice",
       ev_startup(d).c_str());
 }
 
