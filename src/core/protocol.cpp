@@ -79,6 +79,7 @@ std::string ev_startup(const DeviceInfo& info) {
     s.append(",screen=").append(std::to_string(info.width)).append("x").append(std::to_string(info.height));
   }
   if (!info.board.empty()) s.append(",board=").append(startup_value(info.board));
+  if (!info.reset.empty()) s.append(",reset=").append(startup_value(info.reset));
   std::string caps;
   const auto cap = [&caps](bool on, const char* name) {
     if (!on) return;

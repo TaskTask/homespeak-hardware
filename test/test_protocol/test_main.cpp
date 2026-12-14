@@ -100,9 +100,10 @@ static void test_startup_announces_the_device() {
   d.width = 1024;
   d.height = 600;
   d.board = "waveshare-7b";
+  d.reset = "brownout";
   TEST_ASSERT_EQUAL_STRING(
       "event,startup,55,eu,device=nightstand-screen,fw=v1.4-3-gabc1234,screen=1024x600,board=waveshare-7b,"
-      "caps=cardData+touch+doorbell+lux+voice",
+      "reset=brownout,caps=cardData+touch+doorbell+lux+voice",
       ev_startup(d).c_str());
 }
 

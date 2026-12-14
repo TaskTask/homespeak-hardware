@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <esp_mac.h>
+#include <esp_system.h>
 #include <lvgl.h>
 
 #include <ctime>
@@ -446,13 +447,33 @@ void check_boot_wipe() {
 
 }  // namespace
 
+// Why the board last restarted, for the boot log and the startup event: a reset with no panic text on the
+// console (a brownout, the RTC watchdog) is otherwise invisible once it is back.
+static const char* reset_reason_name() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "poweron";
+    case ESP_RST_EXT: return "external";
+    case ESP_RST_SW: return "software";
+    case ESP_RST_PANIC: return "panic";
+    case ESP_RST_INT_WDT: return "int_wdt";
+    case ESP_RST_TASK_WDT: return "task_wdt";
+    case ESP_RST_WDT: return "wdt";
+    case ESP_RST_DEEPSLEEP: return "deepsleep";
+    case ESP_RST_BROWNOUT: return "brownout";
+    case ESP_RST_SDIO: return "sdio";
+    case ESP_RST_USB: return "usb";
+    case ESP_RST_JTAG: return "jtag";
+    default: return "unknown";
+  }
+}
+
 void setup() {
   Serial.begin(115200);
   delay(200);
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
-  Serial.printf("\n[boot] nightstand-screen %s (%s) mac %02X:%02X:%02X:%02X:%02X:%02X\n", NS_FIRMWARE_VERSION,
-                kBoardName, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  Serial.printf("\n[boot] nightstand-screen %s (%s) mac %02X:%02X:%02X:%02X:%02X:%02X, reset %s\n",
+                NS_FIRMWARE_VERSION, kBoardName, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], reset_reason_name());
 
 #if defined(NS_BOARD_WAVESHARE_7B)
   // The backlight, panel power and touch reset sit on the IO expander, on this same bus.
@@ -548,6 +569,7 @@ void loop() {
         device.width = kDisplayWidth;
         device.height = kDisplayHeight;
         device.board = kBoardName;
+        device.reset = reset_reason_name();
         device.lux = g_lux_present;
         device.voice = voice_enabled();
         net_publish_event(ev_startup(device));
