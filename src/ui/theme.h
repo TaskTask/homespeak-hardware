@@ -3,6 +3,7 @@
 // height and centred (core/screen.h: S(), X(), kSideMargin per board).
 #include <lvgl.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 
@@ -14,6 +15,13 @@ lv_color_t rgb565_to_lv(uint16_t c);
 const lv_font_t* ui_font(int px);         // Roboto Regular
 const lv_font_t* ui_font_medium(int px);  // Roboto Medium
 const lv_font_t* ui_icon_font(int px);    // Material Design Icons
+
+#if defined(NS_FONTS_EXTERNAL)
+// Builds without embedded TTFs (the browser build, tools/web) are given them before the UI starts.
+// The data must stay alive for the program's lifetime.
+enum class FontFace { Regular = 0, Medium = 1, Icons = 2 };
+void theme_set_font_data(FontFace face, const uint8_t* data, size_t size);
+#endif
 
 // UTF-8 for one code point (for icon labels).
 std::string utf8_encode(uint32_t cp);

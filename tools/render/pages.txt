@@ -1,0 +1,34 @@
+# One shot of every page type the firmware draws, from payloads the add-on sent (test/fixtures and the lab
+# wall's cardData). tools/render/snapshots.py draws this for every board and compares with test/snapshots.
+# Times are 12-hour with AM/PM, the widest the clock gets. The cardData pages are lab-wall.txt (data-page shots).
+@include test/fixtures/screensaver.txt
+time~10:58 PM~
+@shot screensaver.ppm
+@reset
+pageType~cardGrid
+entityUpd~Bedroom~delete~~~~~~delete~~~~~~light~iid.sg8XG2AMR2~~17299~Left Lamp~0~light~iid.4KNJFZloCy~~17299~Right Lamp~0~light~iid.YdRpvtCteV~~17299~Room Lights~0~switch~iid.V0GIPHvClF~~65222~Tree~1
+time~10:58 PM~
+date~Wednesday, December 30
+@shot home.ppm
+@include test/fixtures/grid_bedroom.txt
+time~10:58 PM~
+@shot grid.ppm
+@include test/fixtures/entities_shades.txt
+@shot entities.ppm
+@include test/fixtures/thermo_ac.txt
+@shot thermo-ac.ppm
+@include test/fixtures/thermo_floor.txt
+@shot thermo-floor.ppm
+@include test/fixtures/grid_bedroom.txt
+@open popupLight iid.sg8XG2AMR2
+@include test/fixtures/popup_light_left.txt
+@shot popup-light.ppm
+@include test/fixtures/entities_shades.txt
+@open popupShutter iid.h7CYyS3b5w
+@include test/fixtures/popup_shutter_east.txt
+@shot popup-shutter.ppm
+pageType~popupNotify
+entityUpdateDetail~notify.washer~Washer finished~65535~Dismiss~~~~The laundry is done. Move it to the dryer before it starts to smell.~65535~0
+@shot notify.ppm
+@reset
+@include tools/render/lab-wall.txt

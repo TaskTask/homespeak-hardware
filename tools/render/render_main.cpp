@@ -1,10 +1,15 @@
 // Draws pages with the firmware's own UI code on the desktop and saves them as images, for docs and
 // review without a board (env native-render; tools/render/README.md).
 //
-//   .pio/build/native-render/program <messages.txt>
+//   .pio/build/native-render/program <messages.txt> [<output dir>] [--strict]
 //
 // Each line of the file is one add-on payload (as on cmnd/<panel>/CustomSend, e.g. "pageType~cardData"),
-// or "@shot <file.ppm>" to draw the page as it stands and save it.
+// or a directive:
+//   @shot <file.ppm>        draw the page as it stands and save it (with an output dir: <dir>/<file name>)
+//   @include <file>         read the payloads in <file> (relative to the working directory)
+//   @open <page> <entity>   the panel opens a detail popup itself (popupLight, popupShutter), as a tap does
+//   @reset                  forget everything (a fresh boot)
+// Every shot is checked for text that does not show in full (lint.h); --strict makes any such problem fail.
 #include <cstdio>
 #include <fstream>
 #include <string>
@@ -16,6 +21,7 @@
 #include "core/protocol.h"
 #include "board/mode_store.h"
 #include "core/screen.h"
+#include "lint.h"
 #include "ui/ui.h"
 #include "ui/ui_internal.h"
 
@@ -23,7 +29,11 @@
 #define NS_INCBIN(sym, file)                                      \
   __asm__(".section .rodata\n.global " #sym "_start\n" #sym "_start:\n" \
           ".incbin \"" NS_RENDER_ASSETS "/" file "\"\n.global " #sym "_end\n" #sym "_end:\n.byte 0\n.previous\n")
+#if defined(NS_MDI_SUBSET)
 NS_INCBIN(_binary_assets_mdi_subset_ttf, "mdi_subset.ttf");
+#else
+NS_INCBIN(_binary_assets_mdi_ttf, "mdi.ttf");
+#endif
 NS_INCBIN(_binary_assets_roboto_regular_ttf, "roboto_regular.ttf");
 NS_INCBIN(_binary_assets_roboto_medium_ttf, "roboto_medium.ttf");
 
@@ -74,45 +84,109 @@ void step(int ms) {
 
 }  // namespace
 
+struct Run {
+  PanelState st;
+  std::string out_dir;
+  int shots = 0;
+  int problems = 0;
+  lv_display_t* disp = nullptr;
+};
+
+bool run_file(Run& r, const std::string& path, int depth);
+
+bool run_line(Run& r, const std::string& line, int depth) {
+  if (line.empty() || line[0] == '#') return true;
+  if (line.rfind("@include ", 0) == 0) return run_file(r, line.substr(9), depth + 1);
+  if (line == "@reset") {
+    r.st = PanelState();
+    ui::request_rebuild();
+    ui_render_now(g_ms);
+    step(5);
+    return true;
+  }
+  if (line.rfind("@open ", 0) == 0) {
+    const std::string rest = line.substr(6);
+    const size_t sp = rest.find(' ');
+    if (sp == std::string::npos) return true;
+    r.st.open_detail(rest.substr(0, sp), rest.substr(sp + 1));
+    ui_render_now(g_ms);
+    step(5);
+    return true;
+  }
+  if (line.rfind("@shot ", 0) == 0) {
+    for (int i = 0; i < 3; ++i) {
+      ui_render_now(g_ms);
+      step(50);
+    }
+    lv_obj_invalidate(lv_screen_active());
+    lv_refr_now(r.disp);
+    std::string out = line.substr(6);
+    if (!r.out_dir.empty()) {
+      const size_t slash = out.find_last_of('/');
+      out = r.out_dir + "/" + (slash == std::string::npos ? out : out.substr(slash + 1));
+    }
+    if (!save_ppm(out)) {
+      std::fprintf(stderr, "cannot write %s\n", out.c_str());
+      return false;
+    }
+    std::printf("saved %s\n", out.c_str());
+    for (const std::string& p : render_lint(lv_screen_active())) {
+      std::printf("lint: %s: %s\n", out.c_str(), p.c_str());
+      ++r.problems;
+    }
+    ++r.shots;
+    return true;
+  }
+  r.st.apply(parse_command(line));
+  ui_render_now(g_ms);
+  step(5);
+  return true;
+}
+
+bool run_file(Run& r, const std::string& path, int depth) {
+  std::ifstream in(path);
+  if (!in || depth > 8) {
+    std::fprintf(stderr, "cannot read %s\n", path.c_str());
+    return false;
+  }
+  std::string line;
+  while (std::getline(in, line)) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (!run_line(r, line, depth)) return false;
+  }
+  return true;
+}
+
 int main(int argc, char** argv) {
-  if (argc < 2) {
-    std::fprintf(stderr, "usage: %s <messages.txt>\n", argv[0]);
+  std::string file, out_dir;
+  bool strict = false;
+  for (int i = 1; i < argc; ++i) {
+    const std::string a = argv[i];
+    if (a == "--strict") {
+      strict = true;
+    } else if (file.empty()) {
+      file = a;
+    } else {
+      out_dir = a;
+    }
+  }
+  if (file.empty()) {
+    std::fprintf(stderr, "usage: %s <messages.txt> [<output dir>] [--strict]\n", argv[0]);
     return 2;
   }
   lv_init();
   lv_tick_set_cb([]() -> uint32_t { return g_ms; });
-  lv_display_t* disp = lv_display_create(kDisplayWidth, kDisplayHeight);
+  static Run r;
+  r.out_dir = out_dir;
+  r.disp = lv_display_create(kDisplayWidth, kDisplayHeight);
   static std::vector<uint16_t> buf(kDisplayWidth * kDisplayHeight);
-  lv_display_set_buffers(disp, buf.data(), nullptr, buf.size() * 2, LV_DISPLAY_RENDER_MODE_FULL);
-  lv_display_set_flush_cb(disp, flush_cb);
+  lv_display_set_buffers(r.disp, buf.data(), nullptr, buf.size() * 2, LV_DISPLAY_RENDER_MODE_FULL);
+  lv_display_set_flush_cb(r.disp, flush_cb);
 
-  PanelState st;
-  ui_init(&st, [](const std::string& ev) { std::printf("event: %s\n", ev.c_str()); });
+  ui_init(&r.st, [](const std::string& ev) { std::printf("event: %s\n", ev.c_str()); });
 
-  std::ifstream in(argv[1]);
-  std::string line;
-  int shots = 0;
-  while (std::getline(in, line)) {
-    if (line.empty() || line[0] == '#') continue;
-    if (line.rfind("@shot ", 0) == 0) {
-      for (int i = 0; i < 3; ++i) {
-        ui_render_now(g_ms);
-        step(50);
-      }
-      lv_obj_invalidate(lv_screen_active());
-      lv_refr_now(disp);
-      const std::string out = line.substr(6);
-      if (!save_ppm(out)) {
-        std::fprintf(stderr, "cannot write %s\n", out.c_str());
-        return 1;
-      }
-      std::printf("saved %s\n", out.c_str());
-      ++shots;
-      continue;
-    }
-    st.apply(parse_command(line));
-    ui_render_now(g_ms);
-    step(5);
-  }
-  return shots > 0 ? 0 : 1;
+  if (!run_file(r, file, 0)) return 1;
+  if (r.problems > 0) std::printf("%d lint problem(s)\n", r.problems);
+  if (r.shots == 0) return 1;
+  return strict && r.problems > 0 ? 3 : 0;
 }

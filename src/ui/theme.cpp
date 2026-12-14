@@ -2,6 +2,24 @@
 
 #include <map>
 
+#if defined(NS_FONTS_EXTERNAL)
+// The browser build (tools/web): the page hands the TTFs over before the UI starts.
+namespace {
+const uint8_t* g_font_start[3] = {nullptr, nullptr, nullptr};
+const uint8_t* g_font_end[3] = {nullptr, nullptr, nullptr};
+}  // namespace
+void theme_set_font_data(FontFace face, const uint8_t* data, size_t size) {
+  const int i = static_cast<int>(face);
+  g_font_start[i] = data;
+  g_font_end[i] = data + size;
+}
+#define mdi_ttf_start g_font_start[2]
+#define mdi_ttf_end g_font_end[2]
+#define roboto_regular_start g_font_start[0]
+#define roboto_regular_end g_font_end[0]
+#define roboto_medium_start g_font_start[1]
+#define roboto_medium_end g_font_end[1]
+#else
 // TTFs embedded by board_build.embed_files (see platformio.ini).
 #if defined(NS_MDI_SUBSET)
 // 4 MB boards: the icons listed in assets/mdi_subset.txt (tools/subset_mdi.py).
@@ -15,6 +33,7 @@ extern const uint8_t roboto_regular_start[] asm("_binary_assets_roboto_regular_t
 extern const uint8_t roboto_regular_end[] asm("_binary_assets_roboto_regular_ttf_end");
 extern const uint8_t roboto_medium_start[] asm("_binary_assets_roboto_medium_ttf_start");
 extern const uint8_t roboto_medium_end[] asm("_binary_assets_roboto_medium_ttf_end");
+#endif
 
 namespace {
 
@@ -24,6 +43,7 @@ const lv_font_t* cached(std::map<int, lv_font_t*>& cache, const uint8_t* start, 
                         size_t glyph_cache) {
   auto it = cache.find(px);
   if (it != cache.end()) return it->second;
+  if (start == nullptr) return LV_FONT_DEFAULT;
   const size_t size = static_cast<size_t>(end - start);
   lv_font_t* f = lv_tiny_ttf_create_data_ex(start, size, px, LV_FONT_KERNING_NORMAL, glyph_cache);
   if (f == nullptr) return LV_FONT_DEFAULT;

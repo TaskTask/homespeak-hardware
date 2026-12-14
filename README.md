@@ -32,7 +32,15 @@ pio test -e native-tests -e native-tests-7b   # portable core, unit tests (each 
 pio run -e nightstand                         # 4.3" firmware
 pio run -e nightstand-7b                      # 7" firmware
 pio run -e crowpanel-7                        # CrowPanel 7.0 (lab wall screen) firmware
+python3 tools/render/snapshots.py             # every page type drawn for every board, against test/snapshots
+tools/web/build.sh                            # the UI for the browser (the add-on editor's preview)
+python3 tools/render/snapshots.py --web       # the browser build against the same snapshots
 ```
+
+The page snapshots (`tools/render/README.md`) fail on any changed pixel and on text that does not show in full
+(cut off, off the screen, or covered); a deliberate change is accepted with `--update`. The browser build
+(`tools/web/README.md`) is what the NSPanel Lovelace UI add-on's editor uses to preview `model: custom` panels;
+it draws the same pixels as the firmware.
 
 ## OTA update
 
