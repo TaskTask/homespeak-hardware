@@ -45,6 +45,8 @@ void build_card_list(lv_obj_t* scr);
 // True while the shown card is the home page (a lone cardGrid drawn with the clock).
 bool home_shown();
 void update_home_clock();
+// Keeps the home clock (time and AM/PM) left of panel x, for something drawn beside it.
+void home_clock_keep_left_of(int x);
 void build_thermo(lv_obj_t* scr);
 void thermo_loop(uint32_t now_ms);
 // Closes the climate mode screen when another page replaces the thermostat.

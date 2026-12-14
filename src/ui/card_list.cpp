@@ -1,4 +1,5 @@
 // cardGrid (3x2 tiles) and cardEntities (4 rows).
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -124,6 +125,9 @@ void build_tile(lv_obj_t* scr, const Item& it, int col, int row) {
 lv_obj_t* g_home_time = nullptr;
 lv_obj_t* g_home_ampm = nullptr;  // AM/PM, small beside the clock; empty for a 24-hour clock
 lv_obj_t* g_home_date = nullptr;
+// The clock's right edge may not pass this x: the voice sleep-sound tile sits top right, and a
+// centred "10:58 PM" would run under it. The full width when nothing is there.
+int g_home_clock_limit = kDisplayWidth;
 
 constexpr size_t kHomeMaxTiles = 4;
 
@@ -144,24 +148,35 @@ bool is_home(const std::string& page, const CardList& l) {
   return n > 0 && n <= kHomeMaxTiles;
 }
 
-// Sets the clock text; "1:08 PM" shows "1:08" large with "PM" small at its baseline, and the pair stays centred.
+// Places the clock: the time and its AM/PM centred as a pair, moved left only as far as it takes
+// to clear g_home_clock_limit.
+void layout_home_clock() {
+  lv_obj_update_layout(g_home_time);
+  lv_obj_update_layout(g_home_ampm);
+  const int ampm_w = lv_obj_get_width(g_home_ampm);
+  const int gap = ampm_w == 0 ? 0 : S(8);
+  const int pair_w = lv_obj_get_width(g_home_time) + gap + ampm_w;
+  int shift = (ampm_w + gap) / 2;
+  const int right = (kDisplayWidth + pair_w) / 2;
+  if (right > g_home_clock_limit) shift += std::min(right - g_home_clock_limit, (kDisplayWidth - pair_w) / 2);
+  lv_obj_align(g_home_time, LV_ALIGN_TOP_MID, -shift, S(6));
+  lv_obj_align_to(g_home_ampm, g_home_time, LV_ALIGN_OUT_RIGHT_BOTTOM, gap, -S(18));
+}
+
+// Sets the clock text; "1:08 PM" shows "1:08" large with "PM" small at its baseline.
 void set_home_time(const std::string& time) {
   std::string main, ampm;
   split_ampm(time, &main, &ampm);
   lv_label_set_text(g_home_time, main.c_str());
   lv_label_set_text(g_home_ampm, ampm.c_str());
-  lv_obj_update_layout(g_home_time);
-  lv_obj_update_layout(g_home_ampm);
-  const int gap = ampm.empty() ? 0 : S(8);
-  const int shift = (lv_obj_get_width(g_home_ampm) + gap) / 2;
-  lv_obj_align(g_home_time, LV_ALIGN_TOP_MID, -shift, S(6));
-  lv_obj_align_to(g_home_ampm, g_home_time, LV_ALIGN_OUT_RIGHT_BOTTOM, gap, -S(18));
+  layout_home_clock();
 }
 
 void build_home(lv_obj_t* scr, const CardList& l) {
   const Screensaver& s = state().screensaver();
   g_home_time = ui_label(scr, ui_font(S(96)), theme_text(), "");
   g_home_ampm = ui_label(scr, ui_font(S(28)), theme_text_dim(), "");
+  g_home_clock_limit = kDisplayWidth;
   set_home_time(s.time);
   g_home_date = ui_label(scr, ui_font(S(24)), theme_text_dim(), s.date.c_str());
   lv_obj_align(g_home_date, LV_ALIGN_TOP_MID, 0, S(132));
@@ -357,6 +372,11 @@ void build_card_list(lv_obj_t* scr) {
 }
 
 bool home_shown() { return g_home_time != nullptr; }
+
+void home_clock_keep_left_of(int x) {
+  g_home_clock_limit = x;
+  if (g_home_time != nullptr && g_home_ampm != nullptr) layout_home_clock();
+}
 
 void update_home_clock() {
   const Screensaver& s = state().screensaver();

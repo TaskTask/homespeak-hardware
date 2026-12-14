@@ -399,6 +399,7 @@ void voice_home_hooks(lv_obj_t* scr, lv_obj_t* clock) {
   }
   // The sleep-sound tile, right of the clock.
   g_tile = make_button(scr, X(372), S(20), S(100), S(104), tile_tap_cb, nullptr);
+  home_clock_keep_left_of(X(372) - S(8));
   lv_obj_add_event_cb(g_tile, tile_long_cb, LV_EVENT_LONG_PRESSED, nullptr);
   lv_obj_add_event_cb(g_tile, clear_on_delete_cb, LV_EVENT_DELETE, &g_tile);
   lv_obj_set_flex_flow(g_tile, LV_FLEX_FLOW_COLUMN);
