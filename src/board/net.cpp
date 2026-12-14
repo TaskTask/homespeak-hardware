@@ -9,6 +9,7 @@
 #include <deque>
 #include <mutex>
 
+#include "board/resolve.h"
 #include "core/backlight_report.h"
 #include "core/doorbell.h"
 #include "core/lux_report.h"
@@ -112,6 +113,16 @@ void publish_discovery() {
 bool mqtt_connect() {
   const char* user = g_cfg.mqtt_user.empty() ? nullptr : g_cfg.mqtt_user.c_str();
   const char* pass = g_cfg.mqtt_user.empty() ? nullptr : g_cfg.mqtt_pass.c_str();
+  // By address, resolved here: PubSubClient given a name would look it up through Network.hostByName(), which
+  // can run lwIP without its core lock (board/resolve.h).
+  std::string ip;
+  if (!resolve_host(g_cfg.mqtt_host, &ip)) {
+    Serial.printf("[net] mqtt host %s doesn't resolve\n", g_cfg.mqtt_host.c_str());
+    return false;
+  }
+  IPAddress addr;
+  addr.fromString(ip.c_str());
+  g_mqtt.setServer(addr, g_cfg.mqtt_port);
   if (!g_mqtt.connect(g_client_id.c_str(), user, pass, g_lwt_topic.c_str(), 0, true, "Offline")) {
     Serial.printf("[net] mqtt connect failed state=%d\n", g_mqtt.state());
     return false;
@@ -236,7 +247,6 @@ void net_begin(const PanelConfig& cfg, void (*on_payload)(std::string_view)) {
   snprintf(id, sizeof(id), "nightstand-%02x%02x%02x", mac[3], mac[4], mac[5]);
   g_client_id = id;
 
-  if (!g_cfg.mqtt_host.empty()) g_mqtt.setServer(g_cfg.mqtt_host.c_str(), g_cfg.mqtt_port);
   g_mqtt.setBufferSize(kMqttBuffer);
   g_mqtt.setKeepAlive(30);
   g_mqtt.setSocketTimeout(5);

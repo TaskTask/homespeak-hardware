@@ -12,6 +12,7 @@
 #include <deque>
 #include <mutex>
 
+#include "board/resolve.h"
 #include "core/voice_state.h"
 
 namespace {
@@ -28,6 +29,7 @@ bool g_enabled = false;
 bool g_seen_up = false;
 std::atomic<bool> g_halt{false};  // the server speaks another protocol major: stop until updated
 std::string g_path, g_auth, g_host, g_fw;
+std::string g_addr;  // g_host resolved (board/resolve.h): the clients are given the address, never the name
 uint16_t g_port = 8766;
 bool g_tls = true;
 std::string g_pin;  // 64 lowercase hex digits, for wss://
@@ -62,7 +64,7 @@ bool learn_pinned_certificate() {
   NetworkClientSecure probe;
   probe.setInsecure();
   probe.setHandshakeTimeout(15);
-  if (!probe.connect(g_host.c_str(), g_port)) {
+  if (!probe.connect(g_addr.c_str(), g_port)) {
     Serial.printf("[voice] TLS: can't reach %s:%u\n", g_host.c_str(), g_port);
     return false;
   }
@@ -169,6 +171,14 @@ void voice_task(void*) {
       continue;
     }
     if (!started) {
+      // A name is resolved here, once per start: the WebSocket client (and the TLS probe) given a name would look
+      // it up through Network.hostByName(), which can run lwIP without its core lock (board/resolve.h). With
+      // wss:// the certificate is then checked against the address, as with an address in the URL.
+      if (!resolve_host(g_host, &g_addr)) {
+        Serial.printf("[voice] %s doesn't resolve\n", g_host.c_str());
+        vTaskDelay(pdMS_TO_TICKS(5000));
+        continue;
+      }
       if (g_tls) {
         if (g_ca_pem.empty()) {
           log_memory("before TLS");
@@ -177,9 +187,9 @@ void voice_task(void*) {
             continue;
           }
         }
-        g_ws.beginSslWithCA(g_host.c_str(), g_port, g_path.c_str(), g_ca_pem.c_str());
+        g_ws.beginSslWithCA(g_addr.c_str(), g_port, g_path.c_str(), g_ca_pem.c_str());
       } else {
-        g_ws.begin(g_host.c_str(), g_port, g_path.c_str());
+        g_ws.begin(g_addr.c_str(), g_port, g_path.c_str());
       }
       g_ws.setExtraHeaders(g_auth.c_str());
       g_ws.onEvent(on_event);
