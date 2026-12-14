@@ -17,6 +17,13 @@ uint32_t s_reboot_at_ms = 0;
 bool s_rollback_armed = false;
 uint32_t s_rollback_start_ms = 0;
 constexpr uint32_t kRollbackTimeoutMs = 180000;
+// WebServer reads an upload byte by byte and silently aborts it (closing the socket with data unread: the
+// uploader sees a broken pipe) when no byte arrives for the client timeout, 5 s by default. Writing the image
+// to flash stalls Wi-Fi long enough for TCP retransmit backoff to open gaps longer than that, so a real image
+// was cut off while one refused on its first write went through. 30 s rides out the backoff.
+constexpr uint32_t kUploadReadTimeoutMs = 30000;
+uint32_t s_last_chunk_ms = 0;
+uint32_t s_longest_gap_ms = 0;
 
 const char kForm[] PROGMEM =
     "<!DOCTYPE html><html><head><meta charset=utf-8><meta name=viewport "
@@ -112,16 +119,28 @@ void ota_web_setup(WebServer& server) {
             return;
           }
           s_in_progress = true;
+          server.client().setTimeout(kUploadReadTimeoutMs);
+          s_last_chunk_ms = millis();
+          s_longest_gap_ms = 0;
           Serial.printf("[ota] start %s\n", up.filename.c_str());
           if (!Update.begin(UPDATE_SIZE_UNKNOWN)) s_failed = true;
         } else if (up.status == UPLOAD_FILE_WRITE) {
-          if (!s_failed && Update.write(up.buf, up.currentSize) != up.currentSize) s_failed = true;
+          const uint32_t now = millis();
+          if (now - s_last_chunk_ms > s_longest_gap_ms) s_longest_gap_ms = now - s_last_chunk_ms;
+          s_last_chunk_ms = now;
+          if (!s_failed && Update.write(up.buf, up.currentSize) != up.currentSize) {
+            s_failed = true;
+            Serial.printf("[ota] write failed at %u bytes: %s\n", up.totalSize, Update.errorString());
+          }
         } else if (up.status == UPLOAD_FILE_END) {
           if (!s_in_progress) return;
           if (!s_failed && !Update.end(true)) s_failed = true;
-          Serial.printf("[ota] end %u bytes %s\n", up.totalSize, s_failed ? "FAILED" : "ok");
+          Serial.printf("[ota] end %u bytes %s (longest gap between chunks %u ms)\n", up.totalSize,
+                        s_failed ? "FAILED" : "ok", s_longest_gap_ms);
           s_in_progress = false;
         } else if (up.status == UPLOAD_FILE_ABORTED) {
+          Serial.printf("[ota] upload aborted after %u bytes (no data for %u ms; longest gap before %u ms)\n",
+                        up.totalSize + up.currentSize, kUploadReadTimeoutMs, s_longest_gap_ms);
           if (s_in_progress) Update.abort();
           s_failed = true;
           s_in_progress = false;
