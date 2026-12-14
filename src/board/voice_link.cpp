@@ -5,6 +5,7 @@
 #include <WebSocketsClient.h>
 #include <WiFi.h>
 #include <esp_heap_caps.h>
+#include <freertos/idf_additions.h>
 #include <mbedtls/base64.h>
 #include <mbedtls/sha256.h>
 
@@ -236,10 +237,15 @@ void voice_begin(const PanelConfig& cfg, const char* fw) {
   Serial.printf("[voice] server %s://%s:%u as %s%s%s\n", g_tls ? "wss" : "ws", g_host.c_str(), g_port,
                 cfg.panel.c_str(), g_tls ? ", certificate pin sha256 " : " (plain, not encrypted)",
                 g_tls ? g_pin.c_str() : "");
-  // The TLS handshake (P-384 ECDSA) needs more stack than plain ws:// (6 KB): voice_dev used 3.8 KB of 12 KB, so
-  // 8 KB keeps 4 KB spare and gives 4 KB of internal RAM back. mbedTLS's record
-  // buffers are on the heap, in PSRAM (CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC).
-  xTaskCreatePinnedToCore(voice_task, "voice", g_tls ? 8192 : 6144, nullptr, 1, &g_task, 0);
+  // The TLS handshake (P-384 ECDSA) needs more stack than plain ws:// (6 KB): voice_dev used 3.8 KB, so 8 KB.
+  // The stack is in PSRAM: internal RAM is what Wi-Fi and lwIP run out of on wss:// (this task never writes
+  // flash, so it never runs with the cache off). mbedTLS's buffers are in PSRAM too
+  // (CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC).
+  if (xTaskCreatePinnedToCoreWithCaps(voice_task, "voice", g_tls ? 8192 : 6144, nullptr, 1, &g_task, 0,
+                                      MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+    Serial.println("[voice] no memory for the voice task; voice off");
+    g_enabled = false;
+  }
 }
 
 bool voice_enabled() { return g_enabled; }
