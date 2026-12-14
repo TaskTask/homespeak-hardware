@@ -21,6 +21,22 @@ struct VoiceSound {
   bool offline = false;
 };
 
+// A recipe the server sent for the screen (`recipe`, after show_recipe): shown as a title, an Ingredients
+// list and numbered Instructions, and held like other instructions. The server cleans up the model's words
+// (no bullets, numbers or markdown in the items).
+struct VoiceRecipe {
+  static constexpr size_t kMaxIngredients = 40;
+  static constexpr size_t kMaxSteps = 25;
+  std::string title, serves, time;
+  std::vector<std::string> ingredients, steps;
+  bool empty() const { return ingredients.empty() && steps.empty(); }
+  bool operator==(const VoiceRecipe& o) const {
+    return title == o.title && serves == o.serves && time == o.time && ingredients == o.ingredients &&
+           steps == o.steps;
+  }
+  bool operator!=(const VoiceRecipe& o) const { return !(*this == o); }
+};
+
 struct VoicePlaying {
   bool playing = false;
   std::string sound;
@@ -62,6 +78,8 @@ class VoiceState {
   const std::string& error() const { return error_; }
   // The server's own words for a request it refused (safe mode: unlocking, opening the garage).
   const std::string& refused() const { return refused_; }
+  // The turn's recipe (empty if none).
+  const VoiceRecipe& recipe() const { return recipe_; }
   bool muted() const { return mute_; }
   const std::vector<VoiceTimer>& timers() const { return timers_; }
   const std::vector<VoiceSound>& catalog() const { return catalog_; }
@@ -79,7 +97,7 @@ class VoiceState {
   // ---- a held reply (instructions) ----
   // The UI reports whether the turn's words (heard, notice, reply) overflow the overlay as last drawn.
   void note_overflow(bool overflows, uint32_t now_ms);
-  // Whether the current reply is long enough to hold: final, and overflowing or a list of steps.
+  // Whether the current reply is long enough to hold: a recipe, or final and overflowing or a list of steps.
   bool reply_is_long() const;
   // Whether a held reply is up (or the open turn's reply will be held when it ends): told to the server
   // (`reading`), so "close" or "done" can close it.
@@ -91,6 +109,7 @@ class VoiceState {
   const std::string& held_heard() const { return held_heard_; }
   const std::string& held_reply() const { return held_reply_; }
   const std::string& held_notice() const { return held_notice_; }
+  const VoiceRecipe& held_recipe() const { return held_recipe_; }
   // The close button, or the server's `close`: the held reply goes, and so does the turn's (it won't be held).
   void close_held();
   // How long the overlay stays after the turn ends (or after the last touch): kLingerMs plus reading time.
@@ -122,7 +141,13 @@ class VoiceState {
   bool follow_up_ = false;
   float level_db_ = -90.f;
   std::string heard_, reply_, error_, refused_;
+  VoiceRecipe recipe_;
   bool reply_final_ = false;
+  // The answer a follow-up's first words replaced, kept until that exchange says something: a follow-up that
+  // hears nothing after all (noise, an empty transcript) puts it back.
+  bool have_prev_ = false;
+  std::string prev_heard_, prev_reply_, prev_refused_;
+  VoiceRecipe prev_recipe_;
   uint32_t idle_since_ms_ = 0;
   bool touched_ = false;
   uint32_t touch_ms_ = 0;
@@ -145,7 +170,9 @@ class VoiceState {
   bool hold_ = false;
   uint32_t hold_touch_ms_ = 0;
   std::string held_heard_, held_reply_, held_notice_;
+  VoiceRecipe held_recipe_;
   void turn_ended(uint32_t now_ms);
+  void restore_prev();
   void hold_reply(uint32_t now_ms);
 };
 

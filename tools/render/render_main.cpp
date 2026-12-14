@@ -10,8 +10,12 @@
 //   @open <page> <entity>   the panel opens a detail popup itself (popupLight, popupShutter), as a tap does
 //   @reset                  forget everything (a fresh boot)
 //   @image <file.jpg>       a doorbell camera frame (cmnd/<panel>/Image, core/doorbell.h) for the doorbell page
+//   @voice <json>           a message from the voice server to the screen (nightstand-voice docs/protocol.md):
+//                           the voice overlay (a turn, a held reply, a recipe) is drawn over the page
+//   @wait <ms>              the clock moves on (a turn's linger, a held reply)
 // Every shot is checked for text that does not show in full (lint.h); --strict makes any such problem fail.
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -26,6 +30,7 @@
 #include "lint.h"
 #include "ui/ui.h"
 #include "ui/ui_internal.h"
+#include "ui/voice_overlay.h"
 
 // The fonts, as board_build.embed_files gives them to the firmware.
 #define NS_INCBIN(sym, file)                                      \
@@ -43,13 +48,11 @@ NS_INCBIN(_binary_assets_roboto_medium_ttf, "roboto_medium.ttf");
 std::string mode_store_get(const std::string&) { return ""; }
 void mode_store_put(const std::string&, const std::string&) {}
 
-// The voice overlay needs the network; nothing to hook here.
-namespace ui {
-void voice_screen_hooks(lv_obj_t*) {}
-void voice_home_hooks(lv_obj_t*, lv_obj_t*) {}
-}  // namespace ui
-
 namespace {
+
+// The voice overlay, drawn from @voice messages (no network: what the screen would send is dropped).
+VoiceState g_voice;
+bool g_voice_on = false;
 
 std::vector<uint16_t> g_fb(kDisplayWidth* kDisplayHeight);
 uint32_t g_ms = 0;
@@ -125,9 +128,29 @@ bool run_line(Run& r, const std::string& line, int depth) {
     step(5);
     return true;
   }
+  if (line.rfind("@voice ", 0) == 0) {
+    if (!g_voice_on) {
+      g_voice_on = true;
+      voice_ui_init(&g_voice, [](const std::string&) {});
+      g_voice.set_link(true, g_ms);
+    }
+    if (!g_voice.apply(line.substr(7), g_ms)) std::printf("%s: ignored (nothing shown changes)\n", line.c_str());
+    voice_ui_render(g_ms);
+    step(5);
+    return true;
+  }
+  if (line.rfind("@wait ", 0) == 0) {
+    const int ms = std::atoi(line.substr(6).c_str());
+    for (int t = 0; t < ms; t += 100) {
+      step(100);
+      if (g_voice_on) voice_ui_render(g_ms);
+    }
+    return true;
+  }
   if (line.rfind("@shot ", 0) == 0) {
     for (int i = 0; i < 3; ++i) {
       ui_render_now(g_ms);
+      if (g_voice_on) voice_ui_render(g_ms);
       step(50);
     }
     lv_obj_invalidate(lv_screen_active());

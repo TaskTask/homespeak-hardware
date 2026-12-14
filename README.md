@@ -93,7 +93,10 @@ The board reboots into the new image; if it does not reach MQTT within 3 minutes
   turn the overlay takes the whole screen; a long answer scrolls by touch, a tap closes it (and cancels the turn),
   and it stays while you read or scroll. Instructions (an answer that doesn't fit on the screen, or a list of
   steps) stay up after the turn with a close button, until closed, until you say "close" or "done", or 15 minutes
-  after the last touch (`VoiceState::kHoldMs`). The token is
+  after the last touch (`VoiceState::kHoldMs`). A recipe ("how do I make banana bread", "show me a recipe for
+  pancakes") shows as a recipe: the title, an Ingredients list and numbered Instructions in large type, held the
+  same way, while the assistant only says a short summary (nightstand-voice's `show_recipe` sends it as `recipe`).
+  If noise opens the mic after an answer and nothing is heard, the answer stays as it was. The token is
   kept like the MQTT password: blank keeps it only while the URL is unchanged.
 - OTA: a new image must boot and reach MQTT within 3 minutes or the previous image boots again (a board
   with no MQTT settings yet only has to reach Wi-Fi).

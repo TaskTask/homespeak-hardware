@@ -36,6 +36,21 @@ std::string escape(const std::string& s) {
   return out;
 }
 
+// A list of strings (or one string), empty items dropped, at most `most`.
+std::vector<std::string> str_list(JsonVariantConst v, size_t most) {
+  std::vector<std::string> out;
+  if (v.is<const char*>()) {
+    if (!str(v).empty()) out.push_back(str(v));
+    return out;
+  }
+  for (JsonVariantConst x : v.as<JsonArrayConst>()) {
+    if (out.size() >= most) break;
+    std::string s = str(x);
+    if (!s.empty()) out.push_back(std::move(s));
+  }
+  return out;
+}
+
 }  // namespace
 
 bool VoiceState::apply(std::string_view json, uint32_t now_ms) {
@@ -68,6 +83,8 @@ bool VoiceState::apply(std::string_view json, uint32_t now_ms) {
       reply_.clear();
       error_.clear();
       refused_.clear();
+      recipe_ = VoiceRecipe();
+      have_prev_ = false;
       reply_final_ = false;
       dismissed_ = false;
       touched_ = false;
@@ -90,19 +107,60 @@ bool VoiceState::apply(std::string_view json, uint32_t now_ms) {
     if (std::fabs(db - level_db_) < 0.5f) return false;
     level_db_ = db;
   } else if (t == "heard") {
-    if (reply_final_) {  // the first words of a follow-up: the last answer goes (held, if it is instructions)
-      if (!alert_turn_ && !dismissed_ && reply_is_long()) hold_reply(now_ms);
+    std::string text = str(doc["text"]);
+    if (reply_final_ || !recipe_.empty()) {
+      // The answer is up. Only words replace it: noise that opened the follow-up window, where the server's
+      // speech-to-text heard nothing, sends an empty `heard` (then an empty final reply), and the answer stays.
+      if (text.empty()) return false;
+      // The first words of a follow-up: the last answer goes (held, if it is instructions). It's kept, so it
+      // comes back if this exchange ends up hearing nothing after all.
+      have_prev_ = false;
+      if (!alert_turn_ && !dismissed_ && reply_is_long()) {
+        hold_reply(now_ms);
+      } else {
+        have_prev_ = true;
+        prev_heard_ = heard_;
+        prev_reply_ = reply_;
+        prev_refused_ = refused_;
+        prev_recipe_ = recipe_;
+      }
       reply_.clear();
       refused_.clear();
+      recipe_ = VoiceRecipe();
       reply_final_ = false;
       overflow_ = false;
       ++exchange_;
     }
-    heard_ = str(doc["text"]);
+    heard_ = std::move(text);
   } else if (t == "reply") {
-    reply_ = str(doc["text"]);
-    reply_final_ = doc["final"].as<bool>();
+    std::string text = str(doc["text"]);
+    if (text.empty() && reply_final_) return false;  // nothing new heard since the answer: it stays
+    if (text.empty() && heard_.empty() && have_prev_) {
+      restore_prev();  // a follow-up that heard nothing after all: the last answer comes back
+    } else {
+      if (!text.empty()) have_prev_ = false;
+      reply_ = std::move(text);
+      reply_final_ = doc["final"].as<bool>();
+    }
     if (phase_ == VoicePhase::Idle) pending_hold_ = false;  // said outside a turn (a reminder): never held
+  } else if (t == "recipe") {
+    VoiceRecipe r;
+    r.title = str(doc["title"]);
+    r.serves = str(doc["serves"]);
+    r.time = str(doc["time"]);
+    r.ingredients = str_list(doc["ingredients"], VoiceRecipe::kMaxIngredients);
+    r.steps = str_list(doc["steps"], VoiceRecipe::kMaxSteps);
+    if (r.empty()) return false;
+    if (r.title.empty()) r.title = "Recipe";
+    recipe_ = std::move(r);
+    have_prev_ = false;
+    if (phase_ == VoicePhase::Idle) {  // outside a turn (the server doesn't, but): straight to the screen, held
+      heard_.clear();
+      reply_.clear();
+      refused_.clear();
+      dismissed_ = false;
+      hold_reply(now_ms);
+    }
   } else if (t == "close") {
     close_held();  // "close" / "done" said while a held reply is up (the server sends it only then)
   } else if (t == "timers") {
@@ -165,7 +223,7 @@ bool VoiceState::overlay_visible(uint32_t now_ms) const { return turn_visible(no
 bool VoiceState::turn_visible(uint32_t now_ms) const {
   if (dismissed_) return false;
   if (phase_ != VoicePhase::Idle) return true;
-  if (heard_.empty() && reply_.empty() && error_.empty() && refused_.empty()) return false;
+  if (heard_.empty() && reply_.empty() && error_.empty() && refused_.empty() && recipe_.empty()) return false;
   uint32_t since = now_ms - idle_since_ms_;
   if (touched_ && now_ms - touch_ms_ < since) since = now_ms - touch_ms_;
   return since < linger_ms();
@@ -182,7 +240,11 @@ void VoiceState::touch(uint32_t now_ms) {
 void VoiceState::turn_ended(uint32_t now_ms) {
   pending_hold_ = false;
   if (alert_turn_) return;  // a ringing timer's announcement lingers as usual; a held reply stays
-  const bool replied = reply_final_ && !reply_.empty();
+  // A follow-up that heard nothing (its words dropped, no reply): the answer before it comes back, and is held
+  // or lingers as if the follow-up never happened.
+  if (have_prev_ && heard_.empty() && reply_.empty() && recipe_.empty()) restore_prev();
+  have_prev_ = false;
+  const bool replied = (reply_final_ && !reply_.empty()) || !recipe_.empty();
   if (replied && !dismissed_) {
     if (reply_is_long()) {
       hold_reply(now_ms);
@@ -193,16 +255,33 @@ void VoiceState::turn_ended(uint32_t now_ms) {
     held_heard_.clear();
     held_reply_.clear();
     held_notice_.clear();
+    held_recipe_ = VoiceRecipe();
   } else if (!replied && hold_ && refused_.empty() && error_.empty()) {
     heard_.clear();
     reply_.clear();
   }
 }
 
+void VoiceState::restore_prev() {
+  heard_ = std::move(prev_heard_);
+  reply_ = std::move(prev_reply_);
+  refused_ = std::move(prev_refused_);
+  recipe_ = std::move(prev_recipe_);
+  prev_heard_.clear();
+  prev_reply_.clear();
+  prev_refused_.clear();
+  prev_recipe_ = VoiceRecipe();
+  have_prev_ = false;
+  reply_final_ = true;
+  overflow_ = false;  // measured again when it's drawn
+}
+
 void VoiceState::hold_reply(uint32_t now_ms) {
   held_heard_ = heard_;
   held_reply_ = reply_;
   held_notice_ = refused_;
+  held_recipe_ = std::move(recipe_);
+  recipe_ = VoiceRecipe();
   hold_ = true;
   hold_touch_ms_ = now_ms;
   pending_hold_ = false;
@@ -223,6 +302,7 @@ void VoiceState::note_overflow(bool overflows, uint32_t now_ms) {
 }
 
 bool VoiceState::reply_is_long() const {
+  if (!recipe_.empty()) return true;
   return reply_final_ && !reply_.empty() && (overflow_ || voice_reply_is_steps(reply_));
 }
 
@@ -239,6 +319,7 @@ void VoiceState::close_held() {
   held_heard_.clear();
   held_reply_.clear();
   held_notice_.clear();
+  held_recipe_ = VoiceRecipe();
   pending_hold_ = false;
   dismissed_ = true;
   ++rev_;

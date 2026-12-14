@@ -740,6 +740,26 @@ The screen keeps its MQTT link to the NSPanel add-on exactly as it is. Voice is 
     the dim (screensaver) level, and in a dark room the readable floor rather than off (the panel never blanks
     under it). The screensaver may come up beneath it; a touch on the overlay scrolls it instead of leaving the
     screensaver, and the page header's dead band doesn't apply to the overlay.
+- **Recipes** (Ryan, Dec 14: "more like a recipe, with ingredients and instructions"). The server's `show_recipe`
+  tool sends `recipe{title, serves?, time?, ingredients[], steps[]}` before the spoken reply, already cleaned up
+  (no bullets, numbers or markdown in the items, fractions the font can draw). The overlay draws it in place of
+  the reply: the title in 30 EU type, "Serves 8 · 1 hour 15 minutes" dimmed, then *Ingredients* and
+  *Instructions* in the accent colour, each ingredient on its own line after a bullet and each step after its
+  number, wrapped with a hanging indent, all in the 22 EU reply type, so it can be followed from across a
+  kitchen. The spoken summary ("...it's on the screen") isn't shown with it. A recipe is always held (above),
+  whether or not it fits; a recipe with no ingredients and no steps is ignored, and at most 40 ingredients and 25
+  steps are drawn. `tools/render` draws it from `@voice` lines (`tools/render/voice.txt`).
+
+  ![A recipe held on the 7" CrowPanel](voice/img/screen_recipe_held.png)
+  ![Numbered instructions with a hanging indent](voice/img/screen_recipe_steps.png)
+
+- **A follow-up that hears nothing keeps the answer** (Ryan, Dec 14: "when the mic times out the instructions
+  disappear"). After an answer the server listens for a follow-up; when noise opens that window and the
+  speech-to-text hears nothing, it sends an empty `heard`, `thinking`, an empty final `reply` and `idle`. The
+  screen used to take the empty `heard` as the follow-up's first words and drop the answer, and an answer that
+  wasn't long enough to hold went at once. Now only words replace an answer, an empty reply never wipes one, and
+  if a follow-up's words come to nothing (a partial "uh", then an empty transcript) the answer before it comes
+  back. The answer then lingers or is held exactly as if the follow-up never happened.
 - **Timers:** a small countdown chip in the header area for each running timer; tap it to cancel.
 - **Mute:** a crossed-out mic in the header while muted, on every page.
 - **Sleep sounds:** a tile on the home page under the clock (drawn by the firmware, like the clock: it's not an HA

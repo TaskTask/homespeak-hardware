@@ -494,6 +494,234 @@ static void test_steps_detection() {
   TEST_ASSERT_EQUAL_STRING(R"({"t":"reading","on":false})", voice_msg_reading(false).c_str());
 }
 
+// ---- the follow-up that hears nothing (Ryan, Dec 14: "when the mic times out the instructions disappear") ----
+
+static const char* kRefusal = "I can't show recipes on a screen, but I can read one out loud. Want me to?";
+static const char* kReadOut =
+    "Sure. Cream a cup of butter with a cup of sugar, beat in two eggs, stir in two cups of flour and a bag of "
+    "chocolate chips, and bake spoonfuls at 375 for ten minutes.";
+
+// What nightstand-voice a7861a2 sends for "show me a recipe for cookies", the refusal, "yes please" and the
+// recipe read out, up to the follow-up window after it (devices/hub.py _run / _exchange).
+static void refusal_then_recipe_read_out(VoiceState& v, bool overflows) {
+  v.apply(R"({"t":"state","phase":"listening","turn":7})", 1000);
+  v.apply(R"({"t":"heard","text":"show me a","final":false})", 1500);
+  v.apply(R"({"t":"heard","text":"show me a recipe for cookies","final":true})", 2000);
+  v.apply(R"({"t":"state","phase":"thinking","turn":7})", 2000);
+  v.apply(std::string(R"({"t":"reply","final":false,"text":")") + kRefusal + "\"}", 2600);
+  v.apply(R"({"t":"state","phase":"speaking","turn":7})", 2700);
+  v.apply(std::string(R"({"t":"reply","final":true,"text":")") + kRefusal + "\"}", 2900);
+  v.note_overflow(false, 2950);
+  v.apply(R"({"t":"state","phase":"listening","turn":7,"follow_up":true})", 7000);
+  v.apply(R"({"t":"heard","text":"yes please","final":true})", 8000);
+  v.apply(R"({"t":"state","phase":"thinking","turn":7})", 8000);
+  v.apply(std::string(R"({"t":"reply","final":false,"text":")") + kReadOut + "\"}", 8800);
+  v.apply(R"({"t":"state","phase":"speaking","turn":7})", 8900);
+  v.apply(std::string(R"({"t":"reply","final":true,"text":")") + kReadOut + "\"}", 9500);
+  v.note_overflow(overflows, 9550);
+  v.apply(R"({"t":"state","phase":"listening","turn":7,"follow_up":true})", 20000);
+}
+
+// Noise opens the follow-up window, the speech-to-text hears nothing: the server sends an empty `heard`, thinking,
+// an empty final `reply` (reply_done with nothing said), then idle. That used to wipe the answer at once.
+static void noise_then_nothing_heard(VoiceState& v, uint32_t at) {
+  v.apply(R"({"t":"heard","text":"","final":true})", at);
+  v.apply(R"({"t":"state","phase":"thinking","turn":7})", at);
+  v.apply(R"({"t":"reply","text":"","final":true})", at + 50);
+  v.apply(R"({"t":"state","phase":"idle","turn":7})", at + 60);
+}
+
+static void test_follow_up_hearing_nothing_keeps_the_answer() {
+  VoiceState v;
+  connect(v);
+  refusal_then_recipe_read_out(v, false);
+  noise_then_nothing_heard(v, 24000);
+  const uint32_t end = 24060;
+  TEST_ASSERT_FALSE(v.turn_active());
+  TEST_ASSERT_EQUAL_STRING("yes please", v.heard().c_str());
+  TEST_ASSERT_EQUAL_STRING(kReadOut, v.reply().c_str());
+  TEST_ASSERT_TRUE(v.overlay_visible(end));
+  TEST_ASSERT_TRUE(v.overlay_visible(end + v.linger_ms() - 1));  // lingers with reading time, as after any answer
+  TEST_ASSERT_FALSE(v.overlay_visible(end + v.linger_ms()));
+}
+
+static void test_follow_up_hearing_nothing_keeps_a_long_answer_held() {
+  VoiceState v;
+  connect(v);
+  refusal_then_recipe_read_out(v, true);  // it doesn't fit: instructions
+  noise_then_nothing_heard(v, 24000);
+  TEST_ASSERT_TRUE(v.held(24060));
+  TEST_ASSERT_TRUE(v.showing_held(24060));
+  TEST_ASSERT_EQUAL_STRING(kReadOut, v.held_reply().c_str());
+  TEST_ASSERT_TRUE(v.showing_held(24060 + kHold - 1));
+}
+
+static void test_follow_up_timing_out_keeps_the_answer() {
+  VoiceState v;
+  connect(v);
+  refusal_then_recipe_read_out(v, false);
+  v.apply(R"({"t":"state","phase":"idle","turn":7})", 30000);  // the window closed with no speech at all
+  TEST_ASSERT_EQUAL_STRING(kReadOut, v.reply().c_str());
+  TEST_ASSERT_TRUE(v.overlay_visible(30000 + v.linger_ms() - 1));
+}
+
+static void test_follow_up_words_dropped_brings_the_answer_back() {
+  VoiceState v;
+  connect(v);
+  refusal_then_recipe_read_out(v, false);
+  // a partial transcript of the noise ("uh") replaces the answer, then the final transcript is empty
+  v.apply(R"({"t":"heard","text":"uh","final":false})", 24000);
+  TEST_ASSERT_EQUAL_STRING("", v.reply().c_str());
+  v.apply(R"({"t":"heard","text":"","final":true})", 24500);
+  v.apply(R"({"t":"state","phase":"thinking","turn":7})", 24500);
+  v.apply(R"({"t":"reply","text":"","final":true})", 24550);
+  TEST_ASSERT_EQUAL_STRING(kReadOut, v.reply().c_str());
+  TEST_ASSERT_EQUAL_STRING("yes please", v.heard().c_str());
+  v.apply(R"({"t":"state","phase":"idle","turn":7})", 24560);
+  TEST_ASSERT_TRUE(v.overlay_visible(24560 + v.linger_ms() - 1));
+  // ...also when the turn just ends after the dropped words, with no empty reply first
+  VoiceState w;
+  connect(w);
+  refusal_then_recipe_read_out(w, true);
+  w.apply(R"({"t":"heard","text":"uh","final":false})", 24000);
+  TEST_ASSERT_TRUE(w.held(24000));  // a long answer is held as soon as the follow-up's words replace it
+  w.apply(R"({"t":"state","phase":"idle","turn":7})", 26000);
+  TEST_ASSERT_TRUE(w.showing_held(26000));
+  TEST_ASSERT_EQUAL_STRING(kReadOut, w.held_reply().c_str());
+}
+
+static void test_real_follow_up_still_replaces_the_answer() {
+  VoiceState v;
+  connect(v);
+  refusal_then_recipe_read_out(v, false);
+  v.apply(R"({"t":"heard","text":"thanks","final":true})", 24000);
+  v.apply(R"({"t":"state","phase":"thinking","turn":7})", 24000);
+  v.apply(R"({"t":"reply","text":"You're welcome.","final":true})", 24500);
+  v.apply(R"({"t":"state","phase":"idle","turn":7})", 26000);
+  TEST_ASSERT_EQUAL_STRING("You're welcome.", v.reply().c_str());
+  TEST_ASSERT_EQUAL_STRING("thanks", v.heard().c_str());
+  // a tool-only answer (an empty final reply after real words) doesn't bring the old one back
+  VoiceState w;
+  connect(w);
+  refusal_then_recipe_read_out(w, false);
+  w.apply(R"({"t":"heard","text":"turn off the lamp","final":true})", 24000);
+  w.apply(R"({"t":"reply","text":"","final":true})", 24500);
+  w.apply(R"({"t":"state","phase":"idle","turn":7})", 24600);
+  TEST_ASSERT_EQUAL_STRING("", w.reply().c_str());
+  TEST_ASSERT_EQUAL_STRING("turn off the lamp", w.heard().c_str());
+}
+
+// ---- recipes (`recipe`, after show_recipe) ----
+
+static const char* kRecipe =
+    R"({"t":"recipe","title":"Banana bread","serves":"8","time":"1 hour 15 minutes",)"
+    R"("ingredients":["3 ripe bananas","1/3 cup melted butter","",3],"steps":["Heat the oven to 350°F.","Mash the bananas."]})";
+
+static void test_recipe_shown_and_held() {
+  VoiceState v;
+  connect(v);
+  v.apply(R"({"t":"state","phase":"listening","turn":1})", 1000);
+  v.apply(R"({"t":"heard","text":"how do I make banana bread","final":true})", 1500);
+  v.apply(R"({"t":"state","phase":"thinking","turn":1})", 1500);
+  TEST_ASSERT_TRUE(v.apply(kRecipe, 2500));
+  const VoiceRecipe& r = v.recipe();
+  TEST_ASSERT_EQUAL_STRING("Banana bread", r.title.c_str());
+  TEST_ASSERT_EQUAL_STRING("8", r.serves.c_str());
+  TEST_ASSERT_EQUAL_STRING("1 hour 15 minutes", r.time.c_str());
+  TEST_ASSERT_EQUAL(2, r.ingredients.size());  // empty and non-text items dropped
+  TEST_ASSERT_EQUAL_STRING("1/3 cup melted butter", r.ingredients[1].c_str());
+  TEST_ASSERT_EQUAL(2, r.steps.size());
+  TEST_ASSERT_TRUE(v.reading(2500));  // "close" / "done" can close it already
+  v.apply(R"({"t":"state","phase":"speaking","turn":1})", 2600);
+  v.apply(R"({"t":"reply","text":"Banana bread takes about an hour. It's on the screen.","final":true})", 4000);
+  v.note_overflow(false, 4050);  // it fits: a recipe is held anyway
+  v.apply(R"({"t":"state","phase":"listening","turn":1,"follow_up":true})", 8000);
+  v.apply(R"({"t":"state","phase":"idle","turn":1})", 13000);
+  TEST_ASSERT_TRUE(v.held(13000));
+  TEST_ASSERT_TRUE(v.showing_held(13000));
+  TEST_ASSERT_EQUAL_STRING("Banana bread", v.held_recipe().title.c_str());
+  TEST_ASSERT_TRUE(v.recipe().empty());
+  TEST_ASSERT_TRUE(v.showing_held(13000 + kHold - 1));
+  v.close_held();
+  TEST_ASSERT_TRUE(v.held_recipe().empty());
+  TEST_ASSERT_FALSE(v.overlay_visible(13001));
+}
+
+static void test_recipe_with_no_spoken_reply_is_held() {
+  VoiceState v;
+  connect(v);
+  v.apply(R"({"t":"state","phase":"listening","turn":1})", 1000);
+  v.apply(R"({"t":"heard","text":"recipe for pancakes","final":true})", 1500);
+  v.apply(kRecipe, 2000);
+  v.apply(R"({"t":"reply","text":"","final":true})", 2100);
+  v.apply(R"({"t":"state","phase":"idle","turn":1})", 2200);
+  TEST_ASSERT_TRUE(v.showing_held(2200));
+}
+
+static void test_recipe_follow_ups() {
+  VoiceState v;
+  connect(v);
+  v.apply(R"({"t":"state","phase":"listening","turn":1})", 1000);
+  v.apply(R"({"t":"heard","text":"banana bread recipe","final":true})", 1500);
+  v.apply(kRecipe, 2000);
+  v.apply(R"({"t":"reply","text":"It's on the screen.","final":true})", 2500);
+  v.apply(R"({"t":"state","phase":"listening","turn":1,"follow_up":true})", 6000);
+  // noise: the recipe stays the turn's answer
+  noise_then_nothing_heard(v, 7000);
+  TEST_ASSERT_TRUE(v.showing_held(7060));
+  TEST_ASSERT_EQUAL_STRING("Banana bread", v.held_recipe().title.c_str());
+  // a question about it: the recipe is held under the new exchange, and comes back after
+  v.apply(R"({"t":"state","phase":"listening","turn":2})", 20000);
+  v.apply(R"({"t":"heard","text":"what temperature","final":true})", 20500);
+  v.apply(R"({"t":"reply","text":"350 degrees.","final":true})", 21000);
+  TEST_ASSERT_FALSE(v.showing_held(21000));
+  v.apply(R"({"t":"state","phase":"idle","turn":2})", 22000);
+  // a short answer replaces a held reply (as before): close it by voice or wait
+  TEST_ASSERT_FALSE(v.held(22000));
+  // "stop" goes straight back to it instead
+  VoiceState w;
+  connect(w);
+  w.apply(R"({"t":"state","phase":"listening","turn":1})", 1000);
+  w.apply(kRecipe, 2000);
+  w.apply(R"({"t":"state","phase":"idle","turn":1})", 3000);
+  w.apply(R"({"t":"state","phase":"listening","turn":2})", 5000);
+  w.apply(R"({"t":"heard","text":"stop","final":true})", 5500);
+  w.apply(R"({"t":"state","phase":"idle","turn":2})", 5600);
+  TEST_ASSERT_TRUE(w.showing_held(5600));
+  TEST_ASSERT_EQUAL_STRING("Banana bread", w.held_recipe().title.c_str());
+}
+
+static void test_recipe_robustness() {
+  VoiceState v;
+  connect(v);
+  v.apply(R"({"t":"state","phase":"listening","turn":1})", 1000);
+  TEST_ASSERT_FALSE(v.apply(R"({"t":"recipe","title":"Toast","ingredients":[],"steps":[""]})", 1100));
+  TEST_ASSERT_TRUE(v.recipe().empty());
+  // no title; one string instead of a list; more steps than fit
+  std::string many = R"({"t":"recipe","ingredients":"salt","steps":[)";
+  for (int i = 0; i < 40; ++i) many += std::string(i ? "," : "") + "\"step\"";
+  many += "]}";
+  TEST_ASSERT_TRUE(v.apply(many, 1200));
+  TEST_ASSERT_EQUAL_STRING("Recipe", v.recipe().title.c_str());
+  TEST_ASSERT_EQUAL(1, v.recipe().ingredients.size());
+  TEST_ASSERT_EQUAL(VoiceRecipe::kMaxSteps, v.recipe().steps.size());
+  // tapped away during the turn: not held (as any reply)
+  v.dismiss();
+  v.apply(R"({"t":"state","phase":"idle","turn":1})", 2000);
+  TEST_ASSERT_FALSE(v.held(2000));
+  // outside a turn: straight to the screen, held
+  VoiceState w;
+  connect(w);
+  w.apply(kRecipe, 5000);
+  TEST_ASSERT_TRUE(w.showing_held(5000));
+  // a new turn's recipe replaces the held one
+  w.apply(R"({"t":"state","phase":"listening","turn":3})", 6000);
+  w.apply(R"({"t":"recipe","title":"Rice","steps":["Simmer."]})", 6500);
+  w.apply(R"({"t":"state","phase":"idle","turn":3})", 7000);
+  TEST_ASSERT_EQUAL_STRING("Rice", w.held_recipe().title.c_str());
+  TEST_ASSERT_TRUE(w.held_recipe().ingredients.empty());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_offline_mark);
@@ -527,5 +755,14 @@ int main(int, char**) {
   RUN_TEST(test_tapped_away_reply_not_held);
   RUN_TEST(test_held_through_link_drop);
   RUN_TEST(test_steps_detection);
+  RUN_TEST(test_follow_up_hearing_nothing_keeps_the_answer);
+  RUN_TEST(test_follow_up_hearing_nothing_keeps_a_long_answer_held);
+  RUN_TEST(test_follow_up_timing_out_keeps_the_answer);
+  RUN_TEST(test_follow_up_words_dropped_brings_the_answer_back);
+  RUN_TEST(test_real_follow_up_still_replaces_the_answer);
+  RUN_TEST(test_recipe_shown_and_held);
+  RUN_TEST(test_recipe_with_no_spoken_reply_is_held);
+  RUN_TEST(test_recipe_follow_ups);
+  RUN_TEST(test_recipe_robustness);
   return UNITY_END();
 }

@@ -13,7 +13,9 @@ The program reads a file of add-on payloads, one per line, exactly as they arriv
 and saves the screen as a PPM image at each `@shot <file>` line. Lines starting with `#` are comments. Other
 directives: `@include <file>`, `@open <page> <entity>` (the panel opening popupLight or popupShutter itself, as
 a tap does), `@image <file.jpg>` (a doorbell camera frame for the doorbell page, as on `cmnd/<panel>/Image`;
-`test/fixtures/doorbell.jpg` is drawn by `doorbell_fixture.py`, not a photo) and `@reset` (a fresh boot).
+`test/fixtures/doorbell.jpg` is drawn by `doorbell_fixture.py`, not a photo), `@voice <json>` (a message from
+the voice server to the screen: the voice overlay is drawn over the page; `voice.txt` draws a recipe), `@wait <ms>`
+(the clock moves on) and `@reset` (a fresh boot).
 
 ```sh
 pio run -e native-render

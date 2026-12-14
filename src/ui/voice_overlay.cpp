@@ -21,7 +21,9 @@ lv_obj_t* g_scroll = nullptr;  // heard, notice and reply, scrolled by touch whe
 lv_obj_t* g_heard = nullptr;
 lv_obj_t* g_notice = nullptr;  // a safe-mode refusal or a server error
 lv_obj_t* g_reply = nullptr;
+lv_obj_t* g_recipe = nullptr;  // a recipe under the reply: title, Ingredients, numbered Instructions
 std::string g_heard_text, g_notice_text, g_reply_text;
+VoiceRecipe g_recipe_shown;
 uint32_t g_exchange = 0xFFFFFFFF;
 bool g_follow = true;  // follow the speech until a finger touches the overlay
 // A held reply (instructions): shown with a close button in place of the mic, until closed or timed out.
@@ -165,7 +167,75 @@ void build_bar() {
   g_heard = wrapped_label(g_scroll, ui_font(S(18)), theme_text_dim());
   g_notice = wrapped_label(g_scroll, ui_font_medium(S(20)), lv_color_make(0xFF, 0xB3, 0x00));
   g_reply = wrapped_label(g_scroll, ui_font_medium(S(22)), theme_text());
+  g_recipe = lv_obj_create(g_scroll);
+  lv_obj_remove_style_all(g_recipe);
+  lv_obj_set_size(g_recipe, lv_pct(100), LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(g_recipe, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_style_pad_row(g_recipe, S(6), 0);
+  lv_obj_remove_flag(g_recipe, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(g_recipe, LV_OBJ_FLAG_EVENT_BUBBLE);  // touches reach the scroll view
+  lv_obj_add_flag(g_recipe, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_flag(g_bar, LV_OBJ_FLAG_HIDDEN);
+}
+
+// ---- a recipe ----
+// Big enough to follow from across the kitchen: the title larger than the reply, the section names in the
+// accent colour with space above them, each ingredient and step on its own line with a hanging bullet or number.
+lv_obj_t* recipe_label(lv_obj_t* parent, const lv_font_t* font, lv_color_t color, const std::string& text) {
+  lv_obj_t* l = wrapped_label(parent, font, color);
+  lv_label_set_text(l, text.c_str());
+  lv_obj_add_flag(l, LV_OBJ_FLAG_EVENT_BUBBLE);
+  return l;
+}
+
+void recipe_section(const char* name) {
+  lv_obj_t* h = recipe_label(g_recipe, ui_font_medium(S(20)), theme_accent(), name);
+  lv_obj_set_style_pad_top(h, S(10), 0);
+}
+
+// One item: its mark ("•", "3.") in a column of its own, the text wrapping beside it.
+void recipe_item(const std::string& mark, const std::string& text, int mark_w, int gap_above) {
+  lv_obj_t* row = lv_obj_create(g_recipe);
+  lv_obj_remove_style_all(row);
+  lv_obj_set_size(row, lv_pct(100), LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+  lv_obj_set_style_pad_column(row, S(6), 0);
+  lv_obj_set_style_pad_top(row, gap_above, 0);
+  lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(row, LV_OBJ_FLAG_EVENT_BUBBLE);
+  lv_obj_t* m = ui_label(row, ui_font_medium(S(22)), theme_accent(), mark.c_str());
+  lv_obj_set_width(m, mark_w);
+  lv_obj_set_style_text_align(m, LV_TEXT_ALIGN_RIGHT, 0);
+  lv_obj_add_flag(m, LV_OBJ_FLAG_EVENT_BUBBLE);
+  lv_obj_t* t = recipe_label(row, ui_font_medium(S(22)), theme_text(), text);
+  lv_obj_set_width(t, 1);
+  lv_obj_set_flex_grow(t, 1);
+}
+
+void set_recipe(const VoiceRecipe& r) {
+  if (g_recipe == nullptr) return;
+  if (r == g_recipe_shown) return;
+  g_recipe_shown = r;
+  lv_obj_clean(g_recipe);
+  show(g_recipe, !r.empty());
+  if (r.empty()) return;
+  lv_obj_t* title = recipe_label(g_recipe, ui_font_medium(S(30)), theme_text(), r.title);
+  lv_obj_set_style_pad_top(title, S(4), 0);
+  std::string meta;
+  if (!r.serves.empty()) meta = "Serves " + r.serves;
+  if (!r.time.empty()) meta += (meta.empty() ? "" : "   \xC2\xB7   ") + r.time;
+  if (!meta.empty()) recipe_label(g_recipe, ui_font(S(20)), theme_text_dim(), meta);
+  if (!r.ingredients.empty()) {
+    recipe_section("Ingredients");
+    for (const auto& i : r.ingredients) recipe_item("\xE2\x80\xA2", i, S(14), 0);
+  }
+  if (!r.steps.empty()) {
+    recipe_section("Instructions");
+    const int mark_w = r.steps.size() >= 10 ? S(36) : S(24);  // "25." or "9.", right-aligned
+    for (size_t k = 0; k < r.steps.size(); ++k) {
+      recipe_item(std::to_string(k + 1) + ".", r.steps[k], mark_w, k == 0 ? 0 : S(6));
+    }
+  }
 }
 
 // While the reply is spoken, keep the words being said (estimated from the time since speaking
@@ -199,11 +269,15 @@ void set_mode(bool held) {
 
 void update_held() {
   const std::string& heard = g_vs->held_heard();
-  const std::string& reply = g_vs->held_reply();
+  const VoiceRecipe& recipe = g_vs->held_recipe();
+  // With a recipe, the spoken summary ("...it's on the screen") isn't shown: the recipe starts at the top.
+  static const std::string kNone;
+  const std::string& reply = recipe.empty() ? g_vs->held_reply() : kNone;
   const std::string& notice = g_vs->held_notice();
   // The reply just read stays where it was scrolled to; after a turn shown over it, it comes back where it
   // was left; a different reply starts at the top.
-  const bool same = heard == g_heard_text && reply == g_reply_text && notice == g_notice_text;
+  const bool same = heard == g_heard_text && reply == g_reply_text && notice == g_notice_text &&
+                    recipe == g_recipe_shown;
   if (!g_held_shown) set_mode(true);
   set_text(g_heard, g_heard_text, heard);
   set_text(g_notice, g_notice_text, notice);
@@ -211,6 +285,7 @@ void update_held() {
   show(g_heard, !heard.empty());
   show(g_notice, !notice.empty());
   show(g_reply, !reply.empty());
+  set_recipe(recipe);
   if (!same) {
     lv_obj_update_layout(g_scroll);
     lv_obj_scroll_to_y(g_scroll, reply == g_held_left ? g_held_left_y : 0, LV_ANIM_OFF);
@@ -240,17 +315,20 @@ void update_bar(uint32_t now) {
   const VoicePhase p = g_vs->phase();
   std::string heard = g_vs->heard();
   if (heard.empty() && p == VoicePhase::Listening) heard = g_vs->follow_up() ? "Anything else?" : "Listening...";
-  std::string reply = g_vs->reply();
-  if (reply.empty() && p == VoicePhase::Thinking) reply = "...";
+  // With a recipe, the spoken summary isn't shown (nor followed): the recipe is.
+  std::string reply = g_vs->recipe().empty() ? g_vs->reply() : std::string();
+  if (reply.empty() && g_vs->recipe().empty() && p == VoicePhase::Thinking) reply = "...";
   std::string notice = g_vs->refused();
   if (!g_vs->error().empty()) notice += (notice.empty() ? "" : "\n") + g_vs->error();
-  const bool text_changed = heard != g_heard_text || notice != g_notice_text || reply != g_reply_text;
+  const bool text_changed = heard != g_heard_text || notice != g_notice_text || reply != g_reply_text ||
+                            g_vs->recipe() != g_recipe_shown;
   set_text(g_heard, g_heard_text, heard);
   set_text(g_notice, g_notice_text, notice);
   set_text(g_reply, g_reply_text, reply);
   show(g_heard, !heard.empty());
   show(g_notice, !notice.empty());
   show(g_reply, !reply.empty());
+  set_recipe(g_vs->recipe());
   if (text_changed) g_overflow = measure_overflow();
   g_vs->note_overflow(g_overflow, now);
   const float db = g_vs->level_db();
