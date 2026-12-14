@@ -12,6 +12,7 @@
 #include "core/backlight_report.h"
 #include "core/lux_report.h"
 #include "core/protocol.h"
+#include "core/screen.h"
 
 #ifndef NS_FIRMWARE_VERSION
 #define NS_FIRMWARE_VERSION "dev"
@@ -60,7 +61,7 @@ std::string device_block() {
   return "\"availability_topic\":\"" + g_lwt_topic +
          "\",\"payload_available\":\"Online\",\"payload_not_available\":\"Offline\","
          "\"device\":{\"identifiers\":[\"" + g_cfg.panel + "\"],\"name\":\"" + g_cfg.panel +
-         "\",\"model\":\"ESP32-8048S043 nightstand\",\"sw_version\":\"" NS_FIRMWARE_VERSION "\"}}";
+         "\",\"model\":\"nightstand-screen " + std::string(kBoardName) + "\",\"sw_version\":\"" NS_FIRMWARE_VERSION "\"}}";
 }
 
 void publish_sensor_discovery(const std::string& id, const char* name, const std::string& state_topic,

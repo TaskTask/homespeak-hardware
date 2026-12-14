@@ -7,7 +7,8 @@ controls, this one is for **reading state from across the room**: is everything 
 internet fine, are the cameras detecting, what is wrong right now.
 
 Status (2026-12-13): built. The firmware draws the add-on's new **`cardData`** page with all six pieces below; the
-add-on change is on the fork's `main` (CHANGELOG: "Add `cardData`"). The screen stays on all the time (no night
+add-on change is on the fork's `main` (CHANGELOG: "Add `cardData`"). `cardData` needs the panel set to
+`model: custom` in the add-on (the device type for this firmware; an NSPanel model refuses the card). The screen stays on all the time (no night
 mode).
 
 What stays the same as the nightstands: all content comes from the add-on, the firmware never names an entity or

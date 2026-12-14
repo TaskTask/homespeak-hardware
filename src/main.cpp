@@ -20,6 +20,7 @@
 #include "core/page_model.h"
 #include "core/panel_blank.h"
 #include "core/protocol.h"
+#include "core/screen.h"
 #include "core/voice_state.h"
 #include "ui/theme.h"
 #include "ui/ui.h"
@@ -494,7 +495,13 @@ void loop() {
         g_handshake.restart();
       }
       if (g_handshake.should_send_startup(now)) {
-        net_publish_event(ev_startup());
+        DeviceInfo device;
+        device.firmware = NS_FIRMWARE_VERSION;
+        device.width = kDisplayWidth;
+        device.height = kDisplayHeight;
+        device.lux = g_lux_present;
+        device.voice = voice_enabled();
+        net_publish_event(ev_startup(device));
       }
     }
     ota_rollback_check(ota_image_healthy(g_cfg, net_wifi_connected(), net_mqtt_connected()));

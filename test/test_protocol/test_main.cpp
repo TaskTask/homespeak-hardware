@@ -79,12 +79,38 @@ static void test_parse_fields_exclude_keyword() {
 static void test_events_format() {
   TEST_ASSERT_EQUAL_STRING("event,buttonPress2,iid.3,OnOff,1", ev_button("iid.3", "OnOff", "1").c_str());
   TEST_ASSERT_EQUAL_STRING("event,buttonPress2,navigate.c2,button", ev_button("navigate.c2", "button").c_str());
-  TEST_ASSERT_EQUAL_STRING("event,startup,55,eu", ev_startup().c_str());
   TEST_ASSERT_EQUAL_STRING("event,pageOpenDetail,popupLight,iid.1", ev_open_detail("popupLight", "iid.1").c_str());
   TEST_ASSERT_EQUAL_STRING("event,sleepReached,cardGrid", ev_sleep_reached("cardGrid").c_str());
   TEST_ASSERT_EQUAL_STRING("event,renderCurrentPage", ev_render_current_page().c_str());
   TEST_ASSERT_EQUAL_STRING("{\"CustomRecv\":\"a\\\"b\"}", wrap_custom_recv("a\"b").c_str());
   TEST_ASSERT_EQUAL_STRING("{\"CustomRecv\":\"a\\\\b\"}", wrap_custom_recv("a\\b").c_str());
+}
+
+static void test_startup_announces_the_device() {
+  DeviceInfo d;
+  d.firmware = "v1.4-3-gabc1234";
+  d.width = 800;
+  d.height = 480;
+  TEST_ASSERT_EQUAL_STRING(
+      "event,startup,55,eu,device=nightstand-screen,fw=v1.4-3-gabc1234,screen=800x480,caps=cardData+touch",
+      ev_startup(d).c_str());
+  d.lux = true;
+  d.voice = true;
+  d.width = 1024;
+  d.height = 600;
+  TEST_ASSERT_EQUAL_STRING(
+      "event,startup,55,eu,device=nightstand-screen,fw=v1.4-3-gabc1234,screen=1024x600,caps=cardData+touch+lux+voice",
+      ev_startup(d).c_str());
+}
+
+static void test_startup_keeps_the_nspanel_fields_and_clean_values() {
+  // An add-on that reads only the first four fields sees an EU NSPanel with display version 55.
+  DeviceInfo d;
+  d.firmware = "dev,x=y+z\n";
+  d.card_data = d.touch = false;
+  TEST_ASSERT_EQUAL_STRING("event,startup,55,eu,device=nightstand-screen,fw=dev_x_y_z", ev_startup(d).c_str());
+  const std::string plain = ev_startup(DeviceInfo{});
+  TEST_ASSERT_EQUAL_STRING("event,startup,55,eu,device=nightstand-screen,caps=cardData+touch", plain.c_str());
 }
 
 static void test_handshake_until_page() {
@@ -166,6 +192,8 @@ int main(int, char**) {
   RUN_TEST(test_unknown_keyword);
   RUN_TEST(test_parse_fields_exclude_keyword);
   RUN_TEST(test_events_format);
+  RUN_TEST(test_startup_announces_the_device);
+  RUN_TEST(test_startup_keeps_the_nspanel_fields_and_clean_values);
   RUN_TEST(test_handshake_until_page);
   RUN_TEST(test_pageStartup_restarts_handshake);
   RUN_TEST(test_new_session_restarts_handshake);

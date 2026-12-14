@@ -88,6 +88,13 @@ Decision: A.
 - **Firmware updates:** the add-on tries to push Nextion `.tft` updates. The panel reports display version
   **55** (`DISPLAY_VERSION` in the fork's `firmware.py`) in its `event,startup,<ver>,eu` message, and the panel
   config sets `updateMode: manual`, so the add-on never tries to flash a TFT.
+- **Device type (2026-12-13):** the screens are their own device type in the add-on, `model: custom` (fork
+  `docs/superpowers/specs/2026-12-13-device-type-design.md`). The startup event keeps the NSPanel fields above and
+  adds `device=nightstand-screen,fw=<version>,screen=<w>x<h>,caps=cardData+touch[+lux][+voice]`
+  (`core/protocol.cpp`). An add-on that does not read the extra fields sees an EU NSPanel, as before. The fork's
+  add-on never offers a TFT update or sends Tasmota button rules to a device that announces itself, and allows
+  `cardData` only on `model: custom`. `updateMode: manual` is then no longer needed; with `model: eu` it still
+  works as before.
 - **Brightness:** the add-on still decides the panel's state. `dimmode~<dim>~<active>~…` gives the sleeping and
   active brightness. Within that, the light sensor sets the actual backlight PWM through a lux→brightness
   curve, and the add-on's value for the current state (sleeping: the screensaver, or any page untouched past the
@@ -137,10 +144,9 @@ generic entity ids:
 nightstand:
   panelRecvTopic: tele/nightstand/RESULT
   panelSendTopic: cmnd/nightstand/CustomSend
-  model: eu
+  model: custom             # this firmware (see "Device type"); model eu with updateMode manual also works
   timeFormat: '%-I:%M %p'
   sleepTimeout: 30
-  updateMode: manual
   screensaver:
     type: screensaver
     disable: true

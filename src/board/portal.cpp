@@ -104,7 +104,7 @@ String form_html(const String& error) {
   b += field("Panel name", "panel", esc(c.panel), "text", "pattern=\"[A-Za-z0-9_-]{1,32}\"");
   b += "<p class=hint>MQTT host and panel name go together; leave both blank to stay on Wi-Fi only. "
        "Topics: cmnd/&lt;panel&gt;/CustomSend and tele/&lt;panel&gt;/RESULT. "
-       "Add the same name as a panel in the NSPanel add-on (model eu, updateMode manual).</p>";
+       "Add the same name as a panel in the NSPanel add-on, with model custom.</p>";
   b += field("Time zone (POSIX)", "tz", esc(c.tz));
   b += field("Voice server (optional)", "vurl", esc(c.voice_url), "text", "placeholder=\"ws://host:8765\"");
   b += field("Voice token", "vtok", "", "password", c.voice_token.empty() ? "" : "placeholder=\"(unchanged)\"");

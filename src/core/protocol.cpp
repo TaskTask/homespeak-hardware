@@ -1,6 +1,7 @@
 #include "core/protocol.h"
 
 #include <cstdio>
+#include <string>
 
 std::vector<std::string_view> split_tilde(std::string_view payload) {
   std::vector<std::string_view> out;
@@ -57,7 +58,39 @@ Command parse_command(std::string_view payload) {
   return c;
 }
 
-std::string ev_startup() { return "event,startup,55,eu"; }
+namespace {
+
+// A startup value never carries the separators of the event (',') or of its fields ('=', '+').
+std::string startup_value(std::string_view v) {
+  std::string out;
+  for (char ch : v) {
+    if (static_cast<unsigned char>(ch) < 0x20) continue;
+    out.push_back(ch == ',' || ch == '=' || ch == '+' ? '_' : ch);
+  }
+  return out;
+}
+
+}  // namespace
+
+std::string ev_startup(const DeviceInfo& info) {
+  std::string s = "event,startup,55,eu,device=nightstand-screen";
+  if (!info.firmware.empty()) s.append(",fw=").append(startup_value(info.firmware));
+  if (info.width > 0 && info.height > 0) {
+    s.append(",screen=").append(std::to_string(info.width)).append("x").append(std::to_string(info.height));
+  }
+  std::string caps;
+  const auto cap = [&caps](bool on, const char* name) {
+    if (!on) return;
+    if (!caps.empty()) caps.push_back('+');
+    caps.append(name);
+  };
+  cap(info.card_data, "cardData");
+  cap(info.touch, "touch");
+  cap(info.lux, "lux");
+  cap(info.voice, "voice");
+  if (!caps.empty()) s.append(",caps=").append(caps);
+  return s;
+}
 
 std::string ev_button(std::string_view entity, std::string_view action, std::string_view value) {
   std::string s = "event,buttonPress2,";

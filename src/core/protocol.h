@@ -35,7 +35,22 @@ struct Command {
 
 Command parse_command(std::string_view payload);
 
-std::string ev_startup();
+// What the firmware tells the add-on about itself in its startup event (see ev_startup).
+struct DeviceInfo {
+  std::string firmware;  // firmware version (git describe)
+  int width = 0;         // panel pixels
+  int height = 0;
+  bool card_data = true;  // draws cardData pages
+  bool touch = true;
+  bool lux = false;   // a light sensor sets the backlight (dimmode levels are a ceiling)
+  bool voice = false;  // the voice overlay is configured
+};
+
+// event,startup,55,eu,device=nightstand-screen,fw=<version>,screen=<w>x<h>,caps=cardData+touch[+lux][+voice]
+// The first fields stay those of an EU NSPanel with display version 55, the protocol level this firmware
+// speaks, so an add-on that does not read the rest treats it as one. The key=value fields tell a newer add-on
+// (rgregg/nspanel-lovelace-ui, model custom) that this is not a Nextion: no TFT updates, no Tasmota rules.
+std::string ev_startup(const DeviceInfo& info);
 std::string ev_button(std::string_view entity, std::string_view action, std::string_view value = {});
 std::string ev_open_detail(std::string_view page, std::string_view iid);
 std::string ev_sleep_reached(std::string_view page);
