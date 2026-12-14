@@ -11,9 +11,14 @@ struct PanelConfig {
   std::string tz = "PST8PDT,M3.2.0,M11.1.0";
   std::string admin_pass;  // digest-auth password for the LAN settings, OTA and screenshot pages
   // Voice assistant (optional; nightstand-voice). Empty URL = no voice. The screen connects as `panel`.
-  std::string voice_url;    // ws://host:port of the voice server
+  std::string voice_url;    // wss://host:8766 of the voice server (ws://host:8765 while the server allows plain)
   std::string voice_token;  // this screen's device token (voice-server token <panel>)
+  std::string voice_pin;    // for wss://: the server certificate's SHA-256; blank = the live server's (kVoiceDefaultPin)
 };
+
+// The pin to check for a wss:// voice server: the settings' pin, or the live server's when blank.
+// Nullopt for ws:// or an unusable pin.
+std::optional<std::string> voice_pin_for(const PanelConfig& c);
 
 // Returns an error message, or nullopt when the config is usable. Wi-Fi and the admin password are
 // always required; MQTT host and panel name may both be left blank (Wi-Fi only, finished later on the
@@ -35,7 +40,8 @@ std::string image_topic(const PanelConfig& c);  // cmnd/<panel>/Image: the doorb
 
 // A blank password in the settings form keeps the stored one, except that the
 // Wi-Fi password is dropped when the SSID changes, the MQTT password when the
-// host changes, and the voice token when the voice server URL changes.
+// host changes, and the voice token when the voice server URL changes (except a move of the same host to
+// wss://, which only adds TLS).
 PanelConfig merge_form(const PanelConfig& stored, const PanelConfig& form);
 
 // The SoftAP setup portal is open to anyone who can see the screen's passphrase,

@@ -44,6 +44,10 @@ struct VoicePlaying {
   std::optional<double> ends_at;  // sleep timer, server clock
 };
 
+// The protocol version this screen speaks (nightstand-voice docs/protocol.md, "Versions").
+inline constexpr int kVoiceProtoMajor = 1;
+inline constexpr int kVoiceProtoMinor = 0;
+
 class VoiceState {
  public:
   // The overlay stays this long after a reply ends (or the turn goes idle), unless tapped away,
@@ -69,6 +73,10 @@ class VoiceState {
   bool satellite_online() const { return satellite_; }
   // The "voice offline" mark: configured, and the link or the satellite is down.
   bool offline() const { return !link_ || !satellite_; }
+  // The server's hello named another protocol major: the link must stop (no reconnect) until the
+  // firmware is updated. Logged by the board, which drops the link.
+  bool incompatible() const { return server_major_ != 0 && server_major_ != kVoiceProtoMajor; }
+  int server_major() const { return server_major_; }
 
   VoicePhase phase() const { return phase_; }
   bool follow_up() const { return follow_up_; }
@@ -137,6 +145,7 @@ class VoiceState {
  private:
   bool link_ = false;
   bool satellite_ = false;
+  int server_major_ = 0;  // from the server's hello.proto; 0 before it (or from a server older than 1.0)
   VoicePhase phase_ = VoicePhase::Idle;
   bool follow_up_ = false;
   float level_db_ = -90.f;
@@ -206,9 +215,22 @@ constexpr uint32_t kWeatherNight = 0xF0594;
 constexpr uint32_t kVolumeHigh = 0xF057E;
 }  // namespace voice_mdi
 
-// ws://host[:port][/] -> parts. Only ws:// (LAN, no TLS in v1). Nullopt if malformed.
+// wss://host[:port][/] (TLS, default port 8766) or ws://host[:port][/] (plain, default 8765) -> parts.
+// Nullopt if malformed. See nightstand-voice docs/protocol.md, "TLS and the certificate pin".
 struct VoiceUrl {
   std::string host;
-  uint16_t port = 8765;
+  uint16_t port = 8766;
+  bool tls = true;
 };
 std::optional<VoiceUrl> parse_voice_url(std::string_view url);
+
+// The live voice server's certificate pin: the SHA-256 of its certificate (DER), 64 lowercase hex digits.
+// Used for a wss:// server when the settings leave the pin blank. Not secret.
+inline constexpr const char* kVoiceDefaultPin = "577fea773c74f5fa9ee89f43b9c62a610663e11d9745d66f7a3f0c8e9bb61578";
+
+// A certificate pin as 64 lowercase hex digits; accepts AB:CD:... (as browsers and `voice-server tls` print
+// it), spaces, either case and a "sha256:" prefix. Nullopt if it isn't 32 bytes of hex.
+std::optional<std::string> normalize_voice_pin(std::string_view pin);
+
+// The screen's hello, sent first on every connect: {"t":"hello","proto":{"major":1,"minor":0},"fw":"..."}.
+std::string voice_hello(std::string_view fw);

@@ -345,7 +345,14 @@ void handle_touch_debug() {
   portal_server().send(200, "text/plain", touch_debug_text());
 }
 
-void on_voice_message(std::string_view m) { g_voice.apply(m, millis()); }
+void on_voice_message(std::string_view m) {
+  g_voice.apply(m, millis());
+  if (g_voice.incompatible()) {
+    Serial.printf("[voice] the server speaks protocol %d.x; this firmware speaks %d.x: update the screen\n",
+                  g_voice.server_major(), kVoiceProtoMajor);
+    voice_halt("Voice server needs a newer screen firmware");
+  }
+}
 void on_voice_link(bool up) {
   Serial.printf("[voice] link %s\n", up ? "up" : "down");
   g_voice.set_link(up, millis());
@@ -496,7 +503,7 @@ void setup() {
     portal_server().on("/dark", HTTP_POST, handle_dark);
     ota_rollback_begin();
     ui_init(&g_state, send_event);
-    voice_begin(g_cfg);
+    voice_begin(g_cfg, NS_FIRMWARE_VERSION);
     if (voice_enabled()) voice_ui_init(&g_voice, send_voice);
     g_ui_active = true;
   }

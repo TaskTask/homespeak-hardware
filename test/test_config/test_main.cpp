@@ -3,6 +3,7 @@
 #include "core/backlight_report.h"
 #include "core/lux_report.h"
 #include "core/panel_config.h"
+#include "core/voice_state.h"
 #include "core/web_guard.h"
 
 void setUp() {}
@@ -48,6 +49,39 @@ static void test_requires_ssid_and_host() {
   c = good();
   c.mqtt_port = 0;
   TEST_ASSERT_TRUE(validate(c).has_value());
+}
+
+static void test_voice_tls_config() {
+  PanelConfig c = good();
+  c.voice_token = "0123456789abcdef0123";
+  c.voice_url = "wss://10.0.1.175:8766";
+  TEST_ASSERT_FALSE(validate(c).has_value());  // blank pin: the live server's
+  TEST_ASSERT_EQUAL_STRING(kVoiceDefaultPin, voice_pin_for(c)->c_str());
+  c.voice_pin = "AB:" "AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB:AB";
+  TEST_ASSERT_FALSE(validate(c).has_value());
+  std::string ab;
+  for (int i = 0; i < 32; ++i) ab += "ab";
+  TEST_ASSERT_EQUAL_STRING(ab.c_str(), voice_pin_for(c)->c_str());
+  c.voice_pin = "not a pin";
+  TEST_ASSERT_TRUE(validate(c).has_value());
+  c.voice_url = "ws://10.0.1.175:8765";  // plain: no pin needed or used
+  TEST_ASSERT_FALSE(validate(c).has_value());
+  TEST_ASSERT_FALSE(voice_pin_for(c).has_value());
+  c.voice_url = "https://10.0.1.175:8766";
+  TEST_ASSERT_TRUE(validate(c).has_value());
+}
+
+static void test_merge_keeps_voice_token_when_moving_to_tls() {
+  PanelConfig stored = good();
+  stored.voice_url = "ws://10.0.1.175:8765";
+  stored.voice_token = "0123456789abcdef0123";
+  PanelConfig form = good();
+  form.voice_url = "wss://10.0.1.175:8766";
+  TEST_ASSERT_EQUAL_STRING("0123456789abcdef0123", merge_form(stored, form).voice_token.c_str());
+  form.voice_url = "wss://elsewhere:8766";  // another host: the token is not sent somewhere new
+  TEST_ASSERT_TRUE(merge_form(stored, form).voice_token.empty());
+  form.voice_url = "ws://10.0.1.175:9999";  // plain, changed: dropped as before
+  TEST_ASSERT_TRUE(merge_form(stored, form).voice_token.empty());
 }
 
 static void test_merge_keeps_blank_passwords() {
@@ -274,6 +308,8 @@ int main(int, char**) {
   RUN_TEST(test_topics);
   RUN_TEST(test_requires_ssid_and_host);
   RUN_TEST(test_merge_keeps_blank_passwords);
+  RUN_TEST(test_voice_tls_config);
+  RUN_TEST(test_merge_keeps_voice_token_when_moving_to_tls);
   RUN_TEST(test_lux_report_cadence);
   RUN_TEST(test_backlight_pct);
   RUN_TEST(test_backlight_report_cadence);

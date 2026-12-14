@@ -87,8 +87,12 @@ The board reboots into the new image; if it does not reach MQTT within 3 minutes
   require HTTP digest auth as user `admin`. POSTs with an `Origin`/`Referer` from another host are refused.
 - On the authenticated LAN form, a blank password field keeps the stored value only while the Wi-Fi SSID / MQTT host is unchanged, so a
   stored password is never sent to a new network or broker.
-- Voice (optional): the settings page takes a voice server URL (`ws://host:8765`) and a voice token
-  (`voice-server token <panel name>` on the server). With them the screen shows the voice overlay
+- Voice (optional): the settings page takes a voice server URL (`wss://host:8766`), a voice token
+  (`voice-server token <panel name>` on the server) and the server certificate's pin (its SHA-256; blank = the
+  live server's, `577fea77…bb61578`). Over wss:// the screen takes the certificate the server presents, keeps it
+  only if its SHA-256 is the pin, and then uses it as the link's only trust anchor (mbedTLS), so the token and
+  everything after it go only to that server, encrypted; a wrong pin never connects. Plain `ws://host:8765` still
+  works while the server allows it. Moving the same host from ws:// to wss:// keeps the stored token. With them the screen shows the voice overlay
   ([docs/voice-assistant-design.md](docs/voice-assistant-design.md)); without them nothing changes. During a
   turn the overlay takes the whole screen; a long answer scrolls by touch, a tap closes it (and cancels the turn),
   and it stays while you read or scroll. Instructions (an answer that doesn't fit on the screen, or a list of

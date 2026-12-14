@@ -5,9 +5,12 @@
 #include <DNSServer.h>
 #include <WiFi.h>
 #include <esp_mac.h>
+#include <esp_heap_caps.h>
 #include <esp_random.h>
 
 #include "board/config_store.h"
+#include "board/voice_link.h"
+#include "core/voice_state.h"
 #include "core/web_guard.h"
 
 namespace {
@@ -106,13 +109,31 @@ String form_html(const String& error) {
        "Topics: cmnd/&lt;panel&gt;/CustomSend and tele/&lt;panel&gt;/RESULT. "
        "Add the same name as a panel in the NSPanel add-on, with model custom.</p>";
   b += field("Time zone (POSIX)", "tz", esc(c.tz));
-  b += field("Voice server (optional)", "vurl", esc(c.voice_url), "text", "placeholder=\"ws://host:8765\"");
+  b += field("Voice server (optional)", "vurl", esc(c.voice_url), "text", "placeholder=\"wss://host:8766\"");
   b += field("Voice token", "vtok", "", "password", c.voice_token.empty() ? "" : "placeholder=\"(unchanged)\"");
-  b += "<p class=hint>From <code>voice-server token &lt;panel name&gt;</code>. Leave the server blank for no voice.</p>";
+  b += field("Voice certificate pin (SHA-256)", "vpin", esc(c.voice_pin), "text",
+             "placeholder=\"blank: the live server's\" spellcheck=false");
+  b += "<p class=hint>Token from <code>voice-server token &lt;panel name&gt;</code>. Leave the server blank for no "
+       "voice. For wss:// the screen connects only to a server whose certificate has this SHA-256 (from "
+       "<code>voice-server tls</code> or the server log's <code>tls:</code> line; colons are fine). Blank uses ";
+  b += kVoiceDefaultPin;
+  b += ". Plain ws://host:8765 only works while the server still allows it.</p>";
   if (s_setup) b += "</details>";
   if (!s_setup) b += "<p class=hint>Blank password fields keep the stored value.</p>";
   b += "<button type=submit>Save &amp; reboot</button></form>";
-  if (!s_setup) b += "<p><a href=/update>Firmware update</a> &middot; <a href=/screenshot>Screenshot</a></p>";
+  if (!s_setup) {
+    b += "<p><a href=/update>Firmware update</a> &middot; <a href=/screenshot>Screenshot</a></p>";
+    char mem[200];
+    snprintf(mem, sizeof(mem), "Memory: internal heap %u free (lowest %u, largest block %u), PSRAM %u free. ",
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+             (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+             (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    b += "<p class=hint id=status>";
+    b += mem;
+    b += esc(voice_status());
+    b += "</p>";
+  }
   b += "</body></html>";
   return b;
 }
@@ -143,6 +164,7 @@ void handle_save() {
   form.admin_pass = std::string(s_web.arg("apass").c_str());
   form.voice_url = arg("vurl");
   form.voice_token = arg("vtok");
+  form.voice_pin = arg("vpin");
   if (form.tz.empty()) form.tz = PanelConfig{}.tz;
   PanelConfig merged = apply_form(s_setup ? FormMode::Setup : FormMode::Authenticated, s_current, form);
   if (auto err = validate(merged)) {

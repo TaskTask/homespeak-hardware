@@ -148,13 +148,49 @@ static void test_voice_url() {
   TEST_ASSERT_TRUE(u.has_value());
   TEST_ASSERT_EQUAL_STRING("10.0.2.50", u->host.c_str());
   TEST_ASSERT_EQUAL(8765, u->port);
+  TEST_ASSERT_FALSE(u->tls);
   u = parse_voice_url("ws://voice.lan/");
   TEST_ASSERT_TRUE(u.has_value());
   TEST_ASSERT_EQUAL(8765, u->port);
-  for (const char* bad : {"", "http://h:1", "ws://", "ws://h:0", "ws://h:99999", "ws://h/v1", "ws://u@h",
-                          "ws://h:12a", "ws://h h"}) {
+  u = parse_voice_url("wss://10.0.1.175:8766");
+  TEST_ASSERT_TRUE(u.has_value() && u->tls);
+  TEST_ASSERT_EQUAL_STRING("10.0.1.175", u->host.c_str());
+  TEST_ASSERT_EQUAL(8766, u->port);
+  u = parse_voice_url("wss://voice.lan/");
+  TEST_ASSERT_TRUE(u.has_value() && u->tls);
+  TEST_ASSERT_EQUAL(8766, u->port);
+  for (const char* bad : {"", "http://h:1", "https://h:8766", "ws://", "wss://", "ws://h:0", "ws://h:99999",
+                          "ws://h/v1", "ws://u@h", "ws://h:12a", "ws://h h", "wss://h:8766/v1", "wss:/h"}) {
     TEST_ASSERT_FALSE_MESSAGE(parse_voice_url(bad).has_value(), bad);
   }
+}
+
+static void test_voice_pin() {
+  const std::string want = kVoiceDefaultPin;
+  TEST_ASSERT_EQUAL(64, want.size());
+  TEST_ASSERT_EQUAL_STRING(kVoiceDefaultPin, normalize_voice_pin(kVoiceDefaultPin)->c_str());
+  const char* pretty =
+      "57:7F:EA:77:3C:74:F5:FA:9E:E8:9F:43:B9:C6:2A:61:06:63:E1:1D:97:45:D6:6F:7A:3F:0C:8E:9B:B6:15:78";
+  TEST_ASSERT_EQUAL_STRING(kVoiceDefaultPin, normalize_voice_pin(pretty)->c_str());
+  TEST_ASSERT_EQUAL_STRING(kVoiceDefaultPin, normalize_voice_pin(std::string(" SHA256:") + pretty)->c_str());
+  for (const char* bad : {"", "abc", "zz", "577fea773c74f5fa9ee89f43b9c62a610663e11d9745d66f7a3f0c8e9bb615",
+                          "577fea773c74f5fa9ee89f43b9c62a610663e11d9745d66f7a3f0c8e9bb6157800"}) {
+    TEST_ASSERT_FALSE_MESSAGE(normalize_voice_pin(bad).has_value(), bad);
+  }
+}
+
+static void test_hello_and_versions() {
+  TEST_ASSERT_EQUAL_STRING(R"({"t":"hello","proto":{"major":1,"minor":0},"fw":"v1.2-3"})",
+                           voice_hello("v1.2-3").c_str());
+  VoiceState v;
+  TEST_ASSERT_FALSE(v.incompatible());
+  v.apply(R"({"t":"hello","server_time":1000})", 0);  // a server from before versions
+  TEST_ASSERT_FALSE(v.incompatible());
+  v.apply(R"({"t":"hello","proto":{"major":1,"minor":3},"server_time":1000})", 0);
+  TEST_ASSERT_FALSE(v.incompatible());
+  v.apply(R"({"t":"hello","proto":{"major":2,"minor":0},"server_time":1000})", 0);
+  TEST_ASSERT_TRUE(v.incompatible());
+  TEST_ASSERT_EQUAL(2, v.server_major());
 }
 
 static void test_long_reply_kept_whole() {
@@ -738,6 +774,8 @@ int main(int, char**) {
   RUN_TEST(test_spoken_chars_and_exchanges);
   RUN_TEST(test_refused_shown_until_next_exchange);
   RUN_TEST(test_voice_url);
+  RUN_TEST(test_voice_pin);
+  RUN_TEST(test_hello_and_versions);
   RUN_TEST(test_voice_config_rules);
   RUN_TEST(test_voice_token_kept_only_for_same_server);
   RUN_TEST(test_long_reply_held_until_closed);

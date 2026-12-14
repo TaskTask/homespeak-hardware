@@ -1,8 +1,12 @@
 #include "board/voice_link.h"
 
 #include <Arduino.h>
+#include <NetworkClientSecure.h>
 #include <WebSocketsClient.h>
 #include <WiFi.h>
+#include <esp_heap_caps.h>
+#include <mbedtls/base64.h>
+#include <mbedtls/sha256.h>
 
 #include <atomic>
 #include <deque>
@@ -22,15 +26,97 @@ std::deque<std::string> g_out;
 std::atomic<bool> g_up{false};
 bool g_enabled = false;
 bool g_seen_up = false;
-std::string g_path, g_auth, g_host;
-uint16_t g_port = 8765;
+std::atomic<bool> g_halt{false};  // the server speaks another protocol major: stop until updated
+std::string g_path, g_auth, g_host, g_fw;
+uint16_t g_port = 8766;
+bool g_tls = true;
+std::string g_pin;  // 64 lowercase hex digits, for wss://
+// The server's certificate, learnt from a handshake and kept only if its SHA-256 is the pin; then the
+// WebSocket's only trust anchor (WiFiClientSecure keeps the pointer, so it lives as long as the task).
+std::string g_ca_pem;
+TaskHandle_t g_task = nullptr;
+std::atomic<bool> g_pin_mismatch{false};
+
+std::string hex(const uint8_t* p, size_t n) {
+  static const char* kHex = "0123456789abcdef";
+  std::string out;
+  for (size_t i = 0; i < n; ++i) {
+    out += kHex[p[i] >> 4];
+    out += kHex[p[i] & 15];
+  }
+  return out;
+}
+
+void log_memory(const char* when) {
+  Serial.printf("[voice] %s: heap internal %u free (min %u, largest %u), PSRAM %u free\n", when,
+                (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
+                (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+}
+
+// Connect once without checking, take the certificate the server presents, and keep it (as PEM) only if
+// its SHA-256 is the pin. Nothing is sent on this connection. The WebSocket then accepts only that
+// certificate (mbedTLS with it as the only CA), so the bearer token goes only to the pinned server.
+bool learn_pinned_certificate() {
+  NetworkClientSecure probe;
+  probe.setInsecure();
+  probe.setHandshakeTimeout(15);
+  if (!probe.connect(g_host.c_str(), g_port)) {
+    Serial.printf("[voice] TLS: can't reach %s:%u\n", g_host.c_str(), g_port);
+    return false;
+  }
+  const mbedtls_x509_crt* crt = probe.getPeerCertificate();
+  if (crt == nullptr || crt->raw.p == nullptr) {
+    probe.stop();
+    Serial.println("[voice] TLS: the server sent no certificate");
+    return false;
+  }
+  uint8_t sum[32];
+  mbedtls_sha256(crt->raw.p, crt->raw.len, sum, 0);
+  const std::string got = hex(sum, sizeof(sum));
+  if (got != g_pin) {
+    probe.stop();
+    Serial.printf("[voice] TLS: the server's certificate (sha256 %s) doesn't match the pin; not connecting\n",
+                  got.c_str());
+    g_pin_mismatch = true;
+    return false;
+  }
+  size_t b64_len = 0;
+  mbedtls_base64_encode(nullptr, 0, &b64_len, crt->raw.p, crt->raw.len);
+  std::string b64(b64_len, '\0');
+  if (mbedtls_base64_encode(reinterpret_cast<unsigned char*>(&b64[0]), b64.size(), &b64_len, crt->raw.p,
+                            crt->raw.len) != 0) {
+    probe.stop();
+    return false;
+  }
+  b64.resize(b64_len);
+  probe.stop();
+  std::string pem = "-----BEGIN CERTIFICATE-----\n";
+  for (size_t i = 0; i < b64.size(); i += 64) pem += b64.substr(i, 64) + "\n";
+  pem += "-----END CERTIFICATE-----\n";
+  g_ca_pem = pem;
+  g_pin_mismatch = false;
+  Serial.printf("[voice] TLS: certificate pin sha256 %s matches\n", got.c_str());
+  return true;
+}
 
 void on_event(WStype_t type, uint8_t* payload, size_t len) {
   switch (type) {
-    case WStype_CONNECTED:
-      Serial.println("[voice] connected");
+    case WStype_CONNECTED: {
+      Serial.printf("[voice] connected (%s)\n", g_tls ? "wss, pinned" : "plain ws");
       g_up = true;
+      // Protocol 1.0: the screen's hello comes first (nightstand-voice docs/protocol.md, "Versions").
+      const std::string hello = voice_hello(g_fw);
+      g_ws.sendTXT(hello.c_str(), hello.size());
+      static bool logged = false;
+      if (!logged) {
+        logged = true;
+        log_memory("link up");
+        Serial.printf("[voice] task stack: %u bytes never used\n", (unsigned)uxTaskGetStackHighWaterMark(nullptr));
+      }
       break;
+    }
     case WStype_DISCONNECTED:
       if (g_up) Serial.println("[voice] disconnected");
       g_up = false;
@@ -65,6 +151,15 @@ void on_event(WStype_t type, uint8_t* payload, size_t len) {
 void voice_task(void*) {
   bool started = false;
   for (;;) {
+    if (g_halt) {
+      if (started) {
+        g_ws.disconnect();
+        started = false;
+        g_up = false;
+      }
+      vTaskDelay(pdMS_TO_TICKS(1000));
+      continue;
+    }
     if (WiFi.status() != WL_CONNECTED) {
       if (g_up) {
         g_up = false;
@@ -74,7 +169,18 @@ void voice_task(void*) {
       continue;
     }
     if (!started) {
-      g_ws.begin(g_host.c_str(), g_port, g_path.c_str());
+      if (g_tls) {
+        if (g_ca_pem.empty()) {
+          log_memory("before TLS");
+          if (!learn_pinned_certificate()) {
+            vTaskDelay(pdMS_TO_TICKS(30000));  // a wrong pin won't fix itself; don't hammer the server
+            continue;
+          }
+        }
+        g_ws.beginSslWithCA(g_host.c_str(), g_port, g_path.c_str(), g_ca_pem.c_str());
+      } else {
+        g_ws.begin(g_host.c_str(), g_port, g_path.c_str());
+      }
       g_ws.setExtraHeaders(g_auth.c_str());
       g_ws.onEvent(on_event);
       g_ws.setReconnectInterval(5000);
@@ -96,7 +202,7 @@ void voice_task(void*) {
 
 }  // namespace
 
-void voice_begin(const PanelConfig& cfg) {
+void voice_begin(const PanelConfig& cfg, const char* fw) {
   const auto url = parse_voice_url(cfg.voice_url);
   if (!url || cfg.voice_token.empty()) {
     if (!cfg.voice_url.empty()) Serial.println("[voice] bad voice server URL; voice off");
@@ -104,16 +210,45 @@ void voice_begin(const PanelConfig& cfg) {
   }
   g_host = url->host;
   g_port = url->port;
+  g_tls = url->tls;
+  if (g_tls) {
+    const auto pin = voice_pin_for(cfg);
+    if (!pin) {
+      Serial.println("[voice] bad certificate pin; voice off");
+      return;
+    }
+    g_pin = *pin;
+  }
   g_path = "/v1/screen?name=" + cfg.panel;
   g_auth = "Authorization: Bearer " + cfg.voice_token;
+  g_fw = fw;
   g_enabled = true;
-  Serial.printf("[voice] server ws://%s:%u as %s\n", g_host.c_str(), g_port, cfg.panel.c_str());
-  xTaskCreatePinnedToCore(voice_task, "voice", 6144, nullptr, 1, nullptr, 0);
+  Serial.printf("[voice] server %s://%s:%u as %s%s%s\n", g_tls ? "wss" : "ws", g_host.c_str(), g_port,
+                cfg.panel.c_str(), g_tls ? ", certificate pin sha256 " : " (plain, not encrypted)",
+                g_tls ? g_pin.c_str() : "");
+  // The TLS handshake (P-384 ECDSA) needs more stack than plain ws:// did (6 KB); mbedTLS's record
+  // buffers are on the heap, in PSRAM (CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC).
+  xTaskCreatePinnedToCore(voice_task, "voice", g_tls ? 12288 : 6144, nullptr, 1, &g_task, 0);
 }
 
 bool voice_enabled() { return g_enabled; }
 
 bool voice_link_up() { return g_up.load(); }
+
+std::string voice_status() {
+  if (!g_enabled) return "voice off";
+  char buf[200];
+  snprintf(buf, sizeof(buf), "voice %s://%s:%u %s%s%s; voice task stack %u bytes never used", g_tls ? "wss" : "ws",
+           g_host.c_str(), g_port, g_up ? "up" : "down", g_tls ? (g_ca_pem.empty() ? ", pin not yet checked" : ", pinned") : ", plain",
+           g_pin_mismatch ? ", certificate doesn't match the pin" : (g_halt ? ", stopped (protocol)" : ""),
+           g_task ? (unsigned)uxTaskGetStackHighWaterMark(g_task) : 0u);
+  return buf;
+}
+
+void voice_halt(const char* why) {
+  if (g_halt.exchange(true)) return;
+  Serial.printf("[voice] stopping the link: %s\n", why);
+}
 
 void voice_loop(void (*on_message)(std::string_view), void (*on_link)(bool up)) {
   if (!g_enabled) return;

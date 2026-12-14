@@ -24,11 +24,22 @@ std::optional<std::string> validate(const PanelConfig& c) {
   }
   if (!c.voice_url.empty()) {
     if (c.panel.empty()) return "Voice needs the panel name (and MQTT) set first";
-    if (!parse_voice_url(c.voice_url)) return "Voice server must look like ws://host:8765";
+    const auto url = parse_voice_url(c.voice_url);
+    if (!url) return "Voice server must look like wss://host:8766";
+    if (url->tls && !voice_pin_for(c)) {
+      return "Voice certificate pin must be the server certificate's SHA-256 (64 hex digits, colons allowed)";
+    }
     if (c.voice_token.size() < 16) return "Voice token is required with a voice server (voice-server token NAME)";
   }
   if (c.voice_token.size() > 128) return "Voice token is longer than 128 characters";
+  if (c.voice_pin.size() > 128) return "Voice certificate pin is longer than 128 characters";
   return std::nullopt;
+}
+
+std::optional<std::string> voice_pin_for(const PanelConfig& c) {
+  const auto url = parse_voice_url(c.voice_url);
+  if (!url || !url->tls) return std::nullopt;
+  return c.voice_pin.empty() ? std::optional<std::string>(kVoiceDefaultPin) : normalize_voice_pin(c.voice_pin);
 }
 
 bool config_complete(const PanelConfig& c) {
@@ -51,7 +62,13 @@ PanelConfig merge_form(const PanelConfig& stored, const PanelConfig& form) {
   if (out.wifi_pass.empty() && out.wifi_ssid == stored.wifi_ssid) out.wifi_pass = stored.wifi_pass;
   if (out.mqtt_pass.empty() && out.mqtt_host == stored.mqtt_host) out.mqtt_pass = stored.mqtt_pass;
   if (out.admin_pass.empty()) out.admin_pass = stored.admin_pass;
-  if (out.voice_token.empty() && out.voice_url == stored.voice_url) out.voice_token = stored.voice_token;
+  if (out.voice_token.empty()) {
+    // Same server, or the same host moved to wss:// (TLS only adds protection): keep the token.
+    const auto was = parse_voice_url(stored.voice_url);
+    const auto now = parse_voice_url(out.voice_url);
+    const bool same_host_tls = was && now && now->tls && was->host == now->host;
+    if (out.voice_url == stored.voice_url || same_host_tls) out.voice_token = stored.voice_token;
+  }
   return out;
 }
 

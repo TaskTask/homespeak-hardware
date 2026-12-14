@@ -60,6 +60,7 @@ bool VoiceState::apply(std::string_view json, uint32_t now_ms) {
   if (t.empty()) return false;
 
   if (t == "hello") {
+    if (doc["proto"]["major"].is<int>()) server_major_ = doc["proto"]["major"].as<int>();
     if (doc["server_time"].is<double>()) {
       have_clock_ = true;
       clock_base_s_ = doc["server_time"].as<double>();
@@ -459,14 +460,21 @@ uint32_t voice_icon_cp(std::string_view name) {
 }
 
 std::optional<VoiceUrl> parse_voice_url(std::string_view url) {
-  constexpr std::string_view kScheme = "ws://";
-  if (url.substr(0, kScheme.size()) != kScheme) return std::nullopt;
-  std::string_view rest = url.substr(kScheme.size());
+  VoiceUrl u;
+  std::string_view rest;
+  if (url.substr(0, 6) == "wss://") {
+    rest = url.substr(6);
+  } else if (url.substr(0, 5) == "ws://") {
+    rest = url.substr(5);
+    u.tls = false;
+    u.port = 8765;
+  } else {
+    return std::nullopt;
+  }
   if (!rest.empty() && rest.back() == '/') rest.remove_suffix(1);
   if (rest.empty() || rest.find('/') != std::string_view::npos || rest.find('@') != std::string_view::npos) {
     return std::nullopt;
   }
-  VoiceUrl u;
   const size_t colon = rest.rfind(':');
   std::string_view host = rest;
   if (colon != std::string_view::npos) {
@@ -489,4 +497,33 @@ std::optional<VoiceUrl> parse_voice_url(std::string_view url) {
   }
   u.host = std::string(host);
   return u;
+}
+
+std::optional<std::string> normalize_voice_pin(std::string_view pin) {
+  while (!pin.empty() && (pin.front() == ' ' || pin.front() == '\t')) pin.remove_prefix(1);
+  if (pin.size() >= 7) {
+    std::string head(pin.substr(0, 7));
+    for (char& c : head) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    if (head == "sha256:") pin.remove_prefix(7);
+  }
+  std::string out;
+  for (char c : pin) {
+    if (c == ':' || c == ' ' || c == '\t' || c == '\r' || c == '\n') continue;
+    if (c >= 'A' && c <= 'F') c = static_cast<char>(c - 'A' + 'a');
+    if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return std::nullopt;
+    out += c;
+  }
+  if (out.size() != 64) return std::nullopt;
+  return out;
+}
+
+std::string voice_hello(std::string_view fw) {
+  JsonDocument doc;
+  doc["t"] = "hello";
+  doc["proto"]["major"] = kVoiceProtoMajor;
+  doc["proto"]["minor"] = kVoiceProtoMinor;
+  doc["fw"] = fw;
+  std::string out;
+  serializeJson(doc, out);
+  return out;
 }

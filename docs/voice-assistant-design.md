@@ -775,7 +775,8 @@ still holds: the first tap on a sleeping or dark screen only wakes it.
 the links2004 WebSockets library, `src/ui/voice_overlay.cpp`): the sleep-sound tile sits right of the clock rather
 than under it (the date and the tile row leave no room below), the timer chips are centred at the top of every
 page, the mute mark sits left of the MQTT offline mark, and a small crossed-out mic at the top left is the
-"voice offline" mark. The settings page has two new fields, voice server (`ws://host:8765`) and voice token; the
+"voice offline" mark. The settings page has the fields voice server (`wss://host:8766`, or `ws://host:8765` while the server allows
+plain), voice token and voice certificate pin; the
 screen connects with its panel name, so the voice server's `screen:` name must match it. Not yet run on a real
 screen.
 
@@ -934,8 +935,10 @@ The first set is about 80 cases: 40 HA (every room, "my", ambiguity, confirm, re
   keys at all.
 - **Device tokens:** each satellite and screen has its own random token, set at provisioning, listed (hashed) in
   the server's environment. A token only lets a device act as itself.
-- **Network:** the server is on the LAN only, not exposed to the internet. v1 uses plain `ws://` on the LAN, the
-  same trust level as the screen's plain MQTT. Mic audio of a turn crosses the LAN unencrypted; open question 8.
+- **Network:** the server is on the LAN only, not exposed to the internet. v1 used plain `ws://` on the LAN; since
+  Dec 2026 every link is `wss://` (port 8766) with the server's self-signed certificate pinned by its SHA-256
+  (nightstand-voice #19; the screen's settings take the pin, blank = the live server's). Plain ws:// stays open on
+  the server only until every client has moved.
 - **Before the wake word**, mic audio exists only in the XIAO's RAM: a 500 ms ring buffer, overwritten
   continuously. The server can't ask for audio; it only receives frames after it sent `turn_start`, which it only
   sends in answer to a `wake` or a screen tap.

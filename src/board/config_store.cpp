@@ -25,6 +25,7 @@ bool config_load(PanelConfig& c) {
   c.admin_pass = get(p, "apass");
   c.voice_url = get(p, "vurl");
   c.voice_token = get(p, "vtok");
+  c.voice_pin = get(p, "vpin");
   p.end();
   return !validate(c).has_value();
 }
@@ -43,6 +44,7 @@ void config_save(const PanelConfig& c) {
   p.putString("apass", c.admin_pass.c_str());
   p.putString("vurl", c.voice_url.c_str());
   p.putString("vtok", c.voice_token.c_str());
+  p.putString("vpin", c.voice_pin.c_str());
   p.end();
 }
 

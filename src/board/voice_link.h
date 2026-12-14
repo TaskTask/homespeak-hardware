@@ -6,9 +6,15 @@
 
 #include "core/panel_config.h"
 
-// Starts the link task if cfg.voice_url is set. Connects as ws://host:port/v1/screen?name=<panel>
-// with the voice token as a Bearer token, and reconnects every 5 s while down.
-void voice_begin(const PanelConfig& cfg);
+// Starts the link task if cfg.voice_url is set. Connects as wss://host:port/v1/screen?name=<panel> (or
+// ws:// for a plain URL) with the voice token as a Bearer token, sends hello{proto, fw} first, and
+// reconnects every 5 s while down. For wss:// only the certificate whose SHA-256 is the pin is accepted
+// (voice_pin_for), checked in the handshake before the token is sent.
+void voice_begin(const PanelConfig& cfg, const char* fw);
+// One line for the settings page: URL, up/down, TLS pin state, the task's unused stack.
+std::string voice_status();
+// Stops the link for good (until reboot): the server speaks another protocol major.
+void voice_halt(const char* why);
 bool voice_enabled();
 bool voice_link_up();
 // Main task: delivers received messages to on_message, and link up/down changes to on_link.
