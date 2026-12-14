@@ -75,10 +75,10 @@ static void test_thermo_layout_fits_without_overlap() {
 }
 
 static void test_nav_tile_clear_of_the_bezel() {
-  // Panel px: the EU grid is scaled 1.5x with a 40 px side margin.
-  const int left = 40 + kNavTile.x * 3 / 2, top = kNavTile.y * 3 / 2;
-  TEST_ASSERT_TRUE(left >= 20 && top >= 16);                              // clear of the bezel lip
-  TEST_ASSERT_TRUE(kNavTile.w * 3 / 2 >= 72 && kNavTile.h * 3 / 2 >= 56);  // a big tile
+  // Panel px (core/screen.h): 1.5x with a 40 px side margin on the 4.3", 1.875x / 62 px on the 7".
+  const int left = X(kNavTile.x), top = S(kNavTile.y);
+  TEST_ASSERT_TRUE(left >= 20 && top >= 16);                          // clear of the bezel lip
+  TEST_ASSERT_TRUE(S(kNavTile.w) >= 72 && S(kNavTile.h) >= 56);       // a big tile
   TEST_ASSERT_TRUE(kNavTile.y + kNavTile.h <= kTitleH);                     // inside the title bar
   TEST_ASSERT_TRUE(kBodyTop > kTitleH);
   // The grid's tiles (5 px inset) line up with it.
@@ -86,11 +86,12 @@ static void test_nav_tile_clear_of_the_bezel() {
 }
 
 static void test_dead_band_between_header_and_body() {
-  const int tile_bottom = (kNavTile.y + kNavTile.h) * 3 / 2;  // 76 px
-  const int hit_bottom = kNavHitBottom * 3 / 2;               // the nav touch area ends here
-  const int body_top = kBodyTop * 3 / 2;
+  const int tile_bottom = S(kNavTile.y + kNavTile.h);  // 76 px on the 4.3"
+  const int hit_bottom = S(kNavHitBottom);              // the nav touch area ends here
+  const int body_top = S(kBodyTop);
   TEST_ASSERT_TRUE(hit_bottom >= tile_bottom);  // the tile's bottom edge presses it
-  TEST_ASSERT_TRUE(body_top - hit_bottom >= 24 && body_top - hit_bottom <= 32);
+  // 27 px on the 4.3", 34 px on the 7".
+  TEST_ASSERT_TRUE(body_top - hit_bottom >= 24 && body_top - hit_bottom <= S(22));
   TEST_ASSERT_TRUE(body_top - tile_bottom >= 28);
   TEST_ASSERT_TRUE(touch_zone(0) == TouchZone::Header);
   TEST_ASSERT_TRUE(touch_zone(tile_bottom) == TouchZone::Header);
@@ -98,7 +99,7 @@ static void test_dead_band_between_header_and_body() {
   TEST_ASSERT_TRUE(touch_zone(hit_bottom) == TouchZone::DeadBand);
   TEST_ASSERT_TRUE(touch_zone(body_top - 1) == TouchZone::DeadBand);
   TEST_ASSERT_TRUE(touch_zone(body_top) == TouchZone::Body);
-  TEST_ASSERT_TRUE(touch_zone(479) == TouchZone::Body);
+  TEST_ASSERT_TRUE(touch_zone(kDisplayHeight - 1) == TouchZone::Body);
 }
 
 // Every control on a page with a title bar starts in the body, below the dead band.
@@ -115,7 +116,7 @@ static void test_content_starts_below_the_dead_band() {
     }
   }
   TEST_ASSERT_EQUAL(kBodyTop, grid_tile(grid, 3, 2, 0, 0).y);  // the left tile under the home button
-  TEST_ASSERT_TRUE(touch_zone(grid_tile(grid, 3, 2, 0, 0).y * 3 / 2) == TouchZone::Body);
+  TEST_ASSERT_TRUE(touch_zone(S(grid_tile(grid, 3, 2, 0, 0).y)) == TouchZone::Body);
   const Rect last = grid_tile(grid, 3, 2, 2, 1);
   TEST_ASSERT_TRUE(grid.y + grid.h - (last.y + last.h) <= 2);  // fills the body
   const Rect area{10, kBodyTop, 460, kBodyH};
@@ -143,6 +144,26 @@ static void test_mode_grid() {
   TEST_ASSERT_TRUE(mode_button(area, 6, 3).y > mode_button(area, 6, 2).y);  // second row
 }
 
+// core/screen.h: the grid fills the panel's height and sits centred, on either board.
+static void test_screen_geometry() {
+  TEST_ASSERT_EQUAL(kDisplayHeight, S(kEuHeight));
+  TEST_ASSERT_EQUAL(kDisplayWidth, 2 * kSideMargin + S(kEuWidth));
+  TEST_ASSERT_TRUE(kSideMargin >= 40);
+#if defined(NS_BOARD_WAVESHARE_7B)
+  TEST_ASSERT_EQUAL(1024, kDisplayWidth);
+  TEST_ASSERT_EQUAL(62, kSideMargin);
+  TEST_ASSERT_EQUAL(375, P(300));
+#else
+  // The 4.3" panel keeps its numbers exactly.
+  TEST_ASSERT_EQUAL(800, kDisplayWidth);
+  TEST_ASSERT_EQUAL(40, kSideMargin);
+  TEST_ASSERT_EQUAL(46, kTitleMidY);
+  TEST_ASSERT_EQUAL(300, P(300));
+  TEST_ASSERT_EQUAL(81, S(kNavHitBottom));
+  TEST_ASSERT_EQUAL(108, S(kBodyTop));
+#endif
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_rows_grow_with_few_slots);
@@ -153,5 +174,6 @@ int main(int, char**) {
   RUN_TEST(test_mode_grid);
   RUN_TEST(test_dead_band_between_header_and_body);
   RUN_TEST(test_content_starts_below_the_dead_band);
+  RUN_TEST(test_screen_geometry);
   return UNITY_END();
 }

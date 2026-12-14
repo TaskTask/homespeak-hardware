@@ -1,6 +1,7 @@
 # nightstand-screen
 
-Firmware for a Sunton ESP32-8048S043C (ESP32-S3, 800x480 RGB panel, GT911 touch) that acts as an
+Firmware for an ESP32-S3 touch screen (a Sunton ESP32-8048S043C 4.3" 800x480, or a Waveshare
+ESP32-S3-Touch-LCD-7B 7" 1024x600; see [Supported boards](#supported-boards)) that acts as an
 [NSPanel Lovelace UI](https://github.com/joBr99/nspanel-lovelace-ui) panel over MQTT, so the add-on and its
 editor drive the screen unchanged. A VEML7700 light sensor sets the backlight, fully dark in a dark room.
 At power-on the backlight starts at the readable floor (8%) and waits up to 5 s for the sensor's first reading,
@@ -11,11 +12,23 @@ Status: early bring-up. See [docs/design.md](docs/design.md) and [docs/plan.md](
 The 3D-printed enclosure (a screen "slab" on a weighted plinth) is modelled in CadQuery under `enclosure/`.
 To build one, follow the [assembly guide](docs/assembly/README.md).
 
+## Supported boards
+
+| Board | Panel | Build | Flash over USB |
+|---|---|---|---|
+| Sunton ESP32-8048S043C | 4.3" 800x480 | `pio run -e nightstand` | `pio run -e nightstand -t upload` |
+| Waveshare ESP32-S3-Touch-LCD-7B (Touch) | 7" 1024x600 | `pio run -e nightstand-7b` | `pio run -e nightstand-7b -t upload` (the "UART1" USB-C port) |
+
+The pages are laid out once and scale to either panel. Pins, backlight, light-sensor wiring, 5 V power, memory
+and the 7B's bring-up checklist are in [docs/boards.md](docs/boards.md). Each board needs its own image, by USB or
+OTA.
+
 ## Build
 
 ```sh
-pio test -e native-tests   # portable core, unit tests
-pio run -e nightstand      # firmware
+pio test -e native-tests -e native-tests-7b   # portable core, unit tests (each panel's geometry)
+pio run -e nightstand                         # 4.3" firmware
+pio run -e nightstand-7b                      # 7" firmware
 ```
 
 ## OTA update
@@ -29,6 +42,7 @@ either a file whose first line is the password, or the `NIGHTSTAND_ADMIN_PASSWOR
 ```sh
 pio run -e nightstand
 python3 scripts/ota_upload.py --password-file ~/.nightstand-admin <board-ip> .pio/build/nightstand/firmware.bin
+# a 7" board takes .pio/build/nightstand-7b/firmware.bin instead
 # or, with the password already in the environment (from a password manager or secret store):
 NIGHTSTAND_ADMIN_PASSWORD=... python3 scripts/ota_upload.py <board-ip> .pio/build/nightstand/firmware.bin
 ```

@@ -10,7 +10,7 @@ namespace ui {
 
 namespace {
 
-constexpr int kWheel = 300;  // colour wheel diameter, panel px
+constexpr int kWheel = P(300);  // colour wheel diameter, panel px (300 on the 4.3")
 
 // ---- shared ----
 

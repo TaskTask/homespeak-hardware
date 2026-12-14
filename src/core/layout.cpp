@@ -2,9 +2,11 @@
 
 #include <algorithm>
 
+#include "core/screen.h"
+
 TouchZone touch_zone(int panel_y) {
-  if (panel_y < kNavHitBottom * 3 / 2) return TouchZone::Header;
-  if (panel_y < kBodyTop * 3 / 2) return TouchZone::DeadBand;
+  if (panel_y < S(kNavHitBottom)) return TouchZone::Header;
+  if (panel_y < S(kBodyTop)) return TouchZone::DeadBand;
   return TouchZone::Body;
 }
 

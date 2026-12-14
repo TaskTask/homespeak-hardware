@@ -30,8 +30,17 @@
 
 namespace {
 
+#if defined(NS_BOARD_WAVESHARE_7B)
+// The 7B has one I2C bus (GPIO 8 SDA / 9 SCL): touch (0x5D), the IO expander (0x24) and the
+// VEML7700 on the I2C header (0x10). See docs/boards.md.
+constexpr int kSensorI2cSda = 8;
+constexpr int kSensorI2cScl = 9;
+constexpr uint32_t kSensorI2cHz = 400000U;
+#else
 constexpr int kSensorI2cSda = 18;
 constexpr int kSensorI2cScl = 17;
+constexpr uint32_t kSensorI2cHz = 100000U;
+#endif
 constexpr int kBootPin = 0;
 constexpr uint32_t kWipeHoldMs = 3000;
 
@@ -73,7 +82,7 @@ bool g_lux_present = false;
 // One pass over the sensor bus at boot, logged; notes whether a VEML7700 answers.
 void i2c_scan() {
   const uint32_t start = millis();
-  Serial.print("[i2c] sensor bus (SDA 18 / SCL 17):");
+  Serial.printf("[i2c] sensor bus (SDA %d / SCL %d):", kSensorI2cSda, kSensorI2cScl);
   int found = 0;
   for (uint8_t addr = 1; addr < 127; ++addr) {
     Wire.beginTransmission(addr);
@@ -145,6 +154,9 @@ void show_message(const char* text) {
   lv_timer_handler();
 }
 
+// The setup screens' small text: a little larger on the 7".
+const lv_font_t* small_font() { return kDisplayHeight >= 600 ? &lv_font_montserrat_28 : &lv_font_montserrat_20; }
+
 void show_portal_screen() {
   lv_obj_t* scr = lv_screen_active();
   lv_obj_clean(scr);
@@ -154,20 +166,20 @@ void show_portal_screen() {
   lv_obj_t* t = label(scr, &lv_font_montserrat_36, 0xFFFFFF);
   lv_label_set_text_fmt(t, "Join Wi-Fi\n%s\npassword %s", ssid.c_str(), pass.c_str());
   lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(t, LV_ALIGN_LEFT_MID, 60, -40);
-  lv_obj_t* h = label(scr, &lv_font_montserrat_20, 0xAAAAAA);
+  lv_obj_align(t, LV_ALIGN_LEFT_MID, P(60), -P(40));
+  lv_obj_t* h = label(scr, small_font(), 0xAAAAAA);
   lv_label_set_text(h, "then open http://192.168.4.1/\nif the setup page does not appear");
-  lv_obj_align_to(h, t, LV_ALIGN_OUT_BOTTOM_LEFT, 0, 30);
+  lv_obj_align_to(h, t, LV_ALIGN_OUT_BOTTOM_LEFT, 0, P(30));
 
   const String payload = "WIFI:S:" + ssid + ";T:WPA;P:" + pass + ";;";
   lv_obj_t* qr = lv_qrcode_create(scr);
-  lv_qrcode_set_size(qr, 300);
+  lv_qrcode_set_size(qr, P(300));
   lv_qrcode_set_dark_color(qr, lv_color_black());
   lv_qrcode_set_light_color(qr, lv_color_white());
   lv_qrcode_update(qr, payload.c_str(), payload.length());
   lv_obj_set_style_border_color(qr, lv_color_white(), 0);
-  lv_obj_set_style_border_width(qr, 10, 0);
-  lv_obj_align(qr, LV_ALIGN_RIGHT_MID, -60, 0);
+  lv_obj_set_style_border_width(qr, P(10), 0);
+  lv_obj_align(qr, LV_ALIGN_RIGHT_MID, -P(60), 0);
 }
 
 // Wi-Fi-only mode: where to finish setup. Redrawn when the address changes.
@@ -177,7 +189,7 @@ void show_finish_screen(const std::string& ip) {
   lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
   lv_obj_t* t = label(scr, &lv_font_montserrat_36, 0xFFFFFF);
   lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_t* h = label(scr, &lv_font_montserrat_20, 0xAAAAAA);
+  lv_obj_t* h = label(scr, small_font(), 0xAAAAAA);
   lv_obj_set_style_text_align(h, LV_TEXT_ALIGN_CENTER, 0);
   if (ip.empty()) {
     lv_label_set_text_fmt(t, "Joining Wi-Fi\n%s ...", g_cfg.wifi_ssid.c_str());
@@ -187,8 +199,8 @@ void show_finish_screen(const std::string& ip) {
     lv_label_set_text(h, "Log in as admin with the password you set in the setup portal,\n"
                          "then add the MQTT host and panel name (and voice, if you like).");
   }
-  lv_obj_align(t, LV_ALIGN_CENTER, 0, -50);
-  lv_obj_align_to(h, t, LV_ALIGN_OUT_BOTTOM_MID, 0, 30);
+  lv_obj_align(t, LV_ALIGN_CENTER, 0, -P(50));
+  lv_obj_align_to(h, t, LV_ALIGN_OUT_BOTTOM_MID, 0, P(30));
 }
 
 std::tm* local_time(std::tm& tm) {
@@ -285,7 +297,8 @@ void handle_tap() {
   const long x = web.arg("x").toInt(), y = web.arg("y").toInt();
   long ms = web.hasArg("ms") ? web.arg("ms").toInt() : 120;
   if (x < 0 || x >= kDisplayWidth || y < 0 || y >= kDisplayHeight || ms < 30 || ms > 5000) {
-    web.send(400, "text/plain", "x 0-799, y 0-479, ms 30-5000");
+    const String msg = "x 0-" + String(kDisplayWidth - 1) + ", y 0-" + String(kDisplayHeight - 1) + ", ms 30-5000";
+    web.send(400, "text/plain", msg);
     return;
   }
   g_fake_x = static_cast<int16_t>(x);
@@ -331,6 +344,33 @@ void on_payload(std::string_view payload) {
 }
 
 // BOOT held at power-on for 3 s wipes the settings.
+#if defined(NS_BOARD_WAVESHARE_7B)
+// On the 7B, GPIO 0 (BOOT) is also the panel's G3 data line, so it can only be read before
+// display_init() takes it over: the hold is timed with the screen still dark, and the result is
+// shown once the panel is up.
+bool g_boot_wipe = false;
+
+void check_boot_hold_early() {
+  pinMode(kBootPin, INPUT_PULLUP);
+  if (digitalRead(kBootPin) != LOW) return;
+  Serial.println("[boot] BOOT held: keep holding for 3 s to erase the settings");
+  const uint32_t start = millis();
+  while (millis() - start < kWipeHoldMs) {
+    if (digitalRead(kBootPin) != LOW) return;
+    delay(20);
+  }
+  g_boot_wipe = true;
+}
+
+void check_boot_wipe() {
+  if (!g_boot_wipe) return;
+  config_wipe();
+  show_message("Settings erased. Restarting...");
+  backlight_set_duty(g_brightness.start_duty());
+  delay(1000);
+  ESP.restart();
+}
+#else
 void check_boot_wipe() {
   pinMode(kBootPin, INPUT_PULLUP);
   if (digitalRead(kBootPin) != LOW) return;
@@ -346,6 +386,7 @@ void check_boot_wipe() {
   delay(1000);
   ESP.restart();
 }
+#endif
 
 }  // namespace
 
@@ -354,18 +395,28 @@ void setup() {
   delay(200);
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
-  Serial.printf("\n[boot] nightstand-screen %s mac %02X:%02X:%02X:%02X:%02X:%02X\n", NS_FIRMWARE_VERSION,
-                mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  Serial.printf("\n[boot] nightstand-screen %s (%s) mac %02X:%02X:%02X:%02X:%02X:%02X\n", NS_FIRMWARE_VERSION,
+                kBoardName, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 
+#if defined(NS_BOARD_WAVESHARE_7B)
+  // The backlight, panel power and touch reset sit on the IO expander, on this same bus.
+  Wire.begin(kSensorI2cSda, kSensorI2cScl, kSensorI2cHz);
+  Wire.setTimeOut(10);
   backlight_init();
-  Wire.begin(kSensorI2cSda, kSensorI2cScl, 100000U);
+#else
+  backlight_init();
+  Wire.begin(kSensorI2cSda, kSensorI2cScl, kSensorI2cHz);
   Wire.setTimeOut(10);  // an empty or floating bus must not stall boot
+#endif
   i2c_scan();
   if (g_lux_present) {
     light_sensor_begin();
     g_brightness.await_first_lux();  // hold the start level until it reads (or 5 s)
   }
   touch_init();
+#if defined(NS_BOARD_WAVESHARE_7B)
+  check_boot_hold_early();
+#endif
   if (display_init()) {
     lv_indev_t* indev = lv_indev_create();
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);

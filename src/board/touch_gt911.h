@@ -1,7 +1,8 @@
 #pragma once
 #include <stdint.h>
 
-// GT911 capacitive touch on SDA 19 / SCL 20 (address 0x5D).
+// GT911 capacitive touch, address 0x5D: Sunton on its own bus (Wire1, SDA 19 / SCL 20); Waveshare 7B
+// on the shared bus (Wire, SDA 8 / SCL 9), reset through the IO expander.
 void touch_init();
 // Returns true while a finger is down; x/y are display coordinates.
 bool touch_read(int16_t* x, int16_t* y);

@@ -1,6 +1,7 @@
 #include <unity.h>
 
 #include "core/interaction.h"
+#include "core/layout.h"
 
 void setUp() {}
 void tearDown() {}
@@ -78,10 +79,12 @@ static void test_gate_lit_screensaver_still_exits() {
   TEST_ASSERT_TRUE(a == TouchAction::ExitScreensaver);
 }
 
-// Panel y (px): nav tile ends at 76, the nav touch area at 81, the body starts at 108.
+// Panel y (px) on the 4.3": nav tile ends at 76, the nav touch area at 81, the body starts at 108
+// (core/screen.h scales them on the 7": 101 and 135).
 static void test_press_filter_dead_band_does_nothing() {
   PressFilter f;
-  for (int y : {81, 90, 100, 107}) {
+  const int hit = S(kNavHitBottom), body = S(kBodyTop);
+  for (int y : {hit, (hit + body) / 2, body - 1}) {
     TEST_ASSERT_FALSE(f.sample(true, y, true, 10000, 0));
     TEST_ASSERT_FALSE(f.sample(true, 200, true, 10010, 0));  // sliding onto a tile: still nothing
     TEST_ASSERT_FALSE(f.sample(false, 200, true, 10020, 0));
@@ -90,11 +93,11 @@ static void test_press_filter_dead_band_does_nothing() {
 
 static void test_press_filter_header_and_body_are_live() {
   PressFilter f;
-  for (int y : {0, 40, 76, 80}) {  // the nav tile, its bottom edge, and just under it
+  for (int y : {0, 40, S(kNavTile.y + kNavTile.h), S(kNavHitBottom) - 1}) {  // the nav tile, its bottom edge, just under it
     TEST_ASSERT_TRUE(f.sample(true, y, true, 10000, 0));
     f.sample(false, y, true, 10010, 0);
   }
-  for (int y : {108, 200, 479}) {
+  for (int y : {S(kBodyTop), 200, kDisplayHeight - 1}) {
     TEST_ASSERT_TRUE(f.sample(true, y, true, 10000, 0));
     f.sample(false, y, true, 10010, 0);
   }

@@ -1,8 +1,7 @@
 #pragma once
 #include <lvgl.h>
 
-constexpr int kDisplayWidth = 800;
-constexpr int kDisplayHeight = 480;
+#include "core/screen.h"  // kDisplayWidth, kDisplayHeight for the board being built
 
 // Initialise the RGB panel and register it with LVGL (call lv_init() first is not
 // needed; display_init() does it). Returns false if the panel could not be created,

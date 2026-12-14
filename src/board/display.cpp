@@ -1,5 +1,6 @@
 // RGB panel + LVGL 9 bring-up, ported from esp32-wireless-thermostat's
-// init_display_and_lvgl() (same Sunton ESP32-8048S043C board).
+// init_display_and_lvgl() (same Sunton ESP32-8048S043C board). The Waveshare ESP32-S3-Touch-LCD-7B
+// panel (1024x600, ST7262) uses the same code with its own pins and timings (panel_config() below).
 #include "board/display.h"
 
 #include <Arduino.h>
@@ -47,11 +48,41 @@ void flush_cb(lv_display_t* disp, const lv_area_t*, uint8_t* px_map) {
 
 uint32_t tick_cb() { return millis(); }
 
-}  // namespace
-
-bool display_init() {
+esp_lcd_rgb_panel_config_t panel_config() {
   esp_lcd_rgb_panel_config_t cfg = {};
   cfg.clk_src = LCD_CLK_SRC_DEFAULT;
+#if defined(NS_BOARD_WAVESHARE_7B)
+  // Waveshare ESP32-S3-Touch-LCD-7B. Timings, pins and bounce buffer from Waveshare's demo
+  // rgb_lcd_port.{h,cpp} (github.com/waveshareteam/ESP32-S3-Touch-LCD-7B, examples/Arduino/examples/
+  // 15_LVGL_SLIDER), pins cross-checked against the wiki's "LCD port" table. 30 MHz is their figure
+  // (wiki: "PCLK rate of 30 MHz"); about 33 Hz refresh with these porches.
+  cfg.timings.pclk_hz = 30000000;
+  cfg.timings.h_res = kDisplayWidth;
+  cfg.timings.v_res = kDisplayHeight;
+  cfg.timings.hsync_pulse_width = 162;
+  cfg.timings.hsync_back_porch = 152;
+  cfg.timings.hsync_front_porch = 48;
+  cfg.timings.vsync_pulse_width = 45;
+  cfg.timings.vsync_back_porch = 13;
+  cfg.timings.vsync_front_porch = 3;
+  cfg.timings.flags.pclk_active_neg = 1;
+
+  cfg.data_width = 16;
+  cfg.de_gpio_num = 5;
+  cfg.pclk_gpio_num = 7;
+  cfg.vsync_gpio_num = 3;
+  cfg.hsync_gpio_num = 46;
+  cfg.disp_gpio_num = -1;  // DISP is the IO expander's EXIO2 (board/backlight.cpp)
+
+  // Data bits 0-15 = B3-B7, G2-G7, R3-R7 (RGB565, blue in the low bits).
+  const int pins[16] = {14, 38, 18, 17, 10, 39, 0, 45, 48, 47, 21, 1, 2, 42, 41, 40};
+  for (size_t i = 0; i < 16; ++i) cfg.data_gpio_nums[i] = pins[i];
+
+  cfg.flags.fb_in_psram = 1;
+  cfg.bounce_buffer_size_px = 10 * kDisplayWidth;  // Waveshare's 10 lines (2 x 20 KB internal RAM)
+  cfg.num_fbs = 2;
+  return cfg;
+#else
   cfg.timings.pclk_hz = 14000000;
   cfg.timings.h_res = kDisplayWidth;
   cfg.timings.v_res = kDisplayHeight;
@@ -77,6 +108,23 @@ bool display_init() {
   cfg.flags.fb_in_psram = 1;
   cfg.bounce_buffer_size_px = 4 * kDisplayWidth;
   cfg.num_fbs = 2;
+  return cfg;
+#endif
+}
+
+void log_memory(const char* when) {
+  Serial.printf("[mem] %s: psram free %u of %u (largest %u); internal free %u (largest %u), DMA-capable %u\n", when,
+                static_cast<unsigned>(ESP.getFreePsram()), static_cast<unsigned>(ESP.getPsramSize()),
+                static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM)),
+                static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+                static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),
+                static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL)));
+}
+
+}  // namespace
+
+bool display_init() {
+  esp_lcd_rgb_panel_config_t cfg = panel_config();
 
   lv_init();
   lv_tick_set_cb(tick_cb);
@@ -114,6 +162,7 @@ bool display_init() {
   // Full refresh into the panel's two framebuffers, as the thermostat does.
   lv_display_set_buffers(g_disp, g_fb[0], g_fb[1], fb_bytes, LV_DISPLAY_RENDER_MODE_FULL);
   lv_display_set_flush_cb(g_disp, flush_cb);
+  log_memory("display up");
   return true;
 }
 

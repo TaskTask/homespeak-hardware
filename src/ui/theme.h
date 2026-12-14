@@ -1,19 +1,12 @@
 #pragma once
-// Layout and fonts. Pages are laid out on the NSPanel EU grid (480x320) and scaled 1.5x
-// to 720x480, centred on the 800x480 panel with 40 px side margins. Backgrounds fill the
-// whole panel; only the layout grid is inset.
+// Layout and fonts. Pages are laid out on the NSPanel EU grid (480x320), scaled to the panel's
+// height and centred (core/screen.h: S(), X(), kSideMargin per board).
 #include <lvgl.h>
 
 #include <cstdint>
 #include <string>
 
-constexpr int kEuWidth = 480;
-constexpr int kEuHeight = 320;
-constexpr int kSideMargin = 40;
-
-inline int S(int eu_px) { return eu_px * 3 / 2; }
-// EU x coordinate -> panel x (adds the side margin).
-inline int X(int eu_x) { return kSideMargin + S(eu_x); }
+#include "core/screen.h"
 
 lv_color_t rgb565_to_lv(uint16_t c);
 

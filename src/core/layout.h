@@ -1,6 +1,9 @@
 #pragma once
-// Layout maths for the entity pages, in EU units (the 480x320 NSPanel grid the UI scales).
+// Layout maths for the entity pages, in EU units (the 480x320 NSPanel grid the UI scales;
+// core/screen.h). Pixel figures in the comments are for the 4.3" panel (1.5x).
 #include <cstddef>
+
+#include "core/screen.h"
 
 struct Rect {
   int x = 0, y = 0, w = 0, h = 0;
@@ -26,7 +29,7 @@ TouchZone touch_zone(int panel_y);
 // row's top is area.y).
 Rect grid_tile(const Rect& area, int cols, int rows, int col, int row, int gap = 10);
 // The panel y (px) the title text is centred on: the tile's middle.
-constexpr int kTitleMidY = (kNavTile.y + kNavTile.h / 2) * 3 / 2;
+constexpr int kTitleMidY = S(kNavTile.y + kNavTile.h / 2);
 
 // cardEntities rows: with fewer than `max_rows` slots the rows grow to fill the body.
 int entity_row_height(size_t slots, int body_h, size_t max_rows = 4);

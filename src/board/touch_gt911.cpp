@@ -7,14 +7,26 @@
 #include <cstdio>
 
 #include "board/display.h"
+#if defined(NS_BOARD_WAVESHARE_7B)
+#include "board/io_expander.h"
+#endif
 
 namespace {
 
-constexpr uint8_t kGt911Addr = 0x5D;
+#if defined(NS_BOARD_WAVESHARE_7B)
+// Waveshare 7B: the GT911 shares the one I2C bus (GPIO 8 / 9, started in setup()) with the IO
+// expander and the light sensor. Its reset is the expander's EXIO1, its INT is GPIO 4; holding INT
+// low through reset selects address 0x5D (0x14 if INT is high). Sequence from Waveshare's
+// gt911.cpp touch_gt911_init() and the GT911 datasheet.
+constexpr int kTouchInt = 4;
+uint8_t g_addr = 0x5D;
+TwoWire& bus() { return Wire; }
+#else
 constexpr int kTouchI2cSda = 19;
 constexpr int kTouchI2cScl = 20;
-
+constexpr uint8_t g_addr = 0x5D;
 TwoWire& bus() { return Wire1; }
+#endif
 bool g_ready = false;
 uint16_t g_x_max = kDisplayWidth;
 uint16_t g_y_max = kDisplayHeight;
@@ -34,18 +46,18 @@ bool g_was_down = false;
 char g_debug[640];
 
 bool gt911_read(uint16_t reg, uint8_t* buf, size_t len) {
-  bus().beginTransmission(kGt911Addr);
+  bus().beginTransmission(g_addr);
   bus().write(static_cast<uint8_t>((reg >> 8) & 0xFF));
   bus().write(static_cast<uint8_t>(reg & 0xFF));
   if (bus().endTransmission(false) != 0) return false;
-  const size_t n = bus().requestFrom(static_cast<int>(kGt911Addr), static_cast<int>(len));
+  const size_t n = bus().requestFrom(static_cast<int>(g_addr), static_cast<int>(len));
   if (n != len) return false;
   for (size_t i = 0; i < len; ++i) buf[i] = bus().read();
   return true;
 }
 
 bool gt911_write(uint16_t reg, uint8_t val) {
-  bus().beginTransmission(kGt911Addr);
+  bus().beginTransmission(g_addr);
   bus().write(static_cast<uint8_t>((reg >> 8) & 0xFF));
   bus().write(static_cast<uint8_t>(reg & 0xFF));
   bus().write(val);
@@ -54,8 +66,32 @@ bool gt911_write(uint16_t reg, uint8_t val) {
 
 }  // namespace
 
+#if defined(NS_BOARD_WAVESHARE_7B)
+bool answers(uint8_t addr) {
+  bus().beginTransmission(addr);
+  return bus().endTransmission() == 0;
+}
+
+void reset_gt911() {
+  pinMode(kTouchInt, OUTPUT);
+  digitalWrite(kTouchInt, LOW);
+  io_expander_set(exio::kTouchReset, false);
+  delay(10);
+  io_expander_set(exio::kTouchReset, true);  // INT low at the rising edge: address 0x5D
+  delay(10);
+  pinMode(kTouchInt, INPUT);  // polled over I2C; INT is not used after reset
+  delay(60);                  // >= 50 ms before the first I2C access
+  if (!answers(0x5D) && answers(0x14)) g_addr = 0x14;
+  Serial.printf("[touch] GT911 reset, address 0x%02X\n", g_addr);
+}
+#endif
+
 void touch_init() {
+#if defined(NS_BOARD_WAVESHARE_7B)
+  reset_gt911();
+#else
   bus().begin(kTouchI2cSda, kTouchI2cScl, 400000U);
+#endif
   uint8_t res[4] = {0};
   g_cfg_ok = gt911_read(0x8047, g_cfg, sizeof(g_cfg));
   if (g_cfg_ok) {
