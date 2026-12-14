@@ -46,6 +46,8 @@ const NavButton* nav_for(lv_dir_t dir) {
   } else if (p == "cardData") {
     prev = &g_st->data().prev;
     next = &g_st->data().next;
+  } else if (p == "cardDoorbell") {
+    return nullptr;  // not part of the page carousel: no swipes
   } else if (p.rfind("card", 0) == 0) {
     prev = &g_st->list().prev;
     next = &g_st->list().next;
@@ -94,6 +96,7 @@ void rebuild() {
   ui::voice_screen_hooks(scr);
 
   if (page != "cardThermo") ui::thermo_page_left();
+  if (page != "cardDoorbell") ui::doorbell_page_left();
   g_building = true;
   g_keep_next.clear();
   g_status = nullptr;
@@ -108,6 +111,8 @@ void rebuild() {
     ui::build_thermo(scr);
   } else if (page == "cardData") {
     ui::build_data(scr);
+  } else if (page == "cardDoorbell") {
+    ui::build_doorbell(scr);
   } else if (page == "popupLight") {
     ui::build_popup_light(scr);
   } else if (page == "popupShutter") {
@@ -204,6 +209,7 @@ void render(uint32_t now_ms, bool even_under_finger) {
   if (g_built_page == "cardData") ui::data_loop();  // one section at a time, without a rebuild
   ui::thermo_loop(now_ms);  // a pending setpoint is sent even after leaving the page
   if (g_built_page == "popupNotify") ui::notify_loop(now_ms);
+  if (g_built_page == "cardDoorbell") ui::doorbell_loop(now_ms);
 }
 }  // namespace
 

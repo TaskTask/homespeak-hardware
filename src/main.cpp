@@ -16,6 +16,7 @@
 #include "board/voice_link.h"
 #include "core/brightness.h"
 #include "core/clock_source.h"
+#include "core/doorbell.h"
 #include "core/interaction.h"
 #include "core/page_model.h"
 #include "core/panel_blank.h"
@@ -74,6 +75,11 @@ PanelBlank g_blank;
 lv_obj_t* g_blank_obj = nullptr;
 std::string g_sleep_page;
 constexpr uint32_t kDefaultAwakeS = 20;
+
+// The doorbell page (cardDoorbell): which ring last woke the screen, and the frame being drawn.
+uint32_t g_doorbell_view = 0;
+std::string g_frame_buf;
+uint32_t g_frames = 0;
 
 // Voice assistant (optional): what the overlay shows, fed by board/voice_link.
 VoiceState g_voice;
@@ -349,6 +355,34 @@ void send_voice(const std::string& m) {
   voice_send(m);
 }
 
+// A ring wakes the screen like a tap would (a dark room's backlight comes up to the readable floor), for as
+// long as the doorbell page stays up.
+void doorbell_wake(uint32_t now) {
+  if (g_state.page() != "cardDoorbell" || g_state.view() == g_doorbell_view) return;
+  g_doorbell_view = g_state.view();
+  const uint32_t t = g_state.doorbell().timeout_s > 0 ? g_state.doorbell().timeout_s : 30;
+  g_awake_until = now + t * 1000u;
+  g_frames = 0;
+  Serial.println("[doorbell] ring: screen awake");
+}
+
+// Draws the newest camera frame on the doorbell page and acks it, so the add-on sends the next.
+void doorbell_frames() {
+  if (!net_take_frame(&g_frame_buf)) return;
+  Frame f;
+  if (!parse_frame(g_frame_buf, &f)) {
+    Serial.printf("[doorbell] dropped a frame that is not <seq>\\n<JPEG> (%u bytes)\n", static_cast<unsigned>(g_frame_buf.size()));
+    return;
+  }
+  const uint32_t t0 = millis();
+  if (!ui_doorbell_frame(reinterpret_cast<const uint8_t*>(f.jpeg.data()), f.jpeg.size())) return;
+  if (g_frames++ % 25 == 0) {
+    Serial.printf("[doorbell] frame %lu: %u bytes, decoded in %lu ms\n", static_cast<unsigned long>(f.seq),
+                  static_cast<unsigned>(f.jpeg.size()), static_cast<unsigned long>(millis() - t0));
+  }
+  net_publish_event(ev_frame_ack(f.seq));  // not logged: one per frame
+}
+
 void on_payload(std::string_view payload) {
   const Command c = parse_command(payload);
   if (c.kind == CmdKind::PageType && !c.fields.empty()) Serial.printf("[ui] <- pageType %s\n", c.fields[0].c_str());
@@ -514,6 +548,7 @@ void loop() {
     }
     ota_rollback_check(ota_image_healthy(g_cfg, net_wifi_connected(), net_mqtt_connected()));
 
+    doorbell_wake(now);
     if (g_state.page() != g_sleep_page) {
       g_sleep_page = g_state.page();
       g_sleep.on_page(g_sleep_page, now);
@@ -534,6 +569,7 @@ void loop() {
     net_report_backlight(backlight_duty());
     if (!g_blank.blanked()) {
       ui_render(now);
+      doorbell_frames();
       voice_ui_render(now);
     }
   }

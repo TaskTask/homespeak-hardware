@@ -57,14 +57,14 @@ SH
 fi
 
 # The UI and the parts of core it uses (not the voice client: no network here).
-SOURCES=(src/ui/card_data.cpp src/ui/card_list.cpp src/ui/common.cpp src/ui/popups.cpp src/ui/screensaver.cpp
+SOURCES=(src/ui/card_data.cpp src/ui/card_list.cpp src/ui/common.cpp src/ui/doorbell.cpp src/ui/popups.cpp src/ui/screensaver.cpp
          src/ui/theme.cpp src/ui/thermo.cpp src/ui/ui.cpp tools/render/lint.cpp tools/web/web_main.cpp)
 for f in "$ROOT"/src/core/*.cpp; do
   case "$(basename "$f")" in voice_state.cpp) continue ;; esac
   SOURCES+=("src/core/$(basename "$f")")
 done
 
-EXPORTS="_ns_width,_ns_height,_ns_set_font,_ns_init,_ns_reset,_ns_feed,_ns_open_detail,_ns_advance,_ns_frame,_ns_touch,_ns_events,_ns_lint,_malloc,_free"
+EXPORTS="_ns_width,_ns_height,_ns_set_font,_ns_init,_ns_reset,_ns_feed,_ns_open_detail,_ns_image,_ns_advance,_ns_frame,_ns_touch,_ns_events,_ns_lint,_malloc,_free"
 mkdir -p "$DIST/fonts"
 for geometry in 800x480 1024x600; do
   board_flag=()

@@ -10,6 +10,7 @@
 #include <mutex>
 
 #include "core/backlight_report.h"
+#include "core/doorbell.h"
 #include "core/lux_report.h"
 #include "core/protocol.h"
 #include "core/screen.h"
@@ -20,7 +21,9 @@
 
 namespace {
 
-constexpr uint16_t kMqttBuffer = 8192;  // entityUpd lines are long
+// entityUpd lines are long, and a doorbell camera frame is up to kMaxFrameBytes (core/doorbell.h). PubSubClient
+// takes a 16-bit size; the buffer is allocated from PSRAM.
+constexpr uint16_t kMqttBuffer = 65535;
 constexpr uint32_t kMinBackoffMs = 2000;
 constexpr uint32_t kMaxBackoffMs = 60000;
 constexpr size_t kMaxInbound = 64;
@@ -30,11 +33,13 @@ PanelConfig g_cfg;
 void (*g_on_payload)(std::string_view) = nullptr;
 WiFiClient g_tcp;
 PubSubClient g_mqtt(g_tcp);
-std::string g_send_topic, g_recv_topic, g_lwt_topic, g_lux_topic, g_backlight_topic, g_client_id;
+std::string g_send_topic, g_recv_topic, g_lwt_topic, g_lux_topic, g_backlight_topic, g_image_topic, g_client_id;
 
 std::mutex g_mu;
 std::deque<std::string> g_in;   // net task -> main
 std::deque<std::string> g_out;  // main -> net task (already wrapped)
+std::string g_frame;            // the newest doorbell camera frame not yet taken (an older one is dropped)
+bool g_frame_new = false;
 bool g_lux_present = false;
 float g_lux = -1.f;
 bool g_lux_new = false;
@@ -46,6 +51,13 @@ std::atomic<uint32_t> g_session{0};
 char g_ip[16] = "";
 
 void on_message(char* topic, uint8_t* payload, unsigned int len) {
+  if (g_image_topic == topic) {
+    if (len > kMaxFrameBytes) return;
+    std::lock_guard<std::mutex> lock(g_mu);
+    g_frame.assign(reinterpret_cast<const char*>(payload), len);
+    g_frame_new = true;
+    return;
+  }
   if (g_send_topic != topic) return;
   std::lock_guard<std::mutex> lock(g_mu);
   if (g_in.size() >= kMaxInbound) g_in.pop_front();
@@ -90,6 +102,7 @@ bool mqtt_connect() {
   }
   g_mqtt.publish(g_lwt_topic.c_str(), "Online", true);
   g_mqtt.subscribe(g_send_topic.c_str());
+  g_mqtt.subscribe(g_image_topic.c_str());
   publish_discovery();
   Serial.println("[net] mqtt connected");
   return true;
@@ -191,6 +204,7 @@ void net_begin(const PanelConfig& cfg, void (*on_payload)(std::string_view)) {
   g_lwt_topic = lwt_topic(cfg);
   g_lux_topic = "tele/" + cfg.panel + "/lux";
   g_backlight_topic = "tele/" + cfg.panel + "/backlight";
+  g_image_topic = image_topic(cfg);
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
   char id[32];
@@ -216,6 +230,15 @@ void net_loop() {
   }
   if (g_on_payload == nullptr) return;
   for (const auto& p : in) g_on_payload(p);
+}
+
+bool net_take_frame(std::string* out) {
+  std::lock_guard<std::mutex> lock(g_mu);
+  if (!g_frame_new) return false;
+  out->swap(g_frame);
+  g_frame.clear();
+  g_frame_new = false;
+  return true;
 }
 
 bool net_mqtt_connected() { return g_mqtt_up.load(); }

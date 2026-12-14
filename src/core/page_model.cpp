@@ -163,6 +163,7 @@ void PanelState::apply(const Command& c) {
 
 void PanelState::apply_page(const std::string& p) {
   page_ = p;
+  ++view_;
   if (p.rfind("popup", 0) == 0) {
     // Only popupNotify arrives as a pageType; the others are opened by the panel.
     detail_ready_ = false;
@@ -216,6 +217,12 @@ void PanelState::apply_entity_upd(const std::vector<std::string>& f) {
     thermo_ = std::move(t);
   } else if (card_page_ == "screensaver" || card_page_ == "pageStartup") {
     return;
+  } else if (card_page_ == "cardDoorbell") {
+    Doorbell d;
+    d.caption = f[0];
+    const int t = f.size() > 1 + kNavFields ? to_int(f[1 + kNavFields], 30) : 30;
+    d.timeout_s = static_cast<uint32_t>(t < 0 ? 30 : t);
+    doorbell_ = std::move(d);
   } else {
     CardList l;
     l.title = f[0];

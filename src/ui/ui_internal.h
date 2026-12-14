@@ -59,6 +59,11 @@ void build_notify(lv_obj_t* scr);
 void voice_screen_hooks(lv_obj_t* scr);
 void voice_home_hooks(lv_obj_t* scr, lv_obj_t* clock);
 void notify_loop(uint32_t now_ms);
+// cardDoorbell (ui/doorbell.cpp): the camera page, its timeout, and its frame buffer freed on leaving.
+void build_doorbell(lv_obj_t* scr);
+void doorbell_loop(uint32_t now_ms);
+void doorbell_page_left();
+bool doorbell_shown();
 // cardData (ui/card_data.cpp): the page, its section-by-section updates, and its header clock.
 void build_data(lv_obj_t* scr);
 bool data_shown();

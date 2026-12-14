@@ -140,6 +140,8 @@ static void test_sleep_timer_not_on_screensaver_or_disabled() {
   TEST_ASSERT_FALSE(t.due(60000));
   t.on_page("pageStartup", 0);
   TEST_ASSERT_FALSE(t.due(60000));
+  t.on_page("cardDoorbell", 0);  // closes on its own timeout, not the add-on's sleepTimeout
+  TEST_ASSERT_FALSE(t.due(60000));
   t.set_timeout_s(0);
   t.on_page("cardGrid", 0);
   TEST_ASSERT_FALSE(t.due(600000));

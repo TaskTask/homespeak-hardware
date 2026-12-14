@@ -9,9 +9,11 @@
 //   @include <file>         read the payloads in <file> (relative to the working directory)
 //   @open <page> <entity>   the panel opens a detail popup itself (popupLight, popupShutter), as a tap does
 //   @reset                  forget everything (a fresh boot)
+//   @image <file.jpg>       a doorbell camera frame (cmnd/<panel>/Image, core/doorbell.h) for the doorbell page
 // Every shot is checked for text that does not show in full (lint.h); --strict makes any such problem fail.
 #include <cstdio>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -110,6 +112,16 @@ bool run_line(Run& r, const std::string& line, int depth) {
     if (sp == std::string::npos) return true;
     r.st.open_detail(rest.substr(0, sp), rest.substr(sp + 1));
     ui_render_now(g_ms);
+    step(5);
+    return true;
+  }
+  if (line.rfind("@image ", 0) == 0) {
+    std::ifstream in(line.substr(7), std::ios::binary);
+    const std::string jpeg((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (jpeg.empty() || !ui_doorbell_frame(reinterpret_cast<const uint8_t*>(jpeg.data()), jpeg.size())) {
+      std::fprintf(stderr, "%s: not drawn (no doorbell page, or not a baseline JPEG)\n", line.c_str());
+      return false;
+    }
     step(5);
     return true;
   }

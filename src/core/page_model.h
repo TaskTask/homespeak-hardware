@@ -142,6 +142,13 @@ struct DataPage {
   std::vector<DataSection> sections;
 };
 
+// cardDoorbell: who is at the door. The add-on shows it when the doorbell rings, on panels that announce
+// the doorbell capability; the frames come separately (core/doorbell.h). entityUpd~<caption>~<nav>~<timeout s>.
+struct Doorbell {
+  std::string caption;      // e.g. "Front door"
+  uint32_t timeout_s = 30;  // the page closes itself after this (0 = only a tap closes it)
+};
+
 struct Dimmode {
   uint8_t dim_pct = 10;
   uint8_t active_pct = 100;
@@ -165,6 +172,8 @@ class PanelState {
   // True once the current page has the data it needs to be drawn.
   bool ready() const;
 
+  // Bumps on every pageType: a new view of a page, even the same one again (a second doorbell ring).
+  uint32_t view() const { return view_; }
   // Bumps on any change that needs the current page redrawn.
   uint32_t revision() const { return rev_; }
   // Bumps when only the clock/date text changes.
@@ -177,6 +186,7 @@ class PanelState {
   const PopupShutter& shutter() const { return shutter_; }
   const Notify& notify() const { return notify_; }
   const DataPage& data() const { return data_; }
+  const Doorbell& doorbell() const { return doorbell_; }
   const Dimmode& dimmode() const { return dim_; }
   uint32_t timeout_s() const { return timeout_s_; }
   bool has_timeout() const { return has_timeout_; }
@@ -197,6 +207,7 @@ class PanelState {
   bool card_ready_ = false;
   bool detail_ready_ = false;
   uint32_t rev_ = 0;
+  uint32_t view_ = 0;
   uint32_t clock_rev_ = 0;
   CardList list_;
   Thermo thermo_;
@@ -205,6 +216,7 @@ class PanelState {
   PopupShutter shutter_;
   Notify notify_;
   DataPage data_;
+  Doorbell doorbell_;
   uint32_t section_rev_ = 0;
   Dimmode dim_;
   uint32_t timeout_s_ = 20;

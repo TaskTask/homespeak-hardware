@@ -40,7 +40,8 @@ screen.reset();                                          // a fresh boot
 boardForScreen("1024x600");                              // "waveshare-7b"; null for 800x480 (two boards)
 ```
 
-Also `openDetail(page, entity)` (the panel opening popupLight / popupShutter itself), `advance(ms)`,
+Also `openDetail(page, entity)` (the panel opening popupLight / popupShutter itself), `image(jpegBytes)` (a
+doorbell camera frame for the doorbell page, `pageType~cardDoorbell`; true when drawn), `advance(ms)`,
 `touch(x, y, pressed)`, `pixels()` (RGBA bytes) and `events()`. It runs in Node too (`render.mjs`, used by the
 snapshots). A page that loads it under a Content-Security-Policy needs `script-src 'wasm-unsafe-eval'`.
 

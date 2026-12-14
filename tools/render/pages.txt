@@ -30,5 +30,10 @@ time~10:58 PM~
 pageType~popupNotify
 entityUpdateDetail~notify.washer~Washer finished~65535~Dismiss~~~~The laundry is done. Move it to the dryer before it starts to smell.~65535~0
 @shot notify.ppm
+pageType~cardDoorbell
+entityUpd~Front door~delete~~~~~~delete~~~~~~30
+@shot doorbell-waiting.ppm
+@image test/fixtures/doorbell.jpg
+@shot doorbell.ppm
 @reset
 @include tools/render/lab-wall.txt

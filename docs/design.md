@@ -90,12 +90,27 @@ Decision: A.
   config sets `updateMode: manual`, so the add-on never tries to flash a TFT.
 - **Device type (2026-12-13):** the screens are their own device type in the add-on, `model: custom` (fork
   `docs/superpowers/specs/2026-12-13-device-type-design.md`). The startup event keeps the NSPanel fields above and
-  adds `device=nightstand-screen,fw=<version>,screen=<w>x<h>,board=<board>,caps=cardData+touch[+lux][+voice]`
-  (`core/protocol.cpp`; `board=` since 2026-12-14: `sunton-4.3`, `crowpanel-7` or `waveshare-7b`, so the add-on's
+  adds `device=nightstand-screen,fw=<version>,screen=<w>x<h>,board=<board>,caps=cardData+touch+doorbell[+lux][+voice]`
+  (`core/protocol.cpp`; `doorbell` since 2026-12-14, see the doorbell page below; `board=` since 2026-12-14: `sunton-4.3`, `crowpanel-7` or `waveshare-7b`, so the add-on's
   editor previews the page with that board's fonts, `tools/web`). An add-on that does not read the extra fields sees an EU NSPanel, as before. The fork's
   add-on never offers a TFT update or sends Tasmota button rules to a device that announces itself, and allows
   `cardData` only on `model: custom`. `updateMode: manual` is then no longer needed; with `model: eu` it still
   works as before.
+- **Doorbell page (2026-12-14):** `cardDoorbell`, a page the add-on shows when a doorbell rings (an `event.*` or
+  `binary_sensor.*` entity in its `cardDoorbell` card), with that card's camera. It is never part of the page
+  carousel (no arrows, no swipes). The add-on fetches the camera from Home Assistant (the screen never holds a
+  Home Assistant token), scales each frame to fit the announced `screen=` size and sends it as a baseline JPEG on
+  its own topic, `cmnd/<panel>/Image`, as `<seq>\n<JPEG>` (`core/doorbell.h`, at most 60 KiB: the MQTT buffer is
+  64 KiB). The panel decodes it with LVGL's TJpgDec into one RGB565 buffer in PSRAM (freed when the page closes)
+  and answers `event,frameAck,<seq>`; the add-on sends the next frame only after the ack (or 1 s without one), so
+  frames never queue behind a slow decode. MQTT, not an HTTP endpoint the screen pulls from: the screen already
+  has an authenticated MQTT session, the add-on would otherwise need a port opened and a token on every screen,
+  and the add-on knows exactly when the page is up and stops the moment it closes. The page is
+  `entityUpd~<caption>~<nav>~<timeout s>`; the panel closes it itself after the timeout (default 30 s, 0 = only
+  a tap) or on a tap anywhere (`bExit`), and the add-on goes back to the page that was showing. A ring wakes the
+  screen like a tap: a dark room's backlight comes up to the readable floor while the page is up. The sleep
+  timer does not run on it (it has its own timeout). Screens without the `doorbell` capability (NSPanels, older
+  firmware) are never sent it.
 - **Brightness:** the add-on still decides the panel's state. `dimmode~<dim>~<active>~…` gives the sleeping and
   active brightness. Within that, the light sensor sets the actual backlight PWM through a lux→brightness
   curve, and the add-on's value for the current state (sleeping: the screensaver, or any page untouched past the

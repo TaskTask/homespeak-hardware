@@ -37,6 +37,9 @@ function run(path, depth) {
     } else if (line.startsWith("@open ")) {
       const [page, entity] = line.slice(6).split(" ");
       screen.openDetail(page, entity).advance(5);
+    } else if (line.startsWith("@image ")) {
+      if (!screen.image(readFileSync(line.slice(7)))) throw new Error(`${line}: not drawn`);
+      screen.advance(5);
     } else if (line.startsWith("@shot ")) {
       screen.advance(150);
       const out = join(outDir, basename(line.slice(6)));

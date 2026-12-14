@@ -82,6 +82,7 @@ static void test_events_format() {
   TEST_ASSERT_EQUAL_STRING("event,pageOpenDetail,popupLight,iid.1", ev_open_detail("popupLight", "iid.1").c_str());
   TEST_ASSERT_EQUAL_STRING("event,sleepReached,cardGrid", ev_sleep_reached("cardGrid").c_str());
   TEST_ASSERT_EQUAL_STRING("event,renderCurrentPage", ev_render_current_page().c_str());
+  TEST_ASSERT_EQUAL_STRING("event,frameAck,42", ev_frame_ack(42).c_str());
   TEST_ASSERT_EQUAL_STRING("{\"CustomRecv\":\"a\\\"b\"}", wrap_custom_recv("a\"b").c_str());
   TEST_ASSERT_EQUAL_STRING("{\"CustomRecv\":\"a\\\\b\"}", wrap_custom_recv("a\\b").c_str());
 }
@@ -92,7 +93,7 @@ static void test_startup_announces_the_device() {
   d.width = 800;
   d.height = 480;
   TEST_ASSERT_EQUAL_STRING(
-      "event,startup,55,eu,device=nightstand-screen,fw=v1.4-3-gabc1234,screen=800x480,caps=cardData+touch",
+      "event,startup,55,eu,device=nightstand-screen,fw=v1.4-3-gabc1234,screen=800x480,caps=cardData+touch+doorbell",
       ev_startup(d).c_str());
   d.lux = true;
   d.voice = true;
@@ -101,7 +102,7 @@ static void test_startup_announces_the_device() {
   d.board = "waveshare-7b";
   TEST_ASSERT_EQUAL_STRING(
       "event,startup,55,eu,device=nightstand-screen,fw=v1.4-3-gabc1234,screen=1024x600,board=waveshare-7b,"
-      "caps=cardData+touch+lux+voice",
+      "caps=cardData+touch+doorbell+lux+voice",
       ev_startup(d).c_str());
 }
 
@@ -109,10 +110,10 @@ static void test_startup_keeps_the_nspanel_fields_and_clean_values() {
   // An add-on that reads only the first four fields sees an EU NSPanel with display version 55.
   DeviceInfo d;
   d.firmware = "dev,x=y+z\n";
-  d.card_data = d.touch = false;
+  d.card_data = d.touch = d.doorbell = false;
   TEST_ASSERT_EQUAL_STRING("event,startup,55,eu,device=nightstand-screen,fw=dev_x_y_z", ev_startup(d).c_str());
   const std::string plain = ev_startup(DeviceInfo{});
-  TEST_ASSERT_EQUAL_STRING("event,startup,55,eu,device=nightstand-screen,caps=cardData+touch", plain.c_str());
+  TEST_ASSERT_EQUAL_STRING("event,startup,55,eu,device=nightstand-screen,caps=cardData+touch+doorbell", plain.c_str());
 }
 
 static void test_handshake_until_page() {

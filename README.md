@@ -26,6 +26,15 @@ The pages are laid out once and scale to either panel. Pins, backlight, light-se
 and the 7B's bring-up checklist are in [docs/boards.md](docs/boards.md). Each board needs its own image, by USB or
 OTA.
 
+## Doorbell page
+
+When a doorbell rings, the add-on can switch a screen to its doorbell camera: full screen, with a small caption
+("Front door"), for 30 s or until a tap, then back to where the screen was. A ring wakes a dark screen like a tap.
+Set it up in the add-on with a `cardDoorbell` card (a doorbell `event.*` or `binary_sensor.*`, and a camera). The
+add-on fetches the camera from Home Assistant and sends small JPEG frames over MQTT (`cmnd/<panel>/Image`); the
+screen never holds a Home Assistant token. The firmware announces it as the `doorbell` capability, so NSPanels and
+older firmware are never sent it. Design and protocol: [docs/design.md](docs/design.md) ("Doorbell page").
+
 ## Build
 
 ```sh

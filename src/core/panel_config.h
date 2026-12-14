@@ -31,6 +31,7 @@ bool ota_image_healthy(const PanelConfig& c, bool wifi_up, bool mqtt_up);
 std::string send_topic(const PanelConfig& c);  // cmnd/<panel>/CustomSend
 std::string recv_topic(const PanelConfig& c);  // tele/<panel>/RESULT
 std::string lwt_topic(const PanelConfig& c);   // tele/<panel>/LWT
+std::string image_topic(const PanelConfig& c);  // cmnd/<panel>/Image: the doorbell camera's JPEG frames (core/doorbell.h)
 
 // A blank password in the settings form keeps the stored one, except that the
 // Wi-Fi password is dropped when the SSID changes, the MQTT password when the

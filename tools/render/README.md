@@ -12,7 +12,8 @@ desktop program with no display, touch or network, one per board:
 The program reads a file of add-on payloads, one per line, exactly as they arrive on `cmnd/<panel>/CustomSend`,
 and saves the screen as a PPM image at each `@shot <file>` line. Lines starting with `#` are comments. Other
 directives: `@include <file>`, `@open <page> <entity>` (the panel opening popupLight or popupShutter itself, as
-a tap does) and `@reset` (a fresh boot).
+a tap does), `@image <file.jpg>` (a doorbell camera frame for the doorbell page, as on `cmnd/<panel>/Image`;
+`test/fixtures/doorbell.jpg` is drawn by `doorbell_fixture.py`, not a photo) and `@reset` (a fresh boot).
 
 ```sh
 pio run -e native-render

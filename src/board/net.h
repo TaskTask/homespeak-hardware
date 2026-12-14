@@ -9,6 +9,8 @@
 // net_loop() (main task) delivers received CustomSend payloads to on_payload.
 void net_begin(const PanelConfig& cfg, void (*on_payload)(std::string_view));
 void net_loop();
+// The newest doorbell camera frame from cmnd/<panel>/Image (core/doorbell.h), if one came since the last call.
+bool net_take_frame(std::string* out);
 bool net_mqtt_connected();
 bool net_wifi_connected();
 // Increments every time a new MQTT session comes up.

@@ -27,5 +27,7 @@
 #define LV_USE_TINY_TTF 1
 #define LV_TINY_TTF_FILE_SUPPORT 0
 #define LV_USE_QRCODE 1
+// JPEG decoding (TJpgDec) for the doorbell page's camera frames (ui/doorbell.cpp).
+#define LV_USE_TJPGD 1
 
 #endif  // LV_CONF_H

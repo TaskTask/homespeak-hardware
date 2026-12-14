@@ -35,6 +35,7 @@ static void test_topics() {
   TEST_ASSERT_EQUAL_STRING("cmnd/nightstand_left/CustomSend", send_topic(c).c_str());
   TEST_ASSERT_EQUAL_STRING("tele/nightstand_left/RESULT", recv_topic(c).c_str());
   TEST_ASSERT_EQUAL_STRING("tele/nightstand_left/LWT", lwt_topic(c).c_str());
+  TEST_ASSERT_EQUAL_STRING("cmnd/nightstand_left/Image", image_topic(c).c_str());
 }
 
 static void test_requires_ssid_and_host() {

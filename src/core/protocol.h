@@ -45,9 +45,10 @@ struct DeviceInfo {
   bool touch = true;
   bool lux = false;   // a light sensor sets the backlight (dimmode levels are a ceiling)
   bool voice = false;  // the voice overlay is configured
+  bool doorbell = true;  // draws cardDoorbell and decodes its JPEG frames (cmnd/<panel>/Image)
 };
 
-// event,startup,55,eu,device=nightstand-screen,fw=<version>,screen=<w>x<h>,board=<board>,caps=cardData+touch[+lux][+voice]
+// event,startup,55,eu,device=nightstand-screen,fw=<version>,screen=<w>x<h>,board=<board>,caps=cardData+touch+doorbell[+lux][+voice]
 // The first fields stay those of an EU NSPanel with display version 55, the protocol level this firmware
 // speaks, so an add-on that does not read the rest treats it as one. The key=value fields tell a newer add-on
 // (rgregg/nspanel-lovelace-ui, model custom) that this is not a Nextion: no TFT updates, no Tasmota rules.
@@ -57,6 +58,9 @@ std::string ev_open_detail(std::string_view page, std::string_view iid);
 std::string ev_sleep_reached(std::string_view page);
 // Asks the add-on to send the current card again; it also ends its detail (popup) updates.
 std::string ev_render_current_page();
+// The doorbell page drew camera frame `seq` (core/doorbell.h); the add-on sends the next one only after this,
+// so frames never queue up behind a slow decode or a slow link.
+std::string ev_frame_ack(uint32_t seq);
 std::string wrap_custom_recv(std::string_view ev);
 
 // Sends event,startup every 5 s until the add-on shows a page; an add-on restart

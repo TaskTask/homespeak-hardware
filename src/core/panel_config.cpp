@@ -42,6 +42,7 @@ bool ota_image_healthy(const PanelConfig& c, bool wifi_up, bool mqtt_up) {
 std::string send_topic(const PanelConfig& c) { return "cmnd/" + c.panel + "/CustomSend"; }
 std::string recv_topic(const PanelConfig& c) { return "tele/" + c.panel + "/RESULT"; }
 std::string lwt_topic(const PanelConfig& c) { return "tele/" + c.panel + "/LWT"; }
+std::string image_topic(const PanelConfig& c) { return "cmnd/" + c.panel + "/Image"; }
 
 PanelConfig merge_form(const PanelConfig& stored, const PanelConfig& form) {
   PanelConfig out = form;

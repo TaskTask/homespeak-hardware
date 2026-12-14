@@ -87,6 +87,7 @@ std::string ev_startup(const DeviceInfo& info) {
   };
   cap(info.card_data, "cardData");
   cap(info.touch, "touch");
+  cap(info.doorbell, "doorbell");
   cap(info.lux, "lux");
   cap(info.voice, "voice");
   if (!caps.empty()) s.append(",caps=").append(caps);
@@ -113,6 +114,8 @@ std::string ev_sleep_reached(std::string_view page) {
 }
 
 std::string ev_render_current_page() { return "event,renderCurrentPage"; }
+
+std::string ev_frame_ack(uint32_t seq) { return "event,frameAck," + std::to_string(seq); }
 
 std::string wrap_custom_recv(std::string_view ev) {
   std::string s = "{\"CustomRecv\":\"";
