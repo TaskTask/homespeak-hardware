@@ -21,6 +21,7 @@
 #include "core/panel_blank.h"
 #include "core/protocol.h"
 #include "core/voice_state.h"
+#include "ui/theme.h"
 #include "ui/ui.h"
 #include "ui/voice_overlay.h"
 
@@ -35,6 +36,12 @@ namespace {
 // VEML7700 on the I2C header (0x10). See docs/boards.md.
 constexpr int kSensorI2cSda = 8;
 constexpr int kSensorI2cScl = 9;
+constexpr uint32_t kSensorI2cHz = 400000U;
+#elif defined(NS_BOARD_CROWPANEL_7)
+// The CrowPanel 7.0's I2C header (SDA 19 / SCL 20) is the touch bus: GT911 (0x5D or 0x14), the v3.0
+// PCA9557 (0x18) and an optional VEML7700 (0x10). GPIO 17 / 18 drive its speaker amp. See docs/boards.md.
+constexpr int kSensorI2cSda = 19;
+constexpr int kSensorI2cScl = 20;
 constexpr uint32_t kSensorI2cHz = 400000U;
 #else
 constexpr int kSensorI2cSda = 18;
@@ -148,14 +155,14 @@ void show_message(const char* text) {
   lv_obj_t* scr = lv_screen_active();
   lv_obj_clean(scr);
   lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
-  lv_obj_t* l = label(scr, &lv_font_montserrat_28, 0xFFFFFF);
+  lv_obj_t* l = label(scr, ui_font(P(30)), 0xFFFFFF);
   lv_label_set_text(l, text);
   lv_obj_center(l);
   lv_timer_handler();
 }
 
 // The setup screens' small text: a little larger on the 7".
-const lv_font_t* small_font() { return kDisplayHeight >= 600 ? &lv_font_montserrat_28 : &lv_font_montserrat_20; }
+const lv_font_t* small_font() { return ui_font(kDisplayHeight >= 600 ? 30 : 22); }
 
 void show_portal_screen() {
   lv_obj_t* scr = lv_screen_active();
@@ -163,7 +170,7 @@ void show_portal_screen() {
   lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
   const String ssid = portal_ap_ssid();
   const String pass = portal_ap_pass();
-  lv_obj_t* t = label(scr, &lv_font_montserrat_36, 0xFFFFFF);
+  lv_obj_t* t = label(scr, ui_font_medium(P(38)), 0xFFFFFF);
   lv_label_set_text_fmt(t, "Join Wi-Fi\n%s\npassword %s", ssid.c_str(), pass.c_str());
   lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_align(t, LV_ALIGN_LEFT_MID, P(60), -P(40));
@@ -187,7 +194,7 @@ void show_finish_screen(const std::string& ip) {
   lv_obj_t* scr = lv_screen_active();
   lv_obj_clean(scr);
   lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
-  lv_obj_t* t = label(scr, &lv_font_montserrat_36, 0xFFFFFF);
+  lv_obj_t* t = label(scr, ui_font_medium(P(38)), 0xFFFFFF);
   lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_t* h = label(scr, small_font(), 0xAAAAAA);
   lv_obj_set_style_text_align(h, LV_TEXT_ALIGN_CENTER, 0);
@@ -344,10 +351,10 @@ void on_payload(std::string_view payload) {
 }
 
 // BOOT held at power-on for 3 s wipes the settings.
-#if defined(NS_BOARD_WAVESHARE_7B)
-// On the 7B, GPIO 0 (BOOT) is also the panel's G3 data line, so it can only be read before
-// display_init() takes it over: the hold is timed with the screen still dark, and the result is
-// shown once the panel is up.
+#if defined(NS_BOARD_WAVESHARE_7B) || defined(NS_BOARD_CROWPANEL_7)
+// On the 7B, GPIO 0 (BOOT) is also the panel's G3 data line, and on the CrowPanel 7.0 its pixel
+// clock, so it can only be read before display_init() takes it over: the hold is timed with the
+// screen still dark, and the result is shown once the panel is up.
 bool g_boot_wipe = false;
 
 void check_boot_hold_early() {
@@ -414,7 +421,7 @@ void setup() {
     g_brightness.await_first_lux();  // hold the start level until it reads (or 5 s)
   }
   touch_init();
-#if defined(NS_BOARD_WAVESHARE_7B)
+#if defined(NS_BOARD_WAVESHARE_7B) || defined(NS_BOARD_CROWPANEL_7)
   check_boot_hold_early();
 #endif
   if (display_init()) {

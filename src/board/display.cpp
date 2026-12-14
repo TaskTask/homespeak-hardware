@@ -82,6 +82,36 @@ esp_lcd_rgb_panel_config_t panel_config() {
   cfg.bounce_buffer_size_px = 10 * kDisplayWidth;  // Waveshare's 10 lines (2 x 20 KB internal RAM)
   cfg.num_fbs = 2;
   return cfg;
+#elif defined(NS_BOARD_CROWPANEL_7)
+  // Elecrow CrowPanel 7.0 (basic, ESP32-S3-WROOM-1-N4R8). Pins and timings from the crowpanel-7 build
+  // of rgregg/marina-board-screen (tested on a v3.0 board): the Sunton 7" (8048S070) data pins, but
+  // PCLK on GPIO 0 and its own porches. 15 MHz with these porches is about 30 Hz.
+  cfg.timings.pclk_hz = 15000000;
+  cfg.timings.h_res = kDisplayWidth;
+  cfg.timings.v_res = kDisplayHeight;
+  cfg.timings.hsync_front_porch = 40;
+  cfg.timings.hsync_pulse_width = 48;
+  cfg.timings.hsync_back_porch = 40;
+  cfg.timings.vsync_front_porch = 1;
+  cfg.timings.vsync_pulse_width = 31;
+  cfg.timings.vsync_back_porch = 13;
+  cfg.timings.flags.pclk_active_neg = 1;
+
+  cfg.data_width = 16;
+  cfg.de_gpio_num = 41;
+  cfg.pclk_gpio_num = 0;  // also the BOOT button: read it before this (src/main.cpp)
+  cfg.vsync_gpio_num = 40;
+  cfg.hsync_gpio_num = 39;
+  cfg.disp_gpio_num = -1;
+
+  // Data bits 0-15 = B0-B4, G0-G5, R0-R4 (RGB565, blue in the low bits).
+  const int pins[16] = {15, 7, 6, 5, 4, 9, 46, 3, 8, 16, 1, 14, 21, 47, 48, 45};
+  for (size_t i = 0; i < 16; ++i) cfg.data_gpio_nums[i] = pins[i];
+
+  cfg.flags.fb_in_psram = 1;
+  cfg.bounce_buffer_size_px = 10 * kDisplayWidth;  // marina's 10 lines (2 x 16 KB internal RAM)
+  cfg.num_fbs = 2;
+  return cfg;
 #else
   cfg.timings.pclk_hz = 14000000;
   cfg.timings.h_res = kDisplayWidth;

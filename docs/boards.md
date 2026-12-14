@@ -7,15 +7,17 @@ display, touch, backlight, I2C pins) is shared, and the UI scales to each panel 
 |---|---|---|---|
 | Sunton ESP32-8048S043C (the bedroom units) | 4.3", 800×480 | `nightstand` | `.pio/build/nightstand/firmware.bin` |
 | Waveshare ESP32-S3-Touch-LCD-7B, Touch version | 7", 1024×600 | `nightstand-7b` | `.pio/build/nightstand-7b/firmware.bin` |
+| Elecrow CrowPanel 7.0 (basic, 4 MB flash; the lab wall screen) | 7", 800×480 | `crowpanel-7` | `.pio/build/crowpanel-7/firmware.bin` |
 
 ```sh
 pio test -e native-tests -e native-tests-7b   # unit tests with each panel's geometry
 pio run -e nightstand                         # 4.3" firmware
 pio run -e nightstand-7b                      # 7" firmware
 pio run -e nightstand-7b -t upload            # first flash over USB (7B: the "UART1" Type-C port)
+pio run -e crowpanel-7                        # CrowPanel 7.0 firmware (4 MB flash)
 ```
 
-After the first flash both boards update over Wi-Fi with `scripts/ota_upload.py` (see the README). **Send each
+After the first flash every board updates over Wi-Fi with `scripts/ota_upload.py` (see the README). **Send each
 board its own image.** The OTA page does not check which board an image was built for. A 4.3" image on the 7B
 (or the reverse) boots with the wrong panel pins and a dark screen, but it still reaches Wi-Fi and MQTT, so the
 3-minute rollback does not save you: recover with a USB flash. The boot log names the
@@ -169,3 +171,68 @@ written from documents and not yet seen on hardware:
 9. **Power:** runs from J9 at 5 V off the plinth socket; measure current at full brightness (Waveshare: about
    350 mA) and check the rail under a Wi-Fi burst (no brown-out resets in the log).
 10. **OTA:** one OTA of a new `nightstand-7b` build, and the 3-minute rollback check.
+
+## Elecrow CrowPanel 7.0 (basic)
+
+The lab wall screen: the basic CrowPanel 7.0 (DIS08070H, ESP32-S3-WROOM-1-**N4R8**: 4 MB flash, 8 MB octal PSRAM;
+7" 800×480 RGB panel, GT911 touch), not the CrowPanel *Advance* 7.0. Build env `crowpanel-7` (`-DNS_BOARD_CROWPANEL_7`).
+The pages proposed for it are in [lab-wall-screen.md](lab-wall-screen.md).
+
+Sources: the `crowpanel-7` build of rgregg/marina-board-screen (`firmware/src/main.cpp`, runs on this board, tested
+on a v3.0), Elecrow's wiki page for the 7.0" HMI display, and Elecrow's forum.
+
+| Function | CrowPanel 7.0 | Code |
+|---|---|---|
+| Panel | 800×480 RGB565, PCLK 15 MHz, HSYNC 40/48/40, VSYNC 1/31/13 (front/pulse/back), PCLK active low; about 30 Hz | `src/board/display.cpp` |
+| RGB pins | DE 41, **PCLK 0**, VSYNC 40, HSYNC 39; B0–B4 15 7 6 5 4; G0–G5 9 46 3 8 16 1; R0–R4 14 21 47 48 45 (the Sunton 7" data pins) | `src/board/display.cpp` |
+| I2C | the I2C header bus, SDA 19 / SCL 20, 400 kHz, as `Wire`: touch, the v3.0 PCA9557 (0x18), optional light sensor | `src/main.cpp` |
+| Touch | GT911, reset through the PCA9557 (IO0 reset, IO1 INT; v3.0) or GPIO 38 (older boards, as marina does); address probed, 0x5D then 0x14 | `src/board/touch_gt911.cpp` |
+| Backlight | GPIO 2, **on/off** (below) | `src/board/backlight.cpp` |
+| BOOT button | GPIO 0, which is also the panel's pixel clock: read before the panel starts, as on the 7B | `src/main.cpp` |
+| Not used | speaker amp (I2S: GPIO 17 DIN, 18 LRCLK, 42 BCLK), microSD (10–13), GPIO 38 header | |
+
+### Backlight: on/off only (to confirm on the bench)
+
+Elecrow's answer on its forum ("DIS08070H: CrowPanel 7.0" HMI ESP32 Display - How to change screen brightness?",
+2024) is that GPIO 2 turns the backlight on or off and "the brightness can not be adjusted"; asked again about
+PWM, "No, the GPIO2 can't generate PWM signal". marina-board-screen only drives it HIGH. Some ESPHome configs put an
+LEDC output on GPIO 2, but nobody reports it actually dimming on this board. So the firmware treats it as a
+switch: duty 0 is off, any other duty is full brightness, and `backlight_duty()` reports 255 or 0 (so the tap
+gate and the HA backlight sensor see what the panel shows). Dark-room off, the black blank layer and tap to wake
+work as on the other boards; there is no dim level in between.
+
+To test PWM anyway, build with `-DNS_CROWPANEL_BL_PWM` added to the env's `build_flags`: the board then uses the
+Sunton's 250 Hz LEDC code. If that dims smoothly without flicker or whine, it can become the default. If it does
+not, real dimming needs a hardware change (a PWM-capable path into the backlight driver's enable or feedback).
+
+### Flash: 4 MB, two OTA slots
+
+`partitions_4MB.csv`: NVS 20 KB, otadata 8 KB, **two 1.94 MB app slots** (0x1F0000 each), 64 KB coredump, no
+filesystem. The 16 MB boards' image (3.1 MB) does not fit a slot, almost all of it the 1.3 MB Material Design
+Icons font. The CrowPanel build embeds `assets/mdi_subset.ttf` instead: 451 icons, 62 KB, chosen in
+`assets/mdi_subset.txt` (the add-on's default icons, every icon the firmware draws itself, and home-lab /
+network / storage / camera / alert icons). An icon the add-on sends that is not in the subset draws as nothing:
+add its name to the list and run `python tools/subset_mdi.py`. The setup screens use the Roboto TTF already
+embedded for the UI (they used LVGL's built-in Montserrat 28 and 36), which saves about 90 KB on every board.
+
+| | `crowpanel-7` |
+|---|---|
+| App image | 1,859,658 B |
+| App slot | 2,031,616 B (91.5 % used, **172 KB free**) |
+| Static internal RAM | 57,732 B (17.6 %) |
+| PSRAM | 2 × 0.77 MB framebuffers, as on the 4.3" |
+
+If the data pages outgrow the 172 KB: drop the coredump partition (+32 KB per slot), or leave the voice link out
+of this build (WebSockets client and the voice overlay; the wall screen has no microphone).
+
+### Check when the board is flashed
+
+1. Boot log: `[boot] nightstand-screen <version> (crowpanel-7)`, the I2C scan on SDA 19 / SCL 20 (0x5D or 0x14,
+   and 0x18 on a v3.0), `[touch] GT911 address ...` and a GT911 resolution of 800x480, and `[mem] display up`.
+2. Picture: colours right (no red/blue swap), not shifted, no flicker or drift after an hour (the timings are
+   marina's, proven on this board).
+3. Touch: taps land where touched in all four corners (`GET /touch`).
+4. Backlight: on at boot; `POST /dark?s=30` turns it off and a tap wakes it.
+5. Setup: the Wi-Fi portal screen (QR code fits), then the "Finish setup" page; BOOT held just after power-on
+   erases the settings (the screen stays dark while it is held, as on the 7B).
+6. One OTA of a new `crowpanel-7` build and the 3-minute rollback check.

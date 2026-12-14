@@ -1,7 +1,7 @@
 # nightstand-screen
 
-Firmware for an ESP32-S3 touch screen (a Sunton ESP32-8048S043C 4.3" 800x480, or a Waveshare
-ESP32-S3-Touch-LCD-7B 7" 1024x600; see [Supported boards](#supported-boards)) that acts as an
+Firmware for an ESP32-S3 touch screen (a Sunton ESP32-8048S043C 4.3" 800x480, a Waveshare
+ESP32-S3-Touch-LCD-7B 7" 1024x600, or an Elecrow CrowPanel 7.0 800x480; see [Supported boards](#supported-boards)) that acts as an
 [NSPanel Lovelace UI](https://github.com/joBr99/nspanel-lovelace-ui) panel over MQTT, so the add-on and its
 editor drive the screen unchanged. A VEML7700 light sensor sets the backlight, fully dark in a dark room.
 At power-on the backlight starts at the readable floor (8%) and waits up to 5 s for the sensor's first reading,
@@ -18,6 +18,7 @@ To build one, follow the [assembly guide](docs/assembly/README.md).
 |---|---|---|---|
 | Sunton ESP32-8048S043C | 4.3" 800x480 | `pio run -e nightstand` | `pio run -e nightstand -t upload` |
 | Waveshare ESP32-S3-Touch-LCD-7B (Touch) | 7" 1024x600 | `pio run -e nightstand-7b` | `pio run -e nightstand-7b -t upload` (the "UART1" USB-C port) |
+| Elecrow CrowPanel 7.0, basic (4 MB flash; the lab wall screen) | 7" 800x480 | `pio run -e crowpanel-7` | `pio run -e crowpanel-7 -t upload` |
 
 The pages are laid out once and scale to either panel. Pins, backlight, light-sensor wiring, 5 V power, memory
 and the 7B's bring-up checklist are in [docs/boards.md](docs/boards.md). Each board needs its own image, by USB or
@@ -29,6 +30,7 @@ OTA.
 pio test -e native-tests -e native-tests-7b   # portable core, unit tests (each panel's geometry)
 pio run -e nightstand                         # 4.3" firmware
 pio run -e nightstand-7b                      # 7" firmware
+pio run -e crowpanel-7                        # CrowPanel 7.0 (lab wall screen) firmware
 ```
 
 ## OTA update
@@ -87,6 +89,7 @@ Bundled fonts, embedded in the firmware:
 
 - `assets/mdi.ttf`: [Material Design Icons](https://pictogrammers.com/library/mdi/) by Pictogrammers,
   Pictogrammers Free License (icons and font under Apache 2.0), see [assets/LICENSE-mdi.txt](assets/LICENSE-mdi.txt).
+  `assets/mdi_subset.ttf` is a cut of it for 4 MB boards (`tools/subset_mdi.py`, icons in `assets/mdi_subset.txt`).
 - `assets/roboto_regular.ttf`, `assets/roboto_medium.ttf`: a Latin subset of [Roboto](https://fonts.google.com/specimen/Roboto)
   by Google, Apache License 2.0, see [assets/LICENSE-roboto.txt](assets/LICENSE-roboto.txt).
 

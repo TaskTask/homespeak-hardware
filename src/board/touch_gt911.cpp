@@ -21,6 +21,15 @@ namespace {
 constexpr int kTouchInt = 4;
 uint8_t g_addr = 0x5D;
 TwoWire& bus() { return Wire; }
+#elif defined(NS_BOARD_CROWPANEL_7)
+// CrowPanel 7.0: the GT911 is on the board's I2C header bus (SDA 19 / SCL 20, started in setup() as
+// Wire, shared with an optional light sensor). v3.0 boards reset it through a PCA9557 expander at 0x18
+// (IO0 = reset, IO1 = INT), per Elecrow's V3.0 example; older boards have no expander, and
+// rgregg/marina-board-screen pulses GPIO 38 there. The address is probed (0x5D, else 0x14).
+constexpr uint8_t kPca9557 = 0x18;
+constexpr int kTouchResetPin = 38;
+uint8_t g_addr = 0x5D;
+TwoWire& bus() { return Wire; }
 #else
 constexpr int kTouchI2cSda = 19;
 constexpr int kTouchI2cScl = 20;
@@ -84,10 +93,46 @@ void reset_gt911() {
   if (!answers(0x5D) && answers(0x14)) g_addr = 0x14;
   Serial.printf("[touch] GT911 reset, address 0x%02X\n", g_addr);
 }
+#elif defined(NS_BOARD_CROWPANEL_7)
+bool answers(uint8_t addr) {
+  bus().beginTransmission(addr);
+  return bus().endTransmission() == 0;
+}
+
+bool pca_write(uint8_t reg, uint8_t val) {
+  bus().beginTransmission(kPca9557);
+  bus().write(reg);
+  bus().write(val);
+  return bus().endTransmission() == 0;
+}
+
+void reset_gt911() {
+  if (answers(kPca9557)) {
+    // PCA9557 registers: 1 output, 2 polarity, 3 config (1 = input). IO0 and IO1 low (INT low at the
+    // rising reset edge selects 0x5D), then reset high, then release INT.
+    pca_write(0x02, 0x00);
+    pca_write(0x01, 0x00);
+    pca_write(0x03, 0xFC);
+    delay(20);
+    pca_write(0x01, 0x01);
+    delay(100);
+    pca_write(0x03, 0xFE);
+    Serial.println("[touch] GT911 reset through the PCA9557 (v3.0 board)");
+  } else {
+    pinMode(kTouchResetPin, OUTPUT);
+    digitalWrite(kTouchResetPin, LOW);
+    delay(10);
+    digitalWrite(kTouchResetPin, HIGH);
+    delay(60);
+    Serial.println("[touch] no PCA9557: GT911 reset on GPIO 38");
+  }
+  if (!answers(0x5D) && answers(0x14)) g_addr = 0x14;
+  Serial.printf("[touch] GT911 address 0x%02X\n", g_addr);
+}
 #endif
 
 void touch_init() {
-#if defined(NS_BOARD_WAVESHARE_7B)
+#if defined(NS_BOARD_WAVESHARE_7B) || defined(NS_BOARD_CROWPANEL_7)
   reset_gt911();
 #else
   bus().begin(kTouchI2cSda, kTouchI2cScl, 400000U);

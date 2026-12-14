@@ -3,6 +3,7 @@
 //
 //   nightstand     Sunton ESP32-8048S043C, 4.3" 800x480  (the default)
 //   nightstand-7b  Waveshare ESP32-S3-Touch-LCD-7B, 7" 1024x600  (-DNS_BOARD_WAVESHARE_7B)
+//   crowpanel-7    Elecrow CrowPanel 7.0, 7" 800x480, 4 MB flash  (-DNS_BOARD_CROWPANEL_7)
 //
 // Pages are laid out on the NSPanel EU grid (480x320) and scaled to fill the panel's height:
 // 1.5x (720x480, 40 px side margins) on the 4.3", 1.875x (900x600, 62 px side margins) on the 7".
@@ -16,11 +17,16 @@ constexpr int kEuScaleNum = 15;  // 320 EU -> 600 px
 constexpr int kEuScaleDen = 8;
 constexpr const char* kBoardName = "waveshare-7b";
 #else
+// The 4.3" Sunton and the 7" CrowPanel share the 800x480 geometry.
 constexpr int kDisplayWidth = 800;
 constexpr int kDisplayHeight = 480;
 constexpr int kEuScaleNum = 3;  // 320 EU -> 480 px
 constexpr int kEuScaleDen = 2;
+#if defined(NS_BOARD_CROWPANEL_7)
+constexpr const char* kBoardName = "crowpanel-7";
+#else
 constexpr const char* kBoardName = "sunton-4.3";
+#endif
 #endif
 
 constexpr int kEuWidth = 480;

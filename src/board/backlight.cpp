@@ -1,5 +1,5 @@
 // Ported from esp32-wireless-thermostat's init_backlight/apply_backlight (Sunton);
-// the Waveshare 7B path is described in core/backlight_map.h.
+// the Waveshare 7B path is described in core/backlight_map.h; the CrowPanel 7.0 is on/off.
 #include "board/backlight.h"
 
 #include <Arduino.h>
@@ -37,6 +37,33 @@ void backlight_set_duty(uint8_t duty) {
 }
 
 uint8_t backlight_duty() { return g_duty; }
+
+#elif defined(NS_BOARD_CROWPANEL_7) && !defined(NS_CROWPANEL_BL_PWM)
+
+// CrowPanel 7.0: GPIO 2 switches the backlight, on or off. Elecrow says it cannot be dimmed from GPIO 2
+// (forum.elecrow.com, "DIS08070H ... How to change screen brightness?"), so any duty above 0 is full
+// brightness. Build with -DNS_CROWPANEL_BL_PWM to try the Sunton's 250 Hz PWM on the bench instead.
+namespace {
+constexpr int kBacklightPin = 2;
+bool g_on = false;
+bool g_written = false;
+}  // namespace
+
+void backlight_init() {
+  pinMode(kBacklightPin, OUTPUT);
+  backlight_set_duty(0);
+}
+
+void backlight_set_duty(uint8_t duty) {
+  const bool on = duty > 0;
+  if (g_written && on == g_on) return;
+  digitalWrite(kBacklightPin, on ? HIGH : LOW);
+  g_on = on;
+  g_written = true;
+}
+
+// What the panel shows: full or off. The tap gate (a lit panel takes taps) and the HA sensor use this.
+uint8_t backlight_duty() { return g_on ? 255 : 0; }
 
 #else
 

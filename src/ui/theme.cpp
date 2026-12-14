@@ -3,8 +3,14 @@
 #include <map>
 
 // TTFs embedded by board_build.embed_files (see platformio.ini).
+#if defined(NS_MDI_SUBSET)
+// 4 MB boards: the icons listed in assets/mdi_subset.txt (tools/subset_mdi.py).
+extern const uint8_t mdi_ttf_start[] asm("_binary_assets_mdi_subset_ttf_start");
+extern const uint8_t mdi_ttf_end[] asm("_binary_assets_mdi_subset_ttf_end");
+#else
 extern const uint8_t mdi_ttf_start[] asm("_binary_assets_mdi_ttf_start");
 extern const uint8_t mdi_ttf_end[] asm("_binary_assets_mdi_ttf_end");
+#endif
 extern const uint8_t roboto_regular_start[] asm("_binary_assets_roboto_regular_ttf_start");
 extern const uint8_t roboto_regular_end[] asm("_binary_assets_roboto_regular_ttf_end");
 extern const uint8_t roboto_medium_start[] asm("_binary_assets_roboto_medium_ttf_start");
