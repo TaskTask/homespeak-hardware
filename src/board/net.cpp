@@ -3,16 +3,20 @@
 #include <Arduino.h>
 #include <PubSubClient.h>
 #include <WiFi.h>
+#include <esp_heap_caps.h>
 #include <esp_mac.h>
 
 #include <atomic>
 #include <deque>
 #include <mutex>
 
+#include "board/ota.h"
 #include "board/resolve.h"
+#include "board/voice_link.h"
 #include "core/backlight_report.h"
 #include "core/doorbell.h"
 #include "core/lux_report.h"
+#include "core/net_watchdog.h"
 #include "core/protocol.h"
 #include "core/screen.h"
 
@@ -145,9 +149,36 @@ void net_task(void*) {
   bool wifi_started = false;
   LuxReport lux_report;
   BacklightReport backlight_report;
+  NetWatchdog watchdog;
   for (;;) {
     const uint32_t now = millis();
     const bool wifi = WiFi.status() == WL_CONNECTED;
+    // Off MQTT for minutes: rejoin Wi-Fi, then restart (core/net_watchdog.h). Wi-Fi only boards: off Wi-Fi.
+    const bool online = g_cfg.mqtt_host.empty() ? wifi : g_mqtt_up.load();
+    const NetWatchdog::Action act = watchdog.update(online, now);
+    if (act != NetWatchdog::Action::kNone) {
+      Serial.printf("[net] offline %u s (wifi %s, ip %s): %s; internal heap %u free, largest %u\n",
+                    static_cast<unsigned>(watchdog.offline_ms(now) / 1000), wifi ? "up" : "down",
+                    WiFi.localIP().toString().c_str(),
+                    act == NetWatchdog::Action::kRestart ? "restarting" : "rejoining Wi-Fi",
+                    static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+                    static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
+    }
+    if (act == NetWatchdog::Action::kRestart && !ota_in_progress()) {
+      voice_stop_for_restart();
+      ESP.restart();
+    }
+    if (act == NetWatchdog::Action::kReconnectWifi && wifi_started) {
+      // WiFi.status() can say connected while nothing gets through (voice_dev, a893733): drop the link and join
+      // again, so DHCP and DNS start over.
+      g_mqtt.disconnect();
+      WiFi.disconnect();
+      WiFi.begin(g_cfg.wifi_ssid.c_str(), g_cfg.wifi_pass.c_str());
+      wifi_backoff = kMinBackoffMs;
+      next_wifi_ms = now + kMaxBackoffMs;  // give the new join time before the reconnect path below kicks in
+      vTaskDelay(pdMS_TO_TICKS(10));
+      continue;
+    }
     if (wifi != g_wifi_up.load()) {
       g_wifi_up = wifi;
       if (wifi) {
