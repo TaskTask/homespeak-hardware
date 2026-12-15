@@ -1,6 +1,8 @@
 #pragma once
 // WebSocket link to the voice server (nightstand-voice), on its own task like MQTT, so the UI loop
 // never waits on the network. Optional: without a voice URL in the settings nothing starts.
+#include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -10,7 +12,9 @@
 // ws:// for a plain URL) with the voice token as a Bearer token, sends hello{proto, fw} first, and
 // reconnects every 5 s while down. For wss:// only the certificate whose SHA-256 is the pin is accepted
 // (voice_pin_for), checked in the handshake before the token is sent.
-void voice_begin(const PanelConfig& cfg, const char* fw);
+// screen_p2: the screen also speaks screen protocol 2 (core/p2.h) on this link: the hello says so, and binary
+// frames are passed both ways (voice_poll_binary, voice_send_binary).
+void voice_begin(const PanelConfig& cfg, const char* fw, bool screen_p2 = false);
 // One line for the settings page: URL, up/down, TLS pin state, the task's unused stack.
 std::string voice_status();
 // Stops the link for good (until reboot): the server speaks another protocol major.
@@ -25,3 +29,8 @@ bool voice_link_up();
 void voice_loop(void (*on_message)(std::string_view), void (*on_link)(bool up));
 // Queues a message for the server; dropped while the link is down (a tap must not fire after an outage).
 void voice_send(const std::string& msg);
+// Main task: hands each binary frame received since the last call to on_binary (the bytes are in PSRAM and freed
+// after the call), oldest first.
+void voice_poll_binary(void (*on_binary)(const uint8_t* p, size_t n));
+// Queues a binary frame for the server; dropped while the link is down.
+void voice_send_binary(const std::string& msg);

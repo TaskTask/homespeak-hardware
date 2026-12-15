@@ -45,6 +45,15 @@ add-on fetches the camera from Home Assistant and sends small JPEG frames over M
 screen never holds a Home Assistant token. The firmware announces it as the `doorbell` capability, so NSPanels and
 older firmware are never sent it. Design and protocol: [docs/design.md](docs/design.md) ("Doorbell page").
 
+## Protocol 2 (in progress)
+
+A smaller screen protocol: each page's layout is sent once and cached on the screen by hash, then only state
+deltas keyed by slot, as CBOR in binary frames on the voice link (about 0.3 KB a minute on the lab wall instead of
+6.8 KB). The firmware side is built; screens with a voice link announce it (`p2`), and nothing changes until
+Homespeak's screen engine speaks it for a screen. 1.0 over MQTT stays the fallback (after 60 s without the voice
+link) and is unchanged for every other screen and the NSPanel. Design, measurements and the exact wire format:
+[docs/protocol-2.md](docs/protocol-2.md).
+
 ## Build
 
 ```sh

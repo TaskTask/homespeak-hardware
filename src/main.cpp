@@ -5,6 +5,7 @@
 #include <lvgl.h>
 
 #include <ctime>
+#include <new>
 
 #include "board/backlight.h"
 #include "board/config_store.h"
@@ -21,6 +22,7 @@
 #include "core/clock_source.h"
 #include "core/doorbell.h"
 #include "core/interaction.h"
+#include "core/p2.h"
 #include "core/page_model.h"
 #include "core/panel_blank.h"
 #include "core/protocol.h"
@@ -86,6 +88,8 @@ uint32_t g_frames = 0;
 
 // Voice assistant (optional): what the overlay shows, fed by board/voice_link.
 VoiceState g_voice;
+// Screen protocol 2 on the voice link (core/p2.h), when the voice link is configured. In PSRAM, with its buffers.
+P2Session* g_p2 = nullptr;
 
 // A synthetic touch from POST /tap (admin auth), for testing the panel from the bench.
 uint32_t g_fake_until = 0;
@@ -113,9 +117,52 @@ void i2c_scan() {
   Serial.printf("[lux] VEML7700 %s\n", g_lux_present ? "found" : "absent; backlight follows the add-on dimmode");
 }
 
+bool p2_active() { return g_p2 != nullptr && g_p2->active(); }
+
 void send_event(const std::string& ev) {
   Serial.printf("[ui] -> %s\n", ev.c_str());
+  if (p2_active() && g_p2->send_event(ev)) return;  // dropped while the link is down
   net_publish_event(ev);  // dropped while MQTT is down
+}
+
+// The link the screen is driven over: the voice link on protocol 2, else MQTT.
+bool screen_link_up() { return p2_active() ? voice_link_up() : net_mqtt_connected(); }
+
+DeviceInfo device_info() {
+  DeviceInfo device;
+  device.firmware = NS_FIRMWARE_VERSION;
+  device.width = kDisplayWidth;
+  device.height = kDisplayHeight;
+  device.board = kBoardName;
+  device.reset = ota_reset_reason_name();
+  device.lux = g_lux_present;
+  device.voice = voice_enabled();
+  device.p2 = g_p2 != nullptr;
+  return device;
+}
+
+void log_memory(const char* what) {
+  Serial.printf("[mem] %s: internal %u free (lowest %u), largest %u; psram %u free\n", what,
+                static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+                static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)),
+                static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),
+                static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
+}
+
+void* psram_alloc(size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); }
+void psram_free(void* p) { heap_caps_free(p); }
+void p2_send(const std::string& m) { voice_send_binary(m); }
+void p2_log(const char* line) { Serial.println(line); }
+
+void on_p2_message(const uint8_t* p, size_t n) {
+  const uint8_t r = g_p2->on_message(p, n, millis());
+  if (r & P2Session::kActivated) {
+    const LayoutCache& c = g_p2->cache();
+    Serial.printf("[p2] on: layouts cached %u (%u bytes)\n", static_cast<unsigned>(c.count()),
+                  static_cast<unsigned>(c.bytes()));
+    log_memory("p2 on");
+  }
+  if ((r & P2Session::kTimeoutChanged) && g_state.has_timeout()) g_sleep.set_timeout_s(g_state.timeout_s());
 }
 
 uint32_t awake_ms() {
@@ -228,7 +275,7 @@ void unblank_panel(uint32_t now) {
   }
   refresh_clock();
   refresh_boot_status();
-  ui_set_offline(!net_mqtt_connected());
+  ui_set_offline(!screen_link_up());
   ui_render_now(now);
   lv_refr_now(nullptr);
   Serial.println("[ui] waking: page drawn, panel unblanked");
@@ -312,6 +359,7 @@ void on_voice_message(std::string_view m) {
 void on_voice_link(bool up) {
   Serial.printf("[voice] link %s\n", up ? "up" : "down");
   g_voice.set_link(up, millis());
+  if (g_p2 != nullptr) g_p2->on_link(up, millis());
 }
 void send_voice(const std::string& m) {
   Serial.printf("[voice] -> %s\n", m.c_str());
@@ -331,9 +379,16 @@ void doorbell_wake(uint32_t now) {
 
 // Draws the newest camera frame on the doorbell page and acks it, so the add-on sends the next.
 void doorbell_frames() {
-  if (!net_take_frame(&g_frame_buf)) return;
   Frame f;
-  if (!parse_frame(g_frame_buf, &f)) {
+  const uint8_t* p2_jpeg = nullptr;
+  size_t p2_len = 0;
+  if (g_p2 != nullptr && g_p2->take_frame(&f.seq, &p2_jpeg, &p2_len)) {
+    f.jpeg = std::string_view(reinterpret_cast<const char*>(p2_jpeg), p2_len);  // in PSRAM, until the next message
+  } else if (!net_take_frame(&g_frame_buf)) {
+    return;
+  } else if (p2_active()) {
+    return;  // a 1.0 frame while protocol 2 drives the screen
+  } else if (!parse_frame(g_frame_buf, &f)) {
     Serial.printf("[doorbell] dropped a frame that is not <seq>\\n<JPEG> (%u bytes)\n", static_cast<unsigned>(g_frame_buf.size()));
     return;
   }
@@ -343,10 +398,12 @@ void doorbell_frames() {
     Serial.printf("[doorbell] frame %lu: %u bytes, decoded in %lu ms\n", static_cast<unsigned long>(f.seq),
                   static_cast<unsigned>(f.jpeg.size()), static_cast<unsigned long>(millis() - t0));
   }
-  net_publish_event(ev_frame_ack(f.seq));  // not logged: one per frame
+  // Not logged: one per frame.
+  if (!(p2_active() && g_p2->send_event(ev_frame_ack(f.seq)))) net_publish_event(ev_frame_ack(f.seq));
 }
 
 void on_payload(std::string_view payload) {
+  if (p2_active()) return;  // protocol 2 drives the screen: 1.0 (CustomSend) is ignored until it falls back
   const Command c = parse_command(payload);
   if (c.kind == CmdKind::PageType && !c.fields.empty()) Serial.printf("[ui] <- pageType %s\n", c.fields[0].c_str());
   g_handshake.on_command(c, millis());
@@ -465,7 +522,22 @@ void setup() {
     portal_server().on("/dark", HTTP_POST, handle_dark);
     ui_init(&g_state, send_event);
     refresh_boot_status();  // the boot screen's version and first stage, before the first frame
-    voice_begin(g_cfg, NS_FIRMWARE_VERSION);
+    // Protocol 2 needs the voice link; its session and buffers live in PSRAM.
+    if (!g_cfg.voice_url.empty() && !g_cfg.voice_token.empty()) {
+      p2::set_allocator(p2::Allocator{psram_alloc, psram_free});
+      void* mem = psram_alloc(sizeof(P2Session));
+      if (mem != nullptr) {
+        g_p2 = new (mem) P2Session(&g_state, p2_send, p2_log);
+        g_p2->set_clock(&g_clock);
+      }
+    }
+    voice_begin(g_cfg, NS_FIRMWARE_VERSION, g_p2 != nullptr);
+    if (!voice_enabled() && g_p2 != nullptr) {  // bad voice settings: no link, so no protocol 2
+      g_p2->~P2Session();
+      psram_free(g_p2);
+      g_p2 = nullptr;
+    }
+    if (g_p2 != nullptr) g_p2->set_device(device_info());
     if (voice_enabled()) voice_ui_init(&g_voice, send_voice, g_cfg.voice_tile == "mute");
     g_ui_active = true;
   }
@@ -499,7 +571,12 @@ void loop() {
     net_loop();
     voice_loop(on_voice_message, on_voice_link);
     const uint32_t now = millis();
-    if (net_mqtt_connected()) {
+    if (g_p2 != nullptr) {
+      voice_poll_binary(on_p2_message);
+      g_p2->loop(now);
+      if (g_p2->take_fallback(now)) g_handshake.restart();  // announce on MQTT: 1.0 takes the screen back
+    }
+    if (net_mqtt_connected() && !p2_active()) {
       const uint32_t session = net_session();
       if (session != g_seen_session) {
         // A new MQTT session: announce until the add-on draws a page, since after a broker
@@ -507,17 +584,7 @@ void loop() {
         g_seen_session = session;
         g_handshake.restart();
       }
-      if (g_handshake.should_send_startup(now)) {
-        DeviceInfo device;
-        device.firmware = NS_FIRMWARE_VERSION;
-        device.width = kDisplayWidth;
-        device.height = kDisplayHeight;
-        device.board = kBoardName;
-        device.reset = ota_reset_reason_name();
-        device.lux = g_lux_present;
-        device.voice = voice_enabled();
-        net_publish_event(ev_startup(device));
-      }
+      if (g_handshake.should_send_startup(now)) net_publish_event(ev_startup(device_info()));
     }
     ota_rollback_check(ota_image_healthy(g_cfg, net_wifi_connected(), net_mqtt_connected(), voice_enabled(),
                                          voice_link_up()));
@@ -527,11 +594,8 @@ void loop() {
       g_sleep_page = g_state.page();
       g_sleep.on_page(g_sleep_page, now);
       // Internal RAM on every page change: building a page is where it ran out (voice_dev, 2026-12-15).
-      Serial.printf("[mem] page %s: internal %u free (lowest %u), largest %u; psram %u free\n",
-                    g_sleep_page.c_str(), static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
-                    static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)),
-                    static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),
-                    static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
+      const std::string what = "page " + g_sleep_page + (p2_active() ? " (p2)" : "");
+      log_memory(what.c_str());
     }
     if (g_sleep.due(now)) send_event(ev_sleep_reached(g_state.card_page()));
 
@@ -541,7 +605,7 @@ void loop() {
       refresh_clock();
       if (!g_blank.blanked()) {  // no redraws behind the black; unblank_panel() catches up
         refresh_boot_status();
-        ui_set_offline(!net_mqtt_connected());
+        ui_set_offline(!screen_link_up());
       }
     }
     if (light_sensor_loop(now)) net_publish_lux(*light_sensor_lux());

@@ -1,7 +1,8 @@
 # Protocol 2: smaller messages, and internal RAM kept for the network
 
-Date: 2026-12-14. Design and measurement only: nothing here is built, deployed, or changed on a screen, in the
-add-on or in Homespeak. Ryan asked: "since we control both ends... can we further optimize the protocol for the
+Date: 2026-12-14. Sections 1 to 5 are the design and its measurements. **The firmware side is now built**
+(`src/core/cbor.*`, `src/core/p2.*`, binary frames in `src/board/voice_link.cpp`), and [section 6](#6-wire-format-as-built)
+is the exact wire format it speaks; Homespeak's side is not built yet, and no screen runs it. Ryan asked: "since we control both ends... can we further optimize the protocol for the
 entity control so that it reduces the space required".
 
 Read with: `docs/design.md`, `src/core/protocol.h`, `src/core/page_model.h`, Homespeak `docs/protocol.md` (the
@@ -442,6 +443,106 @@ The NSPanel (kitchen_panel) stays on the add-on and 1.0, as the plan says.
 3. **Q1 and drawing speed.** Glyphs and objects in PSRAM: measure frame time on the 7B (1024×600) and the
    CrowPanel before rolling out.
 4. **The voice-link coupling.** Is one link down for both voice and screen acceptable, given the MQTT fallback?
+
+## 6. Wire format, as built
+
+This is what the firmware speaks (`src/core/p2.h`), and what Homespeak's encoder must send. Where it differs from
+the sketch in [3.2](#32-messages), this section wins. `tools/protocol2/p2enc.py` is a reference encoder for it.
+
+### 6.1 Framing and values
+
+- Every message is **one CBOR array** in **one binary WebSocket frame** on `/v1/screen`. Element 0 is the kind.
+- Only the subset: unsigned and negative integers, byte strings, text strings, arrays; definite lengths; at most
+  8 levels deep. A map, tag, float, `true`/`false`/`null` or an indefinite length makes the whole message invalid.
+  Encode with the shortest heads (`cbor2` does by default; never send Python `bool` or `None`).
+- The screen checks the whole message before applying any of it. A message that is not valid CBOR in the subset,
+  or whose shape is wrong (a text where a number belongs, too few elements), changes nothing, and the screen sends
+  `resync` for the shown page.
+- Readers skip what they do not know: extra trailing elements of any array, unknown message kinds, unknown
+  `screen` keys, and an unknown `fid` in a change. That is how either side adds things in a minor version.
+- **Icons** are an unsigned MDI index, the code point minus `0xF0000` (`mdi:lightbulb` U+F0335 is `0x335`); 0 is
+  no icon. Where 1.0 put text in an icon's place (a grid sensor's value, a weather day), the icon is a text
+  string instead. **Colours** are RGB565 unsigned integers, as in 1.0. **Text** is UTF-8, with `\n` for a line
+  break.
+
+### 6.2 Server to screen
+
+| Kind | Message | Notes |
+|---|---|---|
+| 1 | `[1, page, hash, type, title, nav, body, ...]` | A layout. `page` 0..255 is the server's page ID for this screen. `hash` is 32-bit FNV-1a over the encoded bytes from `type` to the end of the message; the screen refuses a layout whose bytes do not match. Sent only to answer `need`, or ahead of time for a page the screen will show next. |
+| 2 | `[2, page, hash, seq]` | Show this page. If the screen holds `hash` it builds the page from the cached layout and waits for its `state` (the old page stays on screen until then); else it answers `need`. `seq` is informational. |
+| 3 | `[3, page, seq, changes]` | The page's full state; every slot's fields. Always follows a `show`, and a `layout` sent to answer `need`. Resets the screen's `seq` for the page. Acked at once. |
+| 4 | `[4, page, seq, changes]` | Changes since `seq - 1`. A delta for another page is dropped; a repeat (`seq` not above the last) is dropped; a gap makes the screen `resync`. |
+| 5 | `[5, key, value]` | Screen settings: key 1 dim `[dim %, active %, background RGB565]` (as `dimmode~`), 2 sleep timeout in seconds, 3 the screensaver's date text (send it when it changes, once a day), 4 clock style, 1 for 12-hour. No `time`: the screen keeps its own clock (SNTP). |
+| 6 | `[6, kind, slot, fields]` | A popup's content: kind 1 light, 2 shutter (`fields` are 1.0's `entityUpdateDetail` fields after the entity, text or integers; shown only if the screen opened that slot's popup), 3 notify (`slot` unused, `fields` are all of 1.0's notify fields; opens the popup). Sent again while it is open to update it. |
+| 7 | `[7, seq, chunk, of, bytes]` | A doorbell JPEG in chunks of 8 KB or less, `chunk` 0..`of`-1 in order. A missing chunk drops that frame. The screen answers each drawn frame with `frameAck`. |
+
+`changes` is `[[slot, fid, value], ...]`. **Layout bodies** (`nav` is `[prev, next]`, each `[]` or
+`[slot, icon, colour]`):
+
+| type | page | body |
+|---|---|---|
+| 1, 2, 3 | cardGrid, cardGrid2, cardEntities | `[[slot, kind, icon, colour, name], ...]`. `kind`: 0 delete (an empty place), 1 light, 2 switch, 3 shutter, 4 button, 5 text, 6 input_sel, 7 number, 8 fan, 9 media_pl, 10 timer; or the 1.0 type as text. |
+| 4 | cardThermo | `[slot, unit_icon, min, max, step, detail, lbl_current, lbl_state, lbl_action, [[slot, icon, hvac_mode], ...]]`. Temperatures in tenths. `detail` 1 if there is a thermostat popup. At most 8 modes. |
+| 5 | cardData | `[layout, page_index, pages, header_slot, [[slot, type, title, columns, [[slot, icon, label, unit, trend], ...]], ...]]`. `layout` as 1.0 (`top-bottom`, ...). Section `type`: 1 stats, 2 status, 3 trend, 4 gauge, 5 alerts (or text). `trend` 1 if a stats tile has a sparkline. At most 4 sections. Alerts sections list no items: their rows are state. |
+| 6 | screensaver | `[[weather slot, ...], [status slot, status slot]]`. `title` is empty. |
+| 7 | cardDoorbell | `[timeout_s]`. `title` is the caption. No state. |
+
+**Fields by slot** (a `fid` a slot does not use is skipped):
+
+| slot | fids |
+|---|---|
+| nav button | 3 icon, 4 colour |
+| list item | 0 value (text), 1 name, 3 icon, 4 colour |
+| thermostat (its main slot) | 0 current (text, "66 °F"), 5 state text, 11 setpoint (int, tenths), 10 low setpoint (int, tenths; -1 for one setpoint) |
+| thermostat mode | 4 colour, 12 active (0/1) |
+| data header | 0 problem count (uint), 2 problem level |
+| data section | 8 summary, 13 rows (alerts: `[[state, label, sub], ...]`, state 0 note, 1 warning, 2 serious, 3 critical) |
+| data item | 0 value, 1 sub (stats sub, status detail, gauge sub, trend's first stat), 6 trend's second stat, 2 level, 3 icon, 5 status state (0 up, 1 warn, 2 down, 3 unknown, or text), 7 gauge permille, 9 sparkline points (bytes, 0..254, 255 no data, at most 240), 10 / 11 sparkline low / high labels |
+| weather | 0 value, 1 name, 3 icon (or text), 4 colour |
+| screensaver status | 3 icon, 4 colour |
+
+A change to a data item or section redraws that section in place. Any other change rebuilds the page, as 1.0's
+`entityUpd` does today ([Q4](#2-quick-wins-in-10-no-protocol-change) is still to do).
+
+### 6.3 Screen to server
+
+| Kind | Message | Notes |
+|---|---|---|
+| 32 | `[32, [2, 0], fw, board, width, height, caps, [hash, ...]]` | On every link up, right after the voice JSON hello. `caps` as 1.0's startup (`cardData+touch+doorbell+lux+voice`). The hashes are the cached layouts, most recently used first (at most 32). |
+| 33 | `[33, hash]` | Send this layout. Answer with the `layout`, then the page's `state`. |
+| 34 | `[34, page, seq]` | Applied through `seq`: at once after a `state`; after deltas, 100 ms after the last one or at most every 500 ms. |
+| 35 | `[35, page]` | Send the page's `state` again: a gap, a refused message, or the 1.0 `renderCurrentPage`. |
+| 36 | `[36, page, target, action, value?]` | A tap: 1.0's `buttonPress2`. `target` is the slot, or text for a 1.0 name that is not a slot (`screensaver`, `popupNotify`, `cardDoorbell`). `action` and `value` are 1.0's strings (`OnOff`, `button`, `brightnessSlider`, `tempUpd`, `bExit`, ...). |
+| 37 | `[37, page, slot]` | Open the slot's popup (1.0 `pageOpenDetail`). Answer with `popup`. |
+| 38 | `[38, page]` | The sleep timeout passed on the page (1.0 `sleepReached`). |
+| 39 | `[39, seq]` | Doorbell frame `seq` drawn. |
+
+`sensor` (40) is reserved: lux and backlight still go to MQTT as today until phase 3.
+
+### 6.4 Negotiation and fallback
+
+- The screen speaks protocol 2 when its voice link is configured. It then says so twice: `caps=...+p2` in 1.0's
+  `event,startup` on MQTT, and `"caps":{"screen":"2.0"}` in the voice link's JSON `hello`, followed by the binary
+  `hello` above. Today's Homespeak and add-on ignore all three.
+- The server answers only for screens switched to protocol 2 (Homespeak `devices.yaml`, `protocol: 2`). Its first
+  binary message makes protocol 2 drive the screen: from then on the screen ignores `CustomSend` and image frames
+  on MQTT and stops announcing there. The server must stop 1.0 for that screen when it gets the binary `hello`.
+- If the voice link stays down for 60 s, the screen goes back to 1.0: it announces with `event,startup` on MQTT
+  and takes whatever 1.0 sends. When the link is back, it sends `hello` again, and the server's first answer
+  switches it to protocol 2 again. The layout cache survives all of this; a reboot empties it.
+
+### 6.5 The screen's memory
+
+- Received frames are copied into PSRAM by the link task and handed to the main loop through a 16-entry ring
+  (itself in PSRAM). The session, its layout cache (16 KB budget, at most 32 layouts, least recently used
+  evicted), its two 256-entry slot tables and the doorbell frame buffer (60 KB, allocated on the first frame) are
+  all in PSRAM (`p2::set_allocator`). The reader allocates nothing and reads strings in place.
+- What does go to internal RAM is the same as 1.0: the page model's strings (`PanelState`) and LVGL's text, which
+  4640415 already sends to PSRAM for anything over 1 KB and for all of LVGL.
+- Code size (crowpanel-7, against main at 5642a85): +19.0 KB `.flash.text`, +3.4 KB `.flash.rodata`, +56 B
+  internal `.bss`. On top of the design-system redesign (664c9e5) the image is 1,976,560 B, 97.3 % of the
+  1,984 KB OTA slot, leaving about 55 KB. Removing 1.0 in phase 5 gives back about 20 KB.
 
 ## Appendix: reproducing the numbers
 

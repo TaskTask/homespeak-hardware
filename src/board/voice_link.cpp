@@ -20,11 +20,25 @@ namespace {
 
 constexpr size_t kMaxInbound = 32;
 constexpr size_t kMaxOutbound = 8;
+// Screen protocol 2 (core/p2.h) in binary frames. Received frames are copied into PSRAM and handed over through a
+// fixed ring, so they take no internal RAM. A full ring drops the oldest: the session notices the gap in seq and
+// asks for the state again.
+constexpr size_t kMaxBinIn = 16;
+constexpr size_t kMaxBinOut = 8;
+constexpr size_t kMaxBinBytes = 16 * 1024;  // a doorbell chunk (8 KB) and its head, with room
+struct BinMsg {
+  uint8_t* p = nullptr;
+  size_t n = 0;
+};
 
 WebSocketsClient g_ws;
 std::mutex g_mu;
 std::deque<std::string> g_in;
 std::deque<std::string> g_out;
+BinMsg* g_bin_in = nullptr;  // kMaxBinIn entries, in PSRAM: allocated by voice_begin when protocol 2 is on
+size_t g_bin_head = 0, g_bin_count = 0;  // under g_mu
+std::deque<std::string> g_bin_out;        // under g_mu
+bool g_screen_p2 = false;
 std::atomic<bool> g_up{false};
 bool g_enabled = false;
 bool g_seen_up = false;
@@ -112,7 +126,7 @@ void on_event(WStype_t type, uint8_t* payload, size_t len) {
       Serial.printf("[voice] connected (%s)\n", g_tls ? "wss, pinned" : "plain ws");
       g_up = true;
       // Protocol 1.0: the screen's hello comes first (nightstand-voice docs/protocol.md, "Versions").
-      const std::string hello = voice_hello(g_fw);
+      const std::string hello = voice_hello(g_fw, g_screen_p2);
       g_ws.sendTXT(hello.c_str(), hello.size());
       static bool logged = false;
       if (!logged) {
@@ -128,8 +142,24 @@ void on_event(WStype_t type, uint8_t* payload, size_t len) {
       {
         std::lock_guard<std::mutex> lock(g_mu);
         g_out.clear();
+        g_bin_out.clear();
       }
       break;
+    case WStype_BIN: {
+      if (g_bin_in == nullptr || len == 0 || len > kMaxBinBytes) break;
+      auto* copy = static_cast<uint8_t*>(heap_caps_malloc(len, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+      if (copy == nullptr) break;
+      memcpy(copy, payload, len);
+      std::lock_guard<std::mutex> lock(g_mu);
+      if (g_bin_count == kMaxBinIn) {
+        heap_caps_free(g_bin_in[g_bin_head].p);
+        g_bin_head = (g_bin_head + 1) % kMaxBinIn;
+        --g_bin_count;
+      }
+      g_bin_in[(g_bin_head + g_bin_count) % kMaxBinIn] = BinMsg{copy, len};
+      ++g_bin_count;
+      break;
+    }
     case WStype_TEXT: {
       std::string_view m(reinterpret_cast<const char*>(payload), len);
       // Answer the server's keepalive here, so a busy UI loop can't make the link look dead.
@@ -218,6 +248,12 @@ void voice_task(void*) {
         out.swap(g_out);
       }
       for (auto& m : out) g_ws.sendTXT(m.c_str(), m.size());
+      std::deque<std::string> bin;
+      {
+        std::lock_guard<std::mutex> lock(g_mu);
+        bin.swap(g_bin_out);
+      }
+      for (auto& m : bin) g_ws.sendBIN(reinterpret_cast<const uint8_t*>(m.data()), m.size());
     }
     vTaskDelay(pdMS_TO_TICKS(10));
   }
@@ -225,7 +261,7 @@ void voice_task(void*) {
 
 }  // namespace
 
-void voice_begin(const PanelConfig& cfg, const char* fw) {
+void voice_begin(const PanelConfig& cfg, const char* fw, bool screen_p2) {
   const auto url = parse_voice_url(cfg.voice_url);
   if (!url || cfg.voice_token.empty()) {
     if (!cfg.voice_url.empty()) Serial.println("[voice] bad voice server URL; voice off");
@@ -245,6 +281,10 @@ void voice_begin(const PanelConfig& cfg, const char* fw) {
   g_path = "/v1/screen?name=" + cfg.panel;
   g_auth = "Authorization: Bearer " + cfg.voice_token;
   g_fw = fw;
+  if (screen_p2) {
+    g_bin_in = static_cast<BinMsg*>(heap_caps_calloc(kMaxBinIn, sizeof(BinMsg), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    g_screen_p2 = g_bin_in != nullptr;
+  }
   g_enabled = true;
   Serial.printf("[voice] server %s://%s:%u as %s%s%s\n", g_tls ? "wss" : "ws", g_host.c_str(), g_port,
                 cfg.panel.c_str(), g_tls ? ", certificate pin sha256 " : " (plain, not encrypted)",
@@ -308,4 +348,28 @@ void voice_send(const std::string& msg) {
   std::lock_guard<std::mutex> lock(g_mu);
   if (g_out.size() >= kMaxOutbound) g_out.pop_front();
   g_out.push_back(msg);
+}
+
+void voice_poll_binary(void (*on_binary)(const uint8_t* p, size_t n)) {
+  if (!g_enabled || g_bin_in == nullptr) return;
+  for (;;) {
+    BinMsg m;
+    {
+      std::lock_guard<std::mutex> lock(g_mu);
+      if (g_bin_count == 0) return;
+      m = g_bin_in[g_bin_head];
+      g_bin_in[g_bin_head] = BinMsg{};
+      g_bin_head = (g_bin_head + 1) % kMaxBinIn;
+      --g_bin_count;
+    }
+    if (on_binary != nullptr) on_binary(m.p, m.n);
+    heap_caps_free(m.p);
+  }
+}
+
+void voice_send_binary(const std::string& msg) {
+  if (!g_up || !g_screen_p2) return;
+  std::lock_guard<std::mutex> lock(g_mu);
+  if (g_bin_out.size() >= kMaxBinOut) g_bin_out.pop_front();
+  g_bin_out.push_back(msg);
 }
