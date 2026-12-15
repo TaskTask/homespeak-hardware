@@ -12,6 +12,7 @@
 
 #include "board/ota.h"
 #include "board/resolve.h"
+#include "board/restart.h"
 #include "board/voice_link.h"
 #include "core/backlight_report.h"
 #include "core/doorbell.h"
@@ -207,10 +208,7 @@ void net_task(void*) {
                     static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)),
                     static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
     }
-    if (act == NetWatchdog::Action::kRestart && !ota_in_progress()) {
-      voice_stop_for_restart();
-      ESP.restart();
-    }
+    if (act == NetWatchdog::Action::kRestart && !ota_in_progress()) system_restart("offline");
     if (act == NetWatchdog::Action::kReconnectWifi && wifi_started) {
       // WiFi.status() can say connected while nothing gets through (voice_dev, a893733): drop the link and join
       // again, so DHCP and DNS start over.

@@ -6,6 +6,9 @@
 // loop, so Update.write runs on the loop task's internal-RAM stack.
 void ota_web_setup(WebServer& server);
 bool ota_in_progress();
+// Why the board last restarted, as the boot report has it: a deliberate restart's own name ("ota", "settings", ...,
+// board/restart.h) or the hardware's reason (ota_reset_reason_name). Valid after ota_rollback_begin().
+const char* ota_boot_reset();
 // Uploads need the admin digest auth, are refused while the running image is still unconfirmed, and are refused
 // when the image's board marker names another board (core/ota_guard.h). GET /info (no auth) returns the boot
 // report.

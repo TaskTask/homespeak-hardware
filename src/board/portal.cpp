@@ -9,6 +9,7 @@
 #include <esp_random.h>
 
 #include "board/config_store.h"
+#include "board/restart.h"
 #include "board/voice_link.h"
 #include "core/voice_state.h"
 #include "core/web_guard.h"
@@ -290,8 +291,7 @@ void portal_loop() {
   if (s_reboot_at_ms != 0 && static_cast<int32_t>(millis() - s_reboot_at_ms) >= 0) {
     Serial.println("[portal] settings saved, rebooting");
     delay(100);
-    voice_stop_for_restart();
-    ESP.restart();
+    system_restart("settings");
   }
 }
 

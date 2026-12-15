@@ -89,7 +89,10 @@ AppTrialStep app_trial_on_boot(const AppTrialState& stored, const std::string& r
 struct BootReport {
   std::string fw;
   std::string board;
-  std::string reset;             // reset reason (poweron, software, panic, task_wdt, brownout, ...)
+  std::string reset;             // reset reason (poweron, software, panic, task_wdt, brownout, ...), or a deliberate
+                                 // restart's name (ota, settings, rollback, ...: board/restart.h)
+  std::string reset_hw;          // the hardware's reason when a deliberate restart didn't end as a plain software
+                                 // reset (wdt: the restart stalled and the RTC watchdog finished it)
   std::string partition;         // ota_0 / ota_1
   std::string ota;  // pending (a fresh image on trial), valid (confirmed), usb (flashed over USB), new (bootloader
                     // without rollback), unknown

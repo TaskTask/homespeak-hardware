@@ -16,6 +16,7 @@
 #include "board/net.h"
 #include "board/ota.h"
 #include "board/portal.h"
+#include "board/restart.h"
 #include "board/touch_gt911.h"
 #include "board/voice_link.h"
 #include "core/brightness.h"
@@ -134,7 +135,7 @@ DeviceInfo device_info() {
   device.width = kDisplayWidth;
   device.height = kDisplayHeight;
   device.board = kBoardName;
-  device.reset = ota_reset_reason_name();
+  device.reset = ota_boot_reset();
   device.lux = g_lux_present;
   device.voice = voice_enabled();
   device.p2 = g_p2 != nullptr;
@@ -438,7 +439,7 @@ void check_boot_wipe() {
   show_message("Settings erased", "Restarting\u2026");
   backlight_set_duty(g_brightness.start_duty());
   delay(1000);
-  ESP.restart();
+  system_restart("settings wiped");
 }
 #else
 void check_boot_wipe() {
@@ -454,7 +455,7 @@ void check_boot_wipe() {
   config_wipe();
   show_message("Settings erased", "Restarting\u2026");
   delay(1000);
-  ESP.restart();
+  system_restart("settings wiped");
 }
 #endif
 

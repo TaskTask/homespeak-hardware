@@ -85,6 +85,7 @@ std::string boot_report_json(const BootReport& r) {
   doc["fw"] = r.fw;
   doc["board"] = r.board;
   doc["reset"] = r.reset;
+  if (!r.reset_hw.empty()) doc["reset_hw"] = r.reset_hw;
   doc["partition"] = r.partition;
   doc["ota"] = r.ota;
   doc["rolled_back"] = !r.rolled_back_from.empty();

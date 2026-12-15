@@ -148,6 +148,20 @@ static void test_boot_report_json() {
       boot_report_json(r).c_str());
 }
 
+static void test_boot_report_deliberate_restart() {
+  BootReport r;
+  r.fw = "abc";
+  r.board = "sunton-4.3";
+  r.reset = "ota";
+  r.reset_hw = "wdt";
+  r.partition = "ota_1";
+  r.ota = "pending";
+  TEST_ASSERT_EQUAL_STRING(
+      "{\"fw\":\"abc\",\"board\":\"sunton-4.3\",\"reset\":\"ota\",\"reset_hw\":\"wdt\",\"partition\":\"ota_1\","
+      "\"ota\":\"pending\",\"rolled_back\":false,\"bootloader\":\"\",\"app_rollback\":true}",
+      boot_report_json(r).c_str());
+}
+
 static void test_app_trial_counts_boots_then_rolls_back() {
   AppTrialState st;  // nothing stored yet
   for (uint32_t n = 1; n <= kAppTrialMaxBoots; ++n) {
@@ -216,6 +230,7 @@ int main(int, char**) {
   RUN_TEST(test_marker_ignores_the_bare_prefix_and_junk);
   RUN_TEST(test_wrong_board_missing_and_conflicting_markers);
   RUN_TEST(test_boot_report_json);
+  RUN_TEST(test_boot_report_deliberate_restart);
   RUN_TEST(test_app_trial_counts_boots_then_rolls_back);
   RUN_TEST(test_app_trial_restarts_count_for_another_image);
   RUN_TEST(test_rollback_read_from_otadata);

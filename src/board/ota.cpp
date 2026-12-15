@@ -18,6 +18,7 @@
 #include "board/display.h"
 #include "board/net.h"
 #include "board/portal.h"
+#include "board/restart.h"
 #include "board/voice_link.h"
 #include "core/ota_guard.h"
 #include "core/screen.h"
@@ -95,30 +96,26 @@ void app_rollback(const char* why) {
     s_rollback_armed = false;
     return;
   }
-  voice_stop_for_restart();
-  esp_restart();
+  system_restart("app-level rollback");
 }
 
-// The deadline fires on the esp_timer task, whose stack is small; validating the other image needs more.
-void app_rollback_task(void*) {
-  app_rollback("not healthy within the deadline");
+// The rollback at the deadline. On its own task: the esp_timer task's stack is small, and validating the other
+// image (app-level) and stopping Wi-Fi (system_restart) need more.
+void deadline_rollback_task(void*) {
+  if (s_app_trial) {
+    app_rollback("not healthy within the deadline");
+  } else {
+    Serial.printf("[ota] not healthy within %u s, rolling back\n", static_cast<unsigned>(kOtaDeadlineMs / 1000));
+    const esp_err_t err = esp_ota_mark_app_invalid_rollback();  // the restart below is what rolls back
+    if (err == ESP_OK) system_restart("rollback");
+    Serial.printf("[ota] rollback failed: %s\n", esp_err_to_name(err));
+  }
   vTaskDelete(nullptr);
 }
 
 void on_deadline(void*) {
   // esp_timer task: runs even when loop() is stuck.
-  if (s_app_trial) {
-    xTaskCreate(app_rollback_task, "ota_rollback", 8192, nullptr, 5, nullptr);
-    return;
-  }
-  Serial.printf("[ota] not healthy within %u s, rolling back\n", static_cast<unsigned>(kOtaDeadlineMs / 1000));
-  const esp_err_t err = esp_ota_mark_app_invalid_rollback();  // the restart below is what rolls back
-  if (err != ESP_OK) {
-    Serial.printf("[ota] rollback failed: %s\n", esp_err_to_name(err));
-    return;
-  }
-  voice_stop_for_restart();
-  esp_restart();
+  xTaskCreate(deadline_rollback_task, "ota_rollback", 8192, nullptr, 5, nullptr);
 }
 
 // The two otadata records, one per 4 KB flash sector, as the bootloader reads them (ota_running_is_rollback).
@@ -319,12 +316,11 @@ void ota_web_setup(WebServer& server) {
 }
 
 bool ota_in_progress() {
-  if (s_reboot_at_ms != 0 && static_cast<int32_t>(millis() - s_reboot_at_ms) >= 0) {
-    voice_stop_for_restart();
-    ESP.restart();
-  }
+  if (s_reboot_at_ms != 0 && static_cast<int32_t>(millis() - s_reboot_at_ms) >= 0) system_restart("ota");
   return s_in_progress;
 }
+
+const char* ota_boot_reset() { return s_report.reset.empty() ? ota_reset_reason_name() : s_report.reset.c_str(); }
 
 const char* ota_reset_reason_name() {
   switch (esp_reset_reason()) {
@@ -347,7 +343,15 @@ const char* ota_reset_reason_name() {
 void ota_rollback_begin() {
   s_report.fw = NS_FIRMWARE_VERSION;
   s_report.board = board_name();
-  s_report.reset = ota_reset_reason_name();
+  // A deliberate restart (board/restart.h) names itself: "ota", "settings", ... The hardware's reason is kept in
+  // reset_hw when it differs from a plain software reset (rst:0x10 RTCWDT_RTC_RST: that restart stalled).
+  const std::string hw = ota_reset_reason_name();
+  const std::string note = restart_note_take();
+  s_report.reset = hw;
+  if (!note.empty() && (hw == "software" || hw == "wdt")) {
+    s_report.reset = note;
+    if (hw != "software") s_report.reset_hw = hw;
+  }
   s_report.watchdog = crash_note();
   s_report.ota = "unknown";
   Serial.printf("[ota] %s\n", kNsAppRollbackMarker);
