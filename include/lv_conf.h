@@ -15,6 +15,17 @@
 #else
 #define LV_USE_STDLIB_MALLOC LV_STDLIB_CLIB
 #endif
+// Software renderer colour formats: only those the firmware draws in or from. RGB565 (the panel, canvases, doorbell
+// frames), ARGB8888 (LVGL's layers for opacity and transforms), I1 (the setup QR code), A8 (alpha masks). The
+// others are left out to save flash (~30 KB on the CrowPanel, whose 4 MB flash leaves little room per OTA slot).
+// test/snapshots (tools/render/snapshots.py) draws every page with these settings.
+#define LV_DRAW_SW_SUPPORT_RGB565_SWAPPED 0
+#define LV_DRAW_SW_SUPPORT_RGB888 0
+#define LV_DRAW_SW_SUPPORT_XRGB8888 0
+#define LV_DRAW_SW_SUPPORT_ARGB8888_PREMULTIPLIED 0
+#define LV_DRAW_SW_SUPPORT_L8 0
+#define LV_DRAW_SW_SUPPORT_AL88 0
+
 #define LV_USE_STDLIB_STRING LV_STDLIB_CLIB
 #define LV_USE_STDLIB_SPRINTF LV_STDLIB_CLIB
 
