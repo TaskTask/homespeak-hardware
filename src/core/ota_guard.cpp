@@ -74,6 +74,7 @@ std::string boot_report_json(const BootReport& r) {
   doc["rolled_back"] = !r.rolled_back_from.empty();
   if (!r.rolled_back_from.empty()) doc["rolled_back_from"] = r.rolled_back_from;
   doc["bootloader"] = r.bootloader;
+  if (!r.watchdog.empty()) doc["watchdog"] = r.watchdog;
   std::string out;
   serializeJson(doc, out);
   return out;

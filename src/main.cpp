@@ -7,6 +7,7 @@
 
 #include "board/backlight.h"
 #include "board/config_store.h"
+#include "board/crash_note.h"
 #include "board/display.h"
 #include "board/light_sensor.h"
 #include "board/net.h"
@@ -454,6 +455,7 @@ void setup() {
   Serial.printf("\n[boot] nightstand-screen %s (%s) mac %02X:%02X:%02X:%02X:%02X:%02X, reset %s\n",
                 NS_FIRMWARE_VERSION, kBoardName, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5],
                 ota_reset_reason_name());
+  if (!crash_note().empty()) Serial.printf("[boot] task watchdog fired with %s\n", crash_note().c_str());
 
 #if defined(NS_BOARD_WAVESHARE_7B)
   // The backlight, panel power and touch reset sit on the IO expander, on this same bus.

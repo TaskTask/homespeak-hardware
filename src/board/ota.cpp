@@ -1,5 +1,7 @@
 #include "board/ota.h"
 
+#include "board/crash_note.h"
+
 #include <Arduino.h>
 #include <Update.h>
 #include <WiFi.h>
@@ -256,6 +258,7 @@ void ota_rollback_begin() {
   s_report.fw = NS_FIRMWARE_VERSION;
   s_report.board = board_name();
   s_report.reset = ota_reset_reason_name();
+  s_report.watchdog = crash_note();
   s_report.ota = "unknown";
   const esp_partition_t* running = esp_ota_get_running_partition();
   if (running != nullptr) s_report.partition = running->label;

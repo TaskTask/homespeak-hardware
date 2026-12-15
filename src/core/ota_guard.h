@@ -59,7 +59,9 @@ struct BootReport {
                     // without rollback), unknown
   std::string rolled_back_from;  // the version that failed and was rolled back, when this boot is the rollback
   std::string bootloader;        // the bootloader's ESP-IDF version, empty when it has no description
+  std::string watchdog;          // after a task_wdt reset: the task on each core when it fired (board/crash_note.h)
 };
 
-// {"fw":...,"board":...,"reset":...,"partition":...,"ota":...,"rolled_back":bool[,"rolled_back_from":...],"bootloader":...}
+// {"fw":...,"board":...,"reset":...,"partition":...,"ota":...,"rolled_back":bool[,"rolled_back_from":...],"bootloader":...
+//  [,"watchdog":...]}
 std::string boot_report_json(const BootReport& r);

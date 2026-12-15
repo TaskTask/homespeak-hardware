@@ -129,6 +129,13 @@ static void test_boot_report_json() {
       "{\"fw\":\"v1.2-3-gabc\",\"board\":\"sunton-4.3\",\"reset\":\"panic\",\"partition\":\"ota_0\","
       "\"ota\":\"valid\",\"rolled_back\":true,\"rolled_back_from\":\"v1.2-4-gdef\",\"bootloader\":\"v5.5.2\"}",
       boot_report_json(r).c_str());
+  r.rolled_back_from.clear();
+  r.reset = "task_wdt";
+  r.watchdog = "cpu0 voice, cpu1 loopTask";
+  TEST_ASSERT_EQUAL_STRING(
+      "{\"fw\":\"v1.2-3-gabc\",\"board\":\"sunton-4.3\",\"reset\":\"task_wdt\",\"partition\":\"ota_0\","
+      "\"ota\":\"valid\",\"rolled_back\":false,\"bootloader\":\"v5.5.2\",\"watchdog\":\"cpu0 voice, cpu1 loopTask\"}",
+      boot_report_json(r).c_str());
 }
 
 int main(int, char**) {
