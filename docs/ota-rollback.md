@@ -20,8 +20,10 @@ weak default is a C symbol; `nm firmware.elf | grep verifyRollbackLater` shows `
    one with no marker. `scripts/ota_upload.py` makes the same check before sending.
 2. The uploading image notes the new image's version in NVS (`ota`/`trying`) and reboots. The bootloader boots
    the new image as *pending verify*. The new image logs `[ota] new image pending verification ...`, rewrites
-   the note with its full version, and starts a 5-minute `esp_timer`. This also happens in setup mode, so an
-   update that lost the settings rolls back too.
+   the note with its full version, and starts a 5-minute `esp_timer`. This is the first thing `setup()` does,
+   before I2C, touch, the panel or Wi-Fi start, so a hang in any of them is still on the clock. It also covers setup
+   mode, so an update that lost the settings rolls back too. (Until 2026-12-15 it was armed only after the panel
+   and Wi-Fi had started: 921b7f2 on the lab wall CrowPanel sat dead after its OTA until a power cycle.)
 3. It is confirmed (`esp_ota_mark_app_valid_cancel_rollback`) once it has been healthy for 60 s without a break
    (`OtaConfirmGate`). Healthy means MQTT connected, plus the voice link on a voice screen
    (`ota_image_healthy` in `core/panel_config.h`); a board without MQTT settings only needs Wi-Fi.
@@ -30,6 +32,10 @@ weak default is a C symbol; `nm firmware.elf | grep verifyRollbackLater` shows `
    - **Any reset before confirmation** (panic, watchdog, brownout, a crash loop, also a power cut or a
      restart from the settings page): on the next boot the bootloader finds the image still pending, marks it
      aborted and boots the previous slot.
+   - **A hang:** the task watchdog (`board/loop_wdt.h`, armed right after the deadline) watches `loop()` and both
+     cores' idle tasks with a 60 s timeout, so a stuck `loop()`, `setup()` or core resets the board, which then
+     rolls back as above. It also resets a confirmed image that hangs. Before 2026-12-15 only core 0's idle task
+     was watched (the IDF default), with nothing on `loop()`.
    - **Never healthy:** at 5 minutes the timer (it runs on the esp_timer task, so a stuck `loop()` does not stop
      it) logs `[ota] not healthy within 300 s, rolling back` and calls
      `esp_ota_mark_app_invalid_rollback_and_reboot()`.
@@ -60,7 +66,9 @@ Retained on `tele/<panel>/boot`, logged as `[ota] boot report {...}`, and served
 - `rolled_back`: the last update failed and this is the image before it. It stays true until the next update.
 - `bootloader`: the IDF version in the bootloader's description, empty if it has none (an old bootloader).
 - `/info` adds `uptime_s`, so `ota_upload.py --wait` can tell the restarted board from the one that took the
-  upload.
+  upload. Firmware from before `/info` answers it 404; `--wait` reports that as "old firmware answering", apart
+  from "no reply", and stops with exit status 2 if the old firmware comes back after a silence (the new image
+  rolled back or never booted). On a timeout it says which of the two it saw last.
 
 HA discovery adds three diagnostic sensors per panel: Firmware, Last restart and Firmware update, each with the
 whole report as attributes.

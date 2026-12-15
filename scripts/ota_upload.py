@@ -38,12 +38,21 @@ def image_board(data: bytes) -> str:
     return boards.pop()
 
 
-def get_info(host: str):
+def probe(host: str):
+    """GET /info: ("info", dict), ("old", None) when the board answers 404 (firmware from before /info), or
+    ("none", None) when nothing answers."""
     try:
         with urllib.request.urlopen(f"http://{host}/info", timeout=5) as r:
-            return json.loads(r.read())
+            return "info", json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return ("old", None) if e.code == 404 else ("none", None)
     except (urllib.error.URLError, OSError, ValueError):
-        return None
+        return "none", None
+
+
+def get_info(host: str):
+    kind, info = probe(host)
+    return info if kind == "info" else None
 
 
 def wait_for_verdict(host: str, before: dict, timeout_s: int = 420) -> None:
@@ -51,15 +60,34 @@ def wait_for_verdict(host: str, before: dict, timeout_s: int = 420) -> None:
 
     rolled_back stays true on every boot until the next update, so only a board that has restarted since the
     upload (uptime_s shorter than the time since) counts; firmware without uptime_s falls back to "seen pending".
+
+    A board updated from firmware without /info (--first-update) answers 404 there until it restarts. Each change
+    between "old firmware answering", "no reply" and "new firmware" is printed with the time since the upload, so a
+    stuck restart (404 for minutes), a dead board (no reply) and an old image back after a silence (404 again: the
+    new image never stayed) can be told apart.
     """
     print("waiting for the board to confirm the new image or roll back ...")
     sent = time.time()
     deadline = sent + timeout_s
     seen_pending = False
+    seen_silence = False
+    last = None
     while time.time() < deadline:
         time.sleep(5)
-        info = get_info(host)
-        if info is None:
+        kind, info = probe(host)
+        if kind != last:
+            label = {"old": "old firmware answering (404 on /info)", "none": "no reply",
+                     "info": "answering /info"}[kind]
+            print(f"  +{int(time.time() - sent)} s: {label}")
+            last = kind
+        if kind == "none":
+            seen_silence = True
+            continue
+        if kind == "old":
+            if seen_silence:
+                print("OLD FIRMWARE BACK: the board went quiet and came back without /info, so the new image rolled "
+                      "back or never booted")
+                sys.exit(2)
             continue
         if "uptime_s" in info and info["uptime_s"] > time.time() - sent + 2:
             continue  # still the image that took the upload, before its restart
@@ -75,7 +103,10 @@ def wait_for_verdict(host: str, before: dict, timeout_s: int = 420) -> None:
         if seen_pending or info.get("fw") != before.get("fw"):
             print(f"confirmed: {info.get('fw')} ({info.get('ota')})")
             return
-    sys.exit("no verdict in time: check the board")
+    state = {"old": "the old firmware is still answering (404 on /info): its restart may be stuck",
+             "none": "the board isn't answering at all", "info": "the board answers /info but gave no verdict",
+             None: "nothing seen"}[last]
+    sys.exit(f"no verdict in time: {state}. Check the board")
 
 
 def main() -> None:

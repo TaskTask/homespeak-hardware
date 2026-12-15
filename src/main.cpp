@@ -10,6 +10,7 @@
 #include "board/crash_note.h"
 #include "board/display.h"
 #include "board/light_sensor.h"
+#include "board/loop_wdt.h"
 #include "board/net.h"
 #include "board/ota.h"
 #include "board/portal.h"
@@ -456,6 +457,11 @@ void setup() {
                 NS_FIRMWARE_VERSION, kBoardName, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5],
                 ota_reset_reason_name());
   if (!crash_note().empty()) Serial.printf("[boot] task watchdog fired with %s\n", crash_note().c_str());
+  // Before anything that could hang (I2C, touch, the panel, Wi-Fi): an image on trial gets its 5-minute rollback
+  // deadline now, and a hang anywhere from here on trips the task watchdog (the restart rolls a trial image back).
+  // 921b7f2 on the lab wall CrowPanel (2026-12-15) sat dead after its OTA with neither armed.
+  ota_rollback_begin();
+  loop_wdt_begin();
 
 #if defined(NS_BOARD_WAVESHARE_7B)
   // The backlight, panel power and touch reset sit on the IO expander, on this same bus.
@@ -487,14 +493,12 @@ void setup() {
     g_setup_mode = true;
     portal_begin_setup();
     show_portal_screen();
-    ota_rollback_begin();  // an update that lost the settings never confirms: the 5-minute deadline rolls it back
   } else if (!config_complete(g_cfg)) {
     g_wifi_only = true;
     Serial.println("[boot] Wi-Fi only: finish setup on the LAN settings page");
     net_begin(g_cfg, nullptr);  // no MQTT host: Wi-Fi and SNTP only
     portal_begin_sta(g_cfg);
     ota_web_setup(portal_server());
-    ota_rollback_begin();  // confirmed once Wi-Fi is up (ota_image_healthy)
     show_finish_screen("");
   } else {
     Serial.printf("[boot] panel %s\n", g_cfg.panel.c_str());
@@ -505,7 +509,6 @@ void setup() {
     portal_server().on("/tap", HTTP_POST, handle_tap);
     portal_server().on("/touch", HTTP_GET, handle_touch_debug);
     portal_server().on("/dark", HTTP_POST, handle_dark);
-    ota_rollback_begin();
     ui_init(&g_state, send_event);
     voice_begin(g_cfg, NS_FIRMWARE_VERSION);
     if (voice_enabled()) voice_ui_init(&g_voice, send_voice, g_cfg.voice_tile == "mute");
@@ -518,7 +521,10 @@ void setup() {
 
 void loop() {
   portal_loop();
-  if (ota_in_progress()) return;
+  if (ota_in_progress()) {
+    delay(5);  // let core 1's idle task run: it is watched (board/loop_wdt.h)
+    return;
+  }
   if (g_setup_mode) {
     light_sensor_loop(millis());
     update_backlight(millis());

@@ -1,6 +1,7 @@
 #include "board/ota.h"
 
 #include "board/crash_note.h"
+#include "board/loop_wdt.h"
 
 #include <Arduino.h>
 #include <Update.h>
@@ -160,6 +161,7 @@ void handle_screenshot(WebServer& server) {
     }
     while (i < row_size) row[i++] = 0;
     client.write(row, row_size);
+    loop_wdt_feed();
   }
   if (snap != nullptr) heap_caps_free(snap);
 }
@@ -209,6 +211,7 @@ void ota_web_setup(WebServer& server) {
           Serial.printf("[ota] start %s\n", up.filename.c_str());
           if (!Update.begin(UPDATE_SIZE_UNKNOWN)) s_failed = true;
         } else if (up.status == UPLOAD_FILE_WRITE) {
+          loop_wdt_feed();  // the whole upload is one handleClient() call on the loop task
           const uint32_t now = millis();
           if (now - s_last_chunk_ms > s_longest_gap_ms) s_longest_gap_ms = now - s_last_chunk_ms;
           s_last_chunk_ms = now;
