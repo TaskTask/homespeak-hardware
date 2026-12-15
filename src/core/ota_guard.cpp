@@ -57,6 +57,22 @@ void BoardMarkerScanner::step(char c) {
   }
 }
 
+namespace {
+
+bool record_used(const OtaDataRecord& r) { return r.crc_ok && r.seq != 0xFFFFFFFFu; }
+bool record_failed(const OtaDataRecord& r) { return record_used(r) && (r.state == 3u || r.state == 4u); }
+bool record_bootable(const OtaDataRecord& r) { return record_used(r) && !record_failed(r); }
+
+}  // namespace
+
+bool ota_running_is_rollback(const OtaDataRecord& a, const OtaDataRecord& b) {
+  for (const auto* failed : {&a, &b}) {
+    const OtaDataRecord& other = failed == &a ? b : a;
+    if (record_failed(*failed) && (!record_bootable(other) || failed->seq > other.seq)) return true;
+  }
+  return false;
+}
+
 std::string board_marker_problem(const BoardMarkerScanner& s, const std::string& my_board) {
   if (s.conflict()) return "the image names more than one board";
   if (s.board().empty()) return "the image has no board marker (built before board checks, or not this firmware)";

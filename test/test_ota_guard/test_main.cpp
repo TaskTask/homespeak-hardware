@@ -138,6 +138,40 @@ static void test_boot_report_json() {
       boot_report_json(r).c_str());
 }
 
+namespace {
+constexpr uint32_t kNew = 0, kPending = 1, kValid = 2, kInvalid = 3, kAborted = 4, kUndefined = 0xFFFFFFFFu;
+OtaDataRecord rec(uint32_t seq, uint32_t state, bool crc_ok = true) {
+  OtaDataRecord r;
+  r.seq = seq;
+  r.state = state;
+  r.crc_ok = crc_ok;
+  return r;
+}
+const OtaDataRecord kErased{};
+}  // namespace
+
+static void test_rollback_read_from_otadata() {
+  // USB flash (boot_app0.bin): one record, nothing failed. Sector 1 holds seq 0 with a bad CRC.
+  TEST_ASSERT_FALSE(ota_running_is_rollback(rec(1, kUndefined), rec(0, 0xFFFFFFFFu, false)));
+  TEST_ASSERT_FALSE(ota_running_is_rollback(rec(1, kUndefined), kErased));
+  // A good update confirmed: the newest record is valid.
+  TEST_ASSERT_FALSE(ota_running_is_rollback(rec(1, kUndefined), rec(2, kValid)));
+  // The panic build: the bootloader aborted seq 3, so ota_1 (seq 2) runs again.
+  TEST_ASSERT_TRUE(ota_running_is_rollback(rec(3, kAborted), rec(2, kValid)));
+  // The never-healthy build marked itself invalid at the deadline (Surface3's run on voice_dev: not reported).
+  TEST_ASSERT_TRUE(ota_running_is_rollback(rec(3, kInvalid), rec(2, kValid)));
+  // Same, straight after a USB flash: the update went to ota_1 (seq 2), ota_0 (seq 1, undefined) runs again.
+  TEST_ASSERT_TRUE(ota_running_is_rollback(rec(1, kUndefined), rec(2, kInvalid)));
+  // A later good update replaces the failed record's slot, or is newer than it: no longer a rollback.
+  TEST_ASSERT_FALSE(ota_running_is_rollback(rec(3, kValid), rec(2, kValid)));
+  TEST_ASSERT_FALSE(ota_running_is_rollback(rec(3, kAborted), rec(4, kValid)));
+  // An update on trial is not a rollback (it is the newest and still bootable).
+  TEST_ASSERT_FALSE(ota_running_is_rollback(rec(2, kValid), rec(3, kPending)));
+  TEST_ASSERT_FALSE(ota_running_is_rollback(rec(2, kValid), rec(3, kNew)));
+  // A failed record with a bad CRC does not count.
+  TEST_ASSERT_FALSE(ota_running_is_rollback(rec(3, kInvalid, false), rec(2, kValid)));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_health_needs_voice_on_voice_screens);
@@ -148,5 +182,6 @@ int main(int, char**) {
   RUN_TEST(test_marker_ignores_the_bare_prefix_and_junk);
   RUN_TEST(test_wrong_board_missing_and_conflicting_markers);
   RUN_TEST(test_boot_report_json);
+  RUN_TEST(test_rollback_read_from_otadata);
   return UNITY_END();
 }

@@ -47,15 +47,22 @@ def get_info(host: str):
 
 
 def wait_for_verdict(host: str, before: dict, timeout_s: int = 420) -> None:
-    """Follow /info after the upload: the new image confirms itself or the old one comes back."""
+    """Follow /info after the upload: the new image confirms itself or the old one comes back.
+
+    rolled_back stays true on every boot until the next update, so only a board that has restarted since the
+    upload (uptime_s shorter than the time since) counts; firmware without uptime_s falls back to "seen pending".
+    """
     print("waiting for the board to confirm the new image or roll back ...")
-    deadline = time.time() + timeout_s
+    sent = time.time()
+    deadline = sent + timeout_s
     seen_pending = False
     while time.time() < deadline:
         time.sleep(5)
         info = get_info(host)
         if info is None:
             continue
+        if "uptime_s" in info and info["uptime_s"] > time.time() - sent + 2:
+            continue  # still the image that took the upload, before its restart
         if info.get("ota") == "pending":
             if not seen_pending:
                 print(f"  running {info.get('fw')} on trial")

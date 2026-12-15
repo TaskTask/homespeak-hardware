@@ -95,7 +95,7 @@ level is fully lit. The header clock is the add-on's `time~`, or the firmware's 
 
 ## Flash
 
-`crowpanel-7` uses about 1.93 MB of its 2,031,616-byte OTA slot (94.9%, about 102 KB free; December 2026) with the data pages,
+`crowpanel-7` uses about 1.93 MB of its 2,031,616-byte OTA slot (95.2%, about 95 KB free; December 2026) with the data pages,
 which cost about 19 KB. The board's icon subset (`assets/mdi_subset.txt`) has the icons the example config uses;
 an icon it does not have draws as nothing.
 

@@ -33,8 +33,12 @@ weak default is a C symbol; `nm firmware.elf | grep verifyRollbackLater` shows `
    - **Never healthy:** at 5 minutes the timer (it runs on the esp_timer task, so a stuck `loop()` does not stop
      it) logs `[ota] not healthy within 300 s, rolling back` and calls
      `esp_ota_mark_app_invalid_rollback_and_reboot()`.
-5. The previous image finds the NVS note and an aborted slot, logs `[ota] ROLLED BACK: <failed version> failed
-   to confirm, running <version> again`, and reports it.
+5. The previous image reads the two otadata records (logged as `[ota] otadata seq .. state ..`). If the newest
+   one failed (aborted by the bootloader, or invalid from the deadline) it is running as a rollback: it logs
+   `[ota] ROLLED BACK: <failed version> failed to confirm, running <version> again` and reports it. The failed
+   version comes from the NVS note, else from the failed slot's app description. This reads flash, not a one-shot
+   note, so it holds on every boot until the next update. (Until 2026-12-14 it relied on the note alone, and
+   Surface3's test on voice_dev saw a deadline rollback go unreported.)
 6. While an image is on trial `/update` refuses another upload (409): writing over the other slot would destroy
    the last known good image.
 
@@ -53,10 +57,24 @@ Retained on `tele/<panel>/boot`, logged as `[ota] boot report {...}`, and served
 - `ota`: `pending` (on trial), `valid` (an OTA image, confirmed), `usb` (flashed over USB, nothing to confirm),
   `new` (the bootloader does not do rollback: flash that board over USB once), or `unknown`.
 - `reset`: `esp_reset_reason()`, the same as `reset=` in the startup event.
+- `rolled_back`: the last update failed and this is the image before it. It stays true until the next update.
 - `bootloader`: the IDF version in the bootloader's description, empty if it has none (an old bootloader).
+- `/info` adds `uptime_s`, so `ota_upload.py --wait` can tell the restarted board from the one that took the
+  upload.
 
 HA discovery adds three diagnostic sensors per panel: Firmware, Last restart and Firmware update, each with the
 whole report as attributes.
+
+### Restarts that read `reset wdt`
+
+On voice_dev the restart after an upload often shows `rst:0x10 (RTCWDT_RTC_RST)` and `reset wdt` instead of
+`software` (Surface3's test, 2026-12-14: 16:20 and 16:37 wdt, 16:30 software). `esp_restart()` arms the RTC
+watchdog for 1 s (system reset), then 2 s (RTC reset) before it resets the CPU, and leaves it armed through the ROM
+into the bootloader. An RTC reset means that restart path stalled, and the watchdog finished the job about 2 s
+later. It does not affect rollback: the bootloader's choice depends only on otadata, which is written before the
+restart, and the good image in the test still confirmed. The only effect is the label, which can read `wdt` where
+`software` or `panic` was meant. The cause is not known yet. Candidates are the RGB panel's DMA reading PSRAM while
+the caches go off, and the octal-PSRAM MSPI state the ROM boots into.
 
 ## Room for two images
 
@@ -64,7 +82,7 @@ whole report as attributes.
 |---|---|---|---|
 | Sunton 4.3" (`nightstand`), incl. the voice screens | 16 MB | 2 × 6.25 MB | 3.03 MB (48 %) |
 | Waveshare 7B (`nightstand-7b`) | 16 MB | 2 × 6.25 MB | 3.02 MB (48 %) |
-| CrowPanel 7.0 (`crowpanel-7`, lab wall) | 4 MB | 2 × 1.94 MB | 1.84 MB (94.9 %, about 102 KB left) |
+| CrowPanel 7.0 (`crowpanel-7`, lab wall) | 4 MB | 2 × 1.94 MB | 1.85 MB (95.2 %, about 95 KB left) |
 
 The CrowPanel is the tight one. An image that outgrows its slot cannot be sent over the air at all.
 

@@ -6,7 +6,10 @@
 #include <Update.h>
 #include <WiFi.h>
 #include <Preferences.h>
+#include <esp_flash_partitions.h>
 #include <esp_heap_caps.h>
+#include <esp_partition.h>
+#include <esp_rom_crc.h>
 #include <esp_ota_ops.h>
 #include <esp_system.h>
 #include <esp_timer.h>
@@ -64,6 +67,20 @@ void on_deadline(void*) {
   Serial.printf("[ota] not healthy within %u s, rolling back\n", static_cast<unsigned>(kOtaDeadlineMs / 1000));
   const esp_err_t err = esp_ota_mark_app_invalid_rollback_and_reboot();
   Serial.printf("[ota] rollback failed: %s\n", esp_err_to_name(err));  // only returns on failure
+}
+
+// The two otadata records, one per 4 KB flash sector, as the bootloader reads them (ota_running_is_rollback).
+bool read_otadata(OtaDataRecord out[2]) {
+  const esp_partition_t* p = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_OTA, nullptr);
+  if (p == nullptr) return false;
+  for (int i = 0; i < 2; ++i) {
+    esp_ota_select_entry_t e;
+    if (esp_partition_read(p, i * 0x1000, &e, sizeof(e)) != ESP_OK) return false;
+    out[i].seq = e.ota_seq;
+    out[i].state = e.ota_state;
+    out[i].crc_ok = e.crc == esp_rom_crc32_le(UINT32_MAX, reinterpret_cast<const uint8_t*>(&e.ota_seq), 4);
+  }
+  return true;
 }
 
 void publish_report() { net_set_boot_report(boot_report_json(s_report)); }
@@ -220,8 +237,12 @@ void ota_web_setup(WebServer& server) {
         }
       });
   // Unauthenticated, for scripts/ota_upload.py: which board this is, what runs, and whether it is still on trial.
+  // uptime_s lets the script tell the board that comes back from the one it uploaded to.
   server.on("/info", HTTP_GET, [&server]() {
-    server.send(200, "application/json", boot_report_json(s_report).c_str());
+    std::string j = boot_report_json(s_report);
+    j.pop_back();  // the closing brace
+    j += ",\"uptime_s\":" + std::to_string(millis() / 1000) + "}";
+    server.send(200, "application/json", j.c_str());
   });
   server.on("/screenshot", HTTP_GET, [&server]() {
     if (!portal_guard(false)) return;
@@ -291,16 +312,26 @@ void ota_rollback_begin() {
       s_report.ota = "new";
       Serial.println("[ota] WARNING: this bootloader does not support rollback (flash it over USB once)");
     }
-    if (nvs_ok && nvs.isKey(kNvsTrying)) {
-      const String tried = nvs.getString(kNvsTrying);
-      // The note outlives only an image that never confirmed (confirming removes it first), so with an aborted
-      // slot this boot is the rollback, even back to the same version.
-      if (esp_ota_get_last_invalid_partition() != nullptr) {
+    // A rollback shows in otadata: the newest record failed. That holds on every boot until the next update and
+    // needs nothing from the failed image. The NVS note (left by the upload and by the image on trial) only names
+    // it; it is kept, and replaced by the next upload.
+    OtaDataRecord rec[2];
+    if (read_otadata(rec)) {
+      Serial.printf("[ota] otadata seq %u state %u%s, seq %u state %u%s\n", static_cast<unsigned>(rec[0].seq),
+                    static_cast<unsigned>(rec[0].state), rec[0].crc_ok ? "" : " (bad crc)",
+                    static_cast<unsigned>(rec[1].seq), static_cast<unsigned>(rec[1].state),
+                    rec[1].crc_ok ? "" : " (bad crc)");
+      if (ota_running_is_rollback(rec[0], rec[1])) {
+        String tried = nvs_ok && nvs.isKey(kNvsTrying) ? nvs.getString(kNvsTrying) : String();
+        if (tried.isEmpty()) {
+          esp_app_desc_t desc;
+          const esp_partition_t* bad = esp_ota_get_last_invalid_partition();
+          tried = bad != nullptr && esp_ota_get_partition_description(bad, &desc) == ESP_OK ? desc.version : "unknown";
+        }
         s_report.rolled_back_from = tried.c_str();
         Serial.printf("[ota] ROLLED BACK: %s failed to confirm, running %s again\n", tried.c_str(),
                       NS_FIRMWARE_VERSION);
       }
-      nvs.remove(kNvsTrying);
     }
   }
   if (nvs_ok) nvs.end();

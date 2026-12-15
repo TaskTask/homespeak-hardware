@@ -47,6 +47,20 @@ class BoardMarkerScanner {
   bool conflict_ = false;
 };
 
+// One of the two otadata records (ESP-IDF esp_ota_select_entry_t), as the board reads them from flash.
+struct OtaDataRecord {
+  uint32_t seq = 0xFFFFFFFFu;    // 0xFFFFFFFF: erased
+  uint32_t state = 0xFFFFFFFFu;  // ESP-IDF esp_ota_img_states_t: 0 new, 1 pending, 2 valid, 3 invalid, 4 aborted,
+                                 // 0xFFFFFFFF undefined (USB flash)
+  bool crc_ok = false;
+};
+
+// True when the image running now is a rollback: the newest otadata record is an update that failed (invalid:
+// it rolled itself back at the deadline; aborted: the bootloader found it still on trial after a reset), newer
+// than the record the bootloader booted. Read from flash, so it holds on every boot until the next update, and it
+// does not depend on the failed image having got far enough to leave a note.
+bool ota_running_is_rollback(const OtaDataRecord& a, const OtaDataRecord& b);
+
 // Why an image may not be installed on `my_board`, or empty when it may.
 std::string board_marker_problem(const BoardMarkerScanner& s, const std::string& my_board);
 
