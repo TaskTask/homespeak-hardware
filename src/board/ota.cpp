@@ -48,6 +48,8 @@ bool s_rollback_armed = false;
 // to flash stalls Wi-Fi long enough for TCP retransmit backoff to open gaps longer than that, so a real image
 // was cut off while one refused on its first write went through. 30 s rides out the backoff.
 constexpr uint32_t kUploadReadTimeoutMs = 30000;
+constexpr size_t kUpdateBufferBytes = 4096;  // Arduino Update's sector buffer (SPI_FLASH_SEC_SIZE)
+uint32_t s_longest_write_ms = 0;             // the slowest Update.write() of the upload: flash time per chunk
 uint32_t s_last_chunk_ms = 0;
 uint32_t s_longest_gap_ms = 0;
 OtaConfirmGate s_gate;
@@ -209,17 +211,29 @@ void ota_web_setup(WebServer& server) {
           s_last_chunk_ms = millis();
           s_longest_gap_ms = 0;
           Serial.printf("[ota] start %s\n", up.filename.c_str());
-          if (!Update.begin(UPDATE_SIZE_UNKNOWN)) s_failed = true;
+          // Update.begin() allocates its 4 KB sector buffer with new[]; malloc() over
+          // CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL (1 KB) goes to PSRAM. esp_flash_write() from a buffer outside
+          // internal RAM copies it through a 32-byte stack buffer, one flash operation (cache off, other core
+          // stalled) per 32 bytes: 128 per sector instead of one, and Wi-Fi/lwIP buffers in PSRAM can't be reached
+          // while the cache is off. 4640415 on voice_dev: gaps of 14-25 s, both uploads aborted. So the buffer is
+          // allocated internal: the limit is raised for this one call.
+          heap_caps_malloc_extmem_enable(kUpdateBufferBytes);
+          const bool began = Update.begin(UPDATE_SIZE_UNKNOWN);
+          heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
+          if (!began) s_failed = true;
+          s_longest_write_ms = 0;
         } else if (up.status == UPLOAD_FILE_WRITE) {
           loop_wdt_feed();  // the whole upload is one handleClient() call on the loop task
           const uint32_t now = millis();
           if (now - s_last_chunk_ms > s_longest_gap_ms) s_longest_gap_ms = now - s_last_chunk_ms;
           s_last_chunk_ms = now;
           if (!s_failed) s_marker.feed(up.buf, up.currentSize);
+          const uint32_t w0 = millis();
           if (!s_failed && Update.write(up.buf, up.currentSize) != up.currentSize) {
             s_failed = true;
             Serial.printf("[ota] write failed at %u bytes: %s\n", up.totalSize, Update.errorString());
           }
+          if (millis() - w0 > s_longest_write_ms) s_longest_write_ms = millis() - w0;
         } else if (up.status == UPLOAD_FILE_END) {
           if (!s_in_progress) return;
           if (!s_failed) {
@@ -234,12 +248,13 @@ void ota_web_setup(WebServer& server) {
           }
           if (!s_failed && !Update.end(true)) s_failed = true;
           if (!s_failed) note_trial_from_upload();
-          Serial.printf("[ota] end %u bytes %s (longest gap between chunks %u ms)\n", up.totalSize,
-                        s_failed ? "FAILED" : "ok", s_longest_gap_ms);
+          Serial.printf("[ota] end %u bytes %s (longest gap between chunks %u ms, slowest write %u ms)\n",
+                        up.totalSize, s_failed ? "FAILED" : "ok", s_longest_gap_ms, s_longest_write_ms);
           s_in_progress = false;
         } else if (up.status == UPLOAD_FILE_ABORTED) {
-          Serial.printf("[ota] upload aborted after %u bytes (no data for %u ms; longest gap before %u ms)\n",
-                        up.totalSize + up.currentSize, kUploadReadTimeoutMs, s_longest_gap_ms);
+          Serial.printf("[ota] upload aborted after %u bytes (no data for %u ms; longest gap before %u ms, "
+                        "slowest write %u ms)\n",
+                        up.totalSize + up.currentSize, kUploadReadTimeoutMs, s_longest_gap_ms, s_longest_write_ms);
           if (s_in_progress) Update.abort();
           s_failed = true;
           s_in_progress = false;
