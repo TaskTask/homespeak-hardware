@@ -1,0 +1,7 @@
+pageType~cardData
+entityUpd~Network and power~button~navigate.WVZyrxwvh9~~65535~Servers~Press~button~navigate.iwEz82N79T~~65535~Cameras and alerts~Press~grid~1~3~2~2~navigate.problems~4~trend~stats~gauge~status
+sectionUpd~0~trend~~-24h~0~1~sensor.1_1_1_1_round_trip_time_average~~Internet latency (1.1.1.1)~15.9~ms~peak 16.3~avg 12.3~0
+trendUpd~0~0~0~16.3~184,186,190,185,236,244,217,203,185,187,184,182,186,191,255,188,191,182,189,182,188,185,201,184,200,198,197,195,193,194,188,188,194,183,186,176,184,182,188,189,190,194,187,198,187,193,190,190
+sectionUpd~1~stats~~~1~2~sensor.router_round_trip_time_average~~Router ping~0.4~ms~~~0~sensor.google_dns_round_trip_time_average~~Google DNS ping~10.6~ms~~~0
+sectionUpd~2~gauge~UPS~~0~3~sensor.apcups_load~APC load~30~%~444 W closet~300~0~sensor.apcups_battery_charge~APC battery~100~%~9 min~1000~0~sensor.cyberpower_battery_charge~CyberPower~100~%~Online~1000~0
+sectionUpd~3~status~Internet paths~4 of 4 up~0~4~binary_sensor.isp_a_route~up~Cable ISP~up 11 h~binary_sensor.isp_b_route~up~5G backup~up 3 d~binary_sensor.cloudflare_dns~up~Cloudflare DNS~16 ms~binary_sensor.google_dns~up~Google DNS~11 ms

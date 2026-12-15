@@ -447,7 +447,15 @@ The NSPanel (kitchen_panel) stays on the add-on and 1.0, as the plan says.
 ## 6. Wire format, as built
 
 This is what the firmware speaks (`src/core/p2.h`), and what Homespeak's encoder must send. Where it differs from
-the sketch in [3.2](#32-messages), this section wins. `tools/protocol2/p2enc.py` is a reference encoder for it.
+the sketch in [3.2](#32-messages), this section wins. `tools/protocol2/p2enc.py` is a reference encoder for it, and
+the native test `test_p2_fixtures` checks that the firmware reads its output of every 1.0 fixture into the same
+page model as the 1.0 parser does ([tools/protocol2/README.md](../tools/protocol2/README.md)).
+
+Replayed through it, 20 minutes of the lab wall at the design capture's rates (`p2replay.py --synthetic`) go from
+6.45 KB a minute on 1.0 (with MQTT headers) to 0.32 KB on 2.0 (with WebSocket headers), 95 % less; the stats
+update averages 13 B. Page loads are a little bigger than the sketch's positional estimate, because each state
+field carries its slot and fid: the Servers page is 320 B of layout (once) and 535 B of state, against 291 and
+433 in [1.1](#11-wire-traffic).
 
 ### 6.1 Framing and values
 

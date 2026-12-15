@@ -1,0 +1,5 @@
+pageType~cardData
+entityUpd~Cameras and alerts~button~navigate.SHhqJREBkP~~65535~Network and power~Press~button~navigate.WVZyrxwvh9~~65535~Servers~Press~columns-60~2~3~2~2~navigate.problems~3~status~stats~alerts
+sectionUpd~0~status~Frigate cameras~11 of 13 detecting~2~13~switch.workshop_detect~warn~Workshop~off~switch.garden_detect~warn~Garden~off~switch.backyard_detect~up~Backyard~~switch.driveway_detect~up~Driveway~~switch.driveway_side_detect~up~Driveway side~~switch.driveway_side_wide_detect~up~Driveway wide~~switch.front_door_detect~up~Front door~~switch.front_steps_detect~up~Steps~~switch.porch_detect~up~Porch~~switch.side_yard_detect~up~Side yard~~switch.back_path_detect~up~Back path~~switch.yard_north_detect~up~North yard~~switch.yard_wide_detect~up~Yard~
+sectionUpd~1~stats~~~3~3~sensor.frigate_uptime~~Frigate up~9 h~~~~0~sensor.backyard_camera_fps~~Backyard~5~fps~~~0~sensor.frigate_silenced_cameras~~Silenced~porch~~~~0
+sectionUpd~2~alerts~Problems~~0~3~binary_sensor.nas_media_mounted~serious~NAS media share not mounted~3 d~switch.garden_detect~warning~2 cameras not detecting~workshop, garden~~note~13 updates available~
