@@ -17,6 +17,7 @@
 #include "core/doorbell.h"
 #include "core/lux_report.h"
 #include "core/net_watchdog.h"
+#include "core/mqtt_framer.h"
 #include "core/protocol.h"
 #include "core/screen.h"
 
@@ -36,8 +37,49 @@ constexpr size_t kMaxOutbound = 16;
 
 PanelConfig g_cfg;
 void (*g_on_payload)(std::string_view) = nullptr;
+// The broker connection, with every byte read passed through a MqttFramer (core/mqtt_framer.h).
+class FramedClient : public Client {
+ public:
+  explicit FramedClient(WiFiClient& c) : c_(c) {}
+  bool mid_packet() const { return framer_.mid_packet(); }
+  int connect(IPAddress ip, uint16_t port) override {
+    framer_.reset();
+    return c_.connect(ip, port);
+  }
+  int connect(const char* host, uint16_t port) override {
+    framer_.reset();
+    return c_.connect(host, port);
+  }
+  size_t write(uint8_t b) override { return c_.write(b); }
+  size_t write(const uint8_t* buf, size_t size) override { return c_.write(buf, size); }
+  int available() override { return c_.available(); }
+  int read() override {
+    const int b = c_.read();
+    if (b >= 0) framer_.feed(static_cast<uint8_t>(b));
+    return b;
+  }
+  int read(uint8_t* buf, size_t size) override {
+    const int n = c_.read(buf, size);
+    for (int i = 0; i < n; ++i) framer_.feed(buf[i]);
+    return n;
+  }
+  int peek() override { return c_.peek(); }
+  void flush() override { c_.flush(); }
+  void stop() override {
+    c_.stop();
+    framer_.reset();
+  }
+  uint8_t connected() override { return c_.connected(); }
+  operator bool() override { return static_cast<bool>(c_); }
+
+ private:
+  WiFiClient& c_;
+  MqttFramer framer_;
+};
+
 WiFiClient g_tcp;
-PubSubClient g_mqtt(g_tcp);
+FramedClient g_link(g_tcp);
+PubSubClient g_mqtt(g_link);
 std::string g_send_topic, g_recv_topic, g_lwt_topic, g_lux_topic, g_backlight_topic, g_image_topic, g_client_id;
 std::string g_boot_topic;
 std::string g_boot_report;  // retained on tele/<panel>/boot (board/ota.cpp); g_mu
@@ -231,6 +273,13 @@ void net_task(void*) {
       }
     } else {
       g_mqtt.loop();
+      if (g_link.mid_packet() && g_mqtt.connected()) {
+        // A read timed out inside a message: the rest of it would be read as packet headers. Start again.
+        Serial.println("[net] mqtt read stopped mid-message; reconnecting");
+        g_mqtt.disconnect();
+        vTaskDelay(pdMS_TO_TICKS(10));
+        continue;
+      }
       std::deque<std::string> out;
       float lux = -1.f;
       bool lux_new = false;
