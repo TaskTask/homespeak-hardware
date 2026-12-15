@@ -157,11 +157,12 @@ void net_task(void*) {
     const bool online = g_cfg.mqtt_host.empty() ? wifi : g_mqtt_up.load();
     const NetWatchdog::Action act = watchdog.update(online, now);
     if (act != NetWatchdog::Action::kNone) {
-      Serial.printf("[net] offline %u s (wifi %s, ip %s): %s; internal heap %u free, largest %u\n",
+      Serial.printf("[net] offline %u s (wifi %s, ip %s): %s; internal heap %u free (lowest %u), largest %u\n",
                     static_cast<unsigned>(watchdog.offline_ms(now) / 1000), wifi ? "up" : "down",
                     WiFi.localIP().toString().c_str(),
                     act == NetWatchdog::Action::kRestart ? "restarting" : "rejoining Wi-Fi",
                     static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+                    static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)),
                     static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
     }
     if (act == NetWatchdog::Action::kRestart && !ota_in_progress()) {
@@ -196,6 +197,10 @@ void net_task(void*) {
       if (static_cast<int32_t>(now - next_wifi_ms) >= 0) {
         if (!wifi_started) {
           WiFi.mode(WIFI_STA);
+          // No modem sleep: waking the radio re-initialises the PHY, which allocates from internal RAM
+          // (phy_track_pll_init -> esp_timer_create); with internal RAM low that aborted with ESP_ERR_NO_MEM
+          // (voice_dev, a893733, 2026-12-15). The screens are mains powered.
+          if (!WiFi.setSleep(false)) Serial.println("[net] couldn't turn Wi-Fi modem sleep off");
           WiFi.setAutoReconnect(true);
           WiFi.begin(g_cfg.wifi_ssid.c_str(), g_cfg.wifi_pass.c_str());
           wifi_started = true;

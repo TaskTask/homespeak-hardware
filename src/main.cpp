@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <Wire.h>
+#include <esp_heap_caps.h>
 #include <esp_mac.h>
 #include <lvgl.h>
 
@@ -571,6 +572,12 @@ void loop() {
     if (g_state.page() != g_sleep_page) {
       g_sleep_page = g_state.page();
       g_sleep.on_page(g_sleep_page, now);
+      // Internal RAM on every page change: building a page is where it ran out (voice_dev, 2026-12-15).
+      Serial.printf("[mem] page %s: internal %u free (lowest %u), largest %u; psram %u free\n",
+                    g_sleep_page.c_str(), static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+                    static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)),
+                    static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)),
+                    static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
     }
     if (g_sleep.due(now)) send_event(ev_sleep_reached(g_state.card_page()));
 
@@ -595,13 +602,19 @@ void loop() {
   const uint32_t t0 = millis();
   lv_timer_handler();
   const uint32_t lv_ms = millis() - t0;
-  // Loop health, logged every 5 min: iterations and the slowest LVGL pass.
+  // Loop health, logged every 5 min: iterations, the slowest LVGL pass, and memory. Internal RAM is the one that
+  // runs out (Wi-Fi, lwIP and TLS need it): free now, the lowest it has been since boot, and the largest block.
   static uint32_t loops = 0, worst = 0, last_perf = 0;
   ++loops;
   if (lv_ms > worst) worst = lv_ms;
   if (millis() - last_perf > 300000) {
-    Serial.printf("[perf] %lu loops/5min, slowest lv pass %lu ms, free psram %u\n", static_cast<unsigned long>(loops),
-                  static_cast<unsigned long>(worst), static_cast<unsigned>(ESP.getFreePsram()));
+    Serial.printf("[perf] %lu loops/5min, slowest lv pass %lu ms, free psram %u, internal %u free (lowest %u), "
+                  "largest %u\n",
+                  static_cast<unsigned long>(loops), static_cast<unsigned long>(worst),
+                  static_cast<unsigned>(ESP.getFreePsram()),
+                  static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
+                  static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)),
+                  static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
     loops = worst = 0;
     last_perf = millis();
   }

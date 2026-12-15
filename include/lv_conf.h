@@ -5,8 +5,16 @@
 
 #define LV_COLOR_FORMAT_DEFAULT LV_COLOR_FORMAT_RGB565
 
-// Use the C library allocator: with PSRAM enabled, large allocations land in PSRAM.
+// On the board, LVGL allocates from PSRAM (board/lv_mem_psram.cpp). The C library allocator put every allocation
+// under CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL (16 KB), i.e. nearly all objects, styles and label texts, in internal
+// RAM, the RAM Wi-Fi, lwIP and TLS need; a page change builds the new screen before deleting the old one, so the UI
+// churned and fragmented it (voice_dev, 2026-12-14: ~19 KB internal left, largest block 7.7 KB, then off the
+// network). Native builds (tests, renders) keep the C library.
+#if defined(ESP_PLATFORM)
+#define LV_USE_STDLIB_MALLOC LV_STDLIB_CUSTOM
+#else
 #define LV_USE_STDLIB_MALLOC LV_STDLIB_CLIB
+#endif
 #define LV_USE_STDLIB_STRING LV_STDLIB_CLIB
 #define LV_USE_STDLIB_SPRINTF LV_STDLIB_CLIB
 
