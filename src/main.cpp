@@ -464,17 +464,20 @@ void check_boot_wipe() {
 void setup() {
   Serial.begin(115200);
   delay(200);
-  uint8_t mac[6];
-  esp_read_mac(mac, ESP_MAC_WIFI_STA);
-  Serial.printf("\n[boot] nightstand-screen %s (%s) mac %02X:%02X:%02X:%02X:%02X:%02X, reset %s\n",
-                NS_FIRMWARE_VERSION, kBoardName, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5],
-                ota_reset_reason_name());
-  if (!crash_note().empty()) Serial.printf("[boot] task watchdog fired with %s\n", crash_note().c_str());
+  system_restart_init();
   // Before anything that could hang (I2C, touch, the panel, Wi-Fi): an image on trial gets its 5-minute rollback
   // deadline now, and a hang anywhere from here on trips the task watchdog (the restart rolls a trial image back).
   // 921b7f2 on the lab wall CrowPanel (2026-12-15) sat dead after its OTA with neither armed.
   ota_rollback_begin();
   loop_wdt_begin();
+  uint8_t mac[6];
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
+  // The reset reason as the boot report has it (a deliberate restart's own name), plus the hardware's when that
+  // restart did not end as a plain software reset.
+  Serial.printf("\n[boot] nightstand-screen %s (%s) mac %02X:%02X:%02X:%02X:%02X:%02X, reset %s%s%s\n",
+                NS_FIRMWARE_VERSION, kBoardName, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], ota_boot_reset(),
+                *ota_boot_reset_hw() != '\0' ? " hw " : "", ota_boot_reset_hw());
+  if (!crash_note().empty()) Serial.printf("[boot] task watchdog fired with %s\n", crash_note().c_str());
 
 #if defined(NS_BOARD_WAVESHARE_7B)
   // The backlight, panel power and touch reset sit on the IO expander, on this same bus.

@@ -9,6 +9,9 @@ bool ota_in_progress();
 // Why the board last restarted, as the boot report has it: a deliberate restart's own name ("ota", "settings", ...,
 // board/restart.h) or the hardware's reason (ota_reset_reason_name). Valid after ota_rollback_begin().
 const char* ota_boot_reset();
+// The hardware's reason when a deliberate restart did not end as a plain software reset ("wdt": rst:0x10, it
+// stalled), else "". Valid after ota_rollback_begin().
+const char* ota_boot_reset_hw();
 // Uploads need the admin digest auth, are refused while the running image is still unconfirmed, and are refused
 // when the image's board marker names another board (core/ota_guard.h). GET /info (no auth) returns the boot
 // report.

@@ -118,13 +118,22 @@ This is a mitigation, not proven yet: watch the `rst:` line after the next uploa
 watchdog cannot do this.
 
 It wasn't enough: on 2026-12-15 f8d0fe4's restart after uploading 7829547 to voice_dev again ended in rst:0x10. Since
-then every deliberate restart goes through `system_restart(why)` (`board/restart.h`): it closes the voice link,
-stops Wi-Fi itself and waits 200 ms, so core 0's network tasks are done with their PSRAM buffers before
-`esp_restart()` resets the cores. It also leaves `why` in NVS (`sys`/`restart`). The next boot reports the restart
+then every deliberate restart goes through `system_restart(why)` (`board/restart.h`). It closes the voice link. It
+also leaves `why` in NVS (`sys`/`restart`). The next boot reports the restart
 under that name (`reset` `ota`, `settings`, `settings wiped`, `rollback`, `app-level rollback`, `offline`), with the
 hardware's reason in `reset_hw` when it wasn't a plain software reset (`wdt`: that restart still stalled). A note left
 before a reset that turns out to be something else (panic, power-on) is dropped. The label only appears when the
 image that restarted has this code: the first update from older firmware still reads `wdt` or `software`.
+
+6334f16's version also turned Wi-Fi fully off (`WiFi.mode(WIFI_OFF)`: stop, deinit, PHY off) and waited 200 ms
+before `esp_restart()`. That made it worse: on voice_dev both restarts that took that path ended in rst:0x10, and
+the one restart made by the older plain `esp_restart()` that day ended in rst:0xc. Now Wi-Fi is again left to
+`esp_restart()`'s shutdown handler, and the final `esp_restart()` runs from a top-priority task pinned to core 0.
+On the S3, `esp_restart_noos()` then resets and stalls core 1 and resets both cores together, instead of resetting and
+unstalling core 0 from core 1. Every step logs a line with its time, core and task (`[sys] restart <ms> ms core <n>
+task <name>: <step>`). The last line, `[sys] restart: shutdown handlers done`, is printed by a handler registered
+at boot, after Wi-Fi's own handler has run. A capture that ends in rst:0x10 shows how far the restart got. The
+`[boot]` line gives the same reason as the boot report, plus `hw <reason>` when that differs.
 
 ## Room for two images
 

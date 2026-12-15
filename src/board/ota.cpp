@@ -100,7 +100,7 @@ void app_rollback(const char* why) {
 }
 
 // The rollback at the deadline. On its own task: the esp_timer task's stack is small, and validating the other
-// image (app-level) and stopping Wi-Fi (system_restart) need more.
+// image (app-level) and system_restart() need more.
 void deadline_rollback_task(void*) {
   if (s_app_trial) {
     app_rollback("not healthy within the deadline");
@@ -321,6 +321,7 @@ bool ota_in_progress() {
 }
 
 const char* ota_boot_reset() { return s_report.reset.empty() ? ota_reset_reason_name() : s_report.reset.c_str(); }
+const char* ota_boot_reset_hw() { return s_report.reset_hw.c_str(); }
 
 const char* ota_reset_reason_name() {
   switch (esp_reset_reason()) {
