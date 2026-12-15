@@ -32,6 +32,7 @@ enum Kind : uint8_t {
   kScreen = 5,
   kPopup = 6,
   kFrame = 7,
+  kRelease = 8,  // [8]: the server stops driving this screen on protocol 2; the screen goes back to 1.0 now
   // screen to server
   kHello = 32,
   kNeed = 33,
@@ -148,6 +149,7 @@ class P2Session {
     kTimeoutChanged = 2,  // PanelState::timeout_s() changed
     kFrameReady = 4,      // a whole doorbell frame is waiting (take_frame)
     kRefused = 8,         // the message did not parse; nothing was applied
+    kReleased = 16,       // the server released the screen (kRelease): back to 1.0 now, as after take_fallback
   };
 
   P2Session(PanelState* state, Send send, Log log = nullptr);

@@ -461,6 +461,19 @@ static void test_falls_back_to_1_0_after_a_minute_down() {
   TEST_ASSERT_EQUAL(1, f.s.cache().count());
 }
 
+static void test_release_goes_back_to_1_0_at_once() {
+  Fixture f;
+  const std::string release = cb([](W& w) {
+    w.array(1);
+    w.uint(p2::kRelease);
+  });
+  TEST_ASSERT_TRUE(feed(f.s, release) & P2Session::kReleased);
+  TEST_ASSERT_FALSE(f.s.active());
+  TEST_ASSERT_FALSE(feed(f.s, release) & P2Session::kReleased);  // once
+  // A later show (the switch turned back on) takes the screen again.
+  TEST_ASSERT_TRUE(feed(f.s, show_msg(1, f.hash)) & P2Session::kActivated);
+}
+
 static void test_screen_settings_and_clock() {
   Fixture f;
   ClockSource clock;
@@ -673,6 +686,7 @@ int main(int, char**) {
   RUN_TEST(test_data_page_redraws_sections_in_place);
   RUN_TEST(test_ui_events_become_protocol_2);
   RUN_TEST(test_falls_back_to_1_0_after_a_minute_down);
+  RUN_TEST(test_release_goes_back_to_1_0_at_once);
   RUN_TEST(test_screen_settings_and_clock);
   RUN_TEST(test_light_popup_for_the_opened_slot);
   RUN_TEST(test_doorbell_frames_reassemble_in_order);

@@ -163,6 +163,7 @@ void on_p2_message(const uint8_t* p, size_t n) {
     log_memory("p2 on");
   }
   if ((r & P2Session::kTimeoutChanged) && g_state.has_timeout()) g_sleep.set_timeout_s(g_state.timeout_s());
+  if (r & P2Session::kReleased) g_handshake.restart();  // announce on MQTT: 1.0 takes the screen back
 }
 
 uint32_t awake_ms() {

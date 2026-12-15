@@ -89,7 +89,7 @@ def fnv1a(b):
 
 # ---------------------------------------------------------------- messages
 
-LAYOUT, SHOW, STATE, DELTA, SCREEN, POPUP, FRAME = 1, 2, 3, 4, 5, 6, 7
+LAYOUT, SHOW, STATE, DELTA, SCREEN, POPUP, FRAME, RELEASE = 1, 2, 3, 4, 5, 6, 7, 8
 HELLO, NEED, ACK, RESYNC, TAP, OPEN, SLEEP, FRAME_ACK = 32, 33, 34, 35, 36, 37, 38, 39
 GRID, GRID2, ENTITIES, THERMO, DATA, SCREENSAVER, DOORBELL = 1, 2, 3, 4, 5, 6, 7
 F_VALUE, F_SUB, F_LEVEL, F_ICON, F_COLOR, F_STATE, F_DETAIL, F_PERMILLE, F_SUMMARY, F_POINTS, F_LO, F_HI, \
@@ -122,6 +122,11 @@ def msg_screen(key, value):
 
 def msg_popup(kind, slot, fields):
     return cbor([POPUP, kind, slot, list(fields)])
+
+
+def msg_release():
+    """The server stops driving the screen on protocol 2: it goes back to 1.0 at once."""
+    return cbor([RELEASE])
 
 
 def msg_frame(seq, jpeg, chunk=8192):

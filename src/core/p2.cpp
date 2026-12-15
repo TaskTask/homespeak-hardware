@@ -325,6 +325,17 @@ uint8_t P2Session::on_message(const uint8_t* p, size_t n, uint32_t now_ms) {
     resync();
     return kRefused;
   }
+  if (kind == p2::kRelease) {
+    const bool was = active_;
+    active_ = false;
+    fallback_armed_ = false;
+    have_page_ = false;
+    have_state_ = false;
+    pending_ = false;
+    ack_due_ = false;
+    if (was) logf("[p2] the server released the screen: back to protocol 1.0 on MQTT");
+    return was ? kReleased : kNone;
+  }
   if (!active_ && kind < p2::kHello) {
     active_ = true;
     result |= kActivated;
