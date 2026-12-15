@@ -10,6 +10,16 @@ then goes off (dark room) or eases up; without a sensor it eases up to the add-o
 
 Status: early bring-up. See [docs/design.md](docs/design.md) and [docs/plan.md](docs/plan.md).
 
+This is the screen firmware of [Homespeak](https://homespeak.app), and it looks the part: a branded boot screen
+(the Homespeak mark and wordmark, the firmware version, and the stages it is through: Wi-Fi, server, voice, Home
+Assistant), branded setup screens with a QR code, and one design system for every page on every board (colour,
+type, spacing, radius and motion tokens in `src/ui/theme.h`; amber accent, teal-tinted surfaces over the add-on's
+background; a "classic" Home Assistant blue theme too). See [docs/design-system.md](docs/design-system.md).
+
+| Boot | Home | Thermostat |
+|---|---|---|
+| ![Boot screen](test/snapshots/sunton-4.3/boot-home-assistant.png) | ![Home page](test/snapshots/sunton-4.3/home.png) | ![Thermostat](test/snapshots/sunton-4.3/thermo-ac.png) |
+
 The 3D-printed enclosure (a screen "slab" on a weighted plinth) is modelled in CadQuery under `enclosure/`.
 To build one, follow the [assembly guide](docs/assembly/README.md); the 7" Waveshare board's slab, on the same plinth,
 is in [docs/slab-7b.md](docs/slab-7b.md).
@@ -42,7 +52,7 @@ pio test -e native-tests -e native-tests-7b   # portable core, unit tests (each 
 pio run -e nightstand                         # 4.3" firmware
 pio run -e nightstand-7b                      # 7" firmware
 pio run -e crowpanel-7                        # CrowPanel 7.0 (lab wall screen) firmware
-python3 tools/render/snapshots.py             # every page type drawn for every board, against test/snapshots
+python3 tools/render/snapshots.py             # every page type and the boot/setup screens for every board, against test/snapshots
 tools/web/build.sh                            # the UI for the browser (the add-on editor's preview)
 python3 tools/render/snapshots.py --web       # the browser build against the same snapshots
 ```
@@ -132,6 +142,12 @@ Bundled fonts, embedded in the firmware:
   `assets/mdi_subset.ttf` is a cut of it for 4 MB boards (`tools/subset_mdi.py`, icons in `assets/mdi_subset.txt`).
 - `assets/roboto_regular.ttf`, `assets/roboto_medium.ttf`: a Latin subset of [Roboto](https://fonts.google.com/specimen/Roboto)
   by Google, Apache License 2.0, see [assets/LICENSE-roboto.txt](assets/LICENSE-roboto.txt).
+- `assets/brand_wordmark.ttf`: the letters of "Homespeak" in [Nunito](https://github.com/googlefonts/nunito)
+  ExtraBold by the Nunito Project Authors, SIL Open Font License 1.1, see
+  [assets/LICENSE-nunito.txt](assets/LICENSE-nunito.txt) (`tools/brand_font.py`).
+
+The Homespeak mark is the icon of [rgregg/homespeak](https://github.com/rgregg/homespeak) (MIT, same author),
+drawn in code (`src/ui/theme.cpp`), not embedded as an image.
 
 Libraries fetched at build time (not vendored): [LVGL](https://github.com/lvgl/lvgl) (MIT) and
 [PubSubClient](https://github.com/knolleary/pubsubclient) (MIT).

@@ -344,7 +344,7 @@ The add-on is the source of truth for what the panel receives and must send back
 
 **Dark blank (2026-12-09).** When the dark room has faded the backlight to off, the panel also rests on
 plain black: a full-screen black object on LVGL's system layer (above the page and the offline icon), and the
-page, clock, status line and offline icon stop redrawing behind it. MQTT, the panel state and touch keep running.
+page, clock, boot screen stages and offline badge stop redrawing behind it. MQTT, the panel state and touch keep running.
 On wake (a tap, or the room getting lit) the black layer goes, the page is brought up to date (even under the
 waking finger) and pushed to the panel with `lv_refr_now`, and only then does the backlight rise, so a lit panel
 never shows black or a stale page. The waking tap is still only a wake (the backlight is below the readable floor

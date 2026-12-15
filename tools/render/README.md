@@ -15,7 +15,10 @@ directives: `@include <file>`, `@open <page> <entity>` (the panel opening popupL
 a tap does), `@image <file.jpg>` (a doorbell camera frame for the doorbell page, as on `cmnd/<panel>/Image`;
 `test/fixtures/doorbell.jpg` is drawn by `doorbell_fixture.py`, not a photo), `@voice <json>` (a message from
 the voice server to the screen: the voice overlay is drawn over the page; `voice.txt` draws a recipe), `@wait <ms>`
-(the clock moves on) and `@reset` (a fresh boot).
+(the clock moves on) and `@reset` (a fresh boot). The firmware's own screens: `@boot wifi=0|1 mqtt=0|1 voice=-1|0|1
+version=... board=... panel=... ssid=... ip=...` (the boot screen's stages), `@setup <ssid> <pass>` (the setup
+portal), `@finish <ssid> [<ip>]` (finish setup) and `@message <title>|<detail>`; `@theme <id>` draws with another
+theme (`classic`); `@mem <label>` logs the heap in use (glibc).
 
 ```sh
 pio run -e native-render
@@ -39,7 +42,17 @@ python3 tools/render/snapshots.py --update   # accept a deliberate change (revie
 python3 tools/render/snapshots.py --web      # the browser build (tools/web) against the same snapshots
 ```
 
-A failed page's new drawing is left in `test/snapshots/failed/<board>/` (not committed).
+A failed page's new drawing is left in `test/snapshots/failed/<board>/` (not committed). `boot.txt` (the boot
+screen through its stages, the setup portal, finish setup and a message) is drawn too, by the desktop render only:
+the browser build shows the add-on's pages.
+
+`mem.txt` draws the boot screens and every page ten times over and logs the heap after each round; the figure
+levels off as the font caches fill (the board keeps LVGL's heap in PSRAM and logs internal RAM on every page
+change):
+
+```sh
+.pio/build/native-render/program tools/render/mem.txt /tmp/mem | grep '^\[mem\]'
+```
 
 Every shot is also **linted** (`lint.cpp`): a label whose text is cut off by its own box (without "..."), that
 runs off the screen or outside a parent that clips it, or that is covered by a later object with a background

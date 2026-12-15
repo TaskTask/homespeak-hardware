@@ -19,7 +19,7 @@ Output in `tools/web/dist/` (not committed):
 | `nightstand-ui-800x480.mjs/.wasm` | the 800x480 geometry: the 4.3" Sunton and the CrowPanel 7.0 |
 | `nightstand-ui-1024x600.mjs/.wasm` | the 1024x600 geometry: the Waveshare 7B |
 | `nightstand-ui.js` | the API below |
-| `fonts/` | Roboto Regular and Medium, the full MDI icon font and the CrowPanel's subset, with their licences |
+| `fonts/` | Roboto Regular and Medium, the full MDI icon font and the CrowPanel's subset, the Homespeak wordmark's letters (Nunito), with their licences |
 | `build-info.json` | the commit it was built from (and whether the tree was dirty), Emscripten, LVGL |
 
 Panel geometry is fixed when compiling (`core/screen.h`), so there is one build per geometry. The fonts are handed
