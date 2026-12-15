@@ -484,6 +484,7 @@ field carries its slot and fid: the Servers page is 320 B of layout (once) and 5
 | 5 | `[5, key, value]` | Screen settings: key 1 dim `[dim %, active %, background RGB565]` (as `dimmode~`), 2 sleep timeout in seconds, 3 the screensaver's date text (send it when it changes, once a day), 4 clock style, 1 for 12-hour. No `time`: the screen keeps its own clock (SNTP). |
 | 6 | `[6, kind, slot, fields]` | A popup's content: kind 1 light, 2 shutter (`fields` are 1.0's `entityUpdateDetail` fields after the entity, text or integers; shown only if the screen opened that slot's popup), 3 notify (`slot` unused, `fields` are all of 1.0's notify fields; opens the popup). Sent again while it is open to update it. |
 | 7 | `[7, seq, chunk, of, bytes]` | A doorbell JPEG in chunks of 8 KB or less, `chunk` 0..`of`-1 in order. A missing chunk drops that frame. The screen answers each drawn frame with `frameAck`. |
+| 8 | `[8]` | Release: the server no longer drives this screen on protocol 2 (its `protocol: 2` was turned off). The screen goes back to 1.0 at once and announces on MQTT. Any later server message takes it again. |
 
 `changes` is `[[slot, fid, value], ...]`. **Layout bodies** (`nav` is `[prev, next]`, each `[]` or
 `[slot, icon, colour]`):
@@ -551,6 +552,36 @@ A change to a data item or section redraws that section in place. Any other chan
 - Code size (crowpanel-7, against main at 5642a85): +19.0 KB `.flash.text`, +3.4 KB `.flash.rodata`, +56 B
   internal `.bss`. On top of the design-system redesign (664c9e5) the image is 1,976,560 B, 97.3 % of the
   1,984 KB OTA slot, leaving about 55 KB. Removing 1.0 in phase 5 gives back about 20 KB.
+
+## 7. Server side: plan against Homespeak's screen engine
+
+Not built. Planned against Homespeak main at 595adfa (phase 2, PR #11 merged): `src/homespeak/screens/`
+(`engine.py`, `render.py`, `service.py`), a separate `screens` process with its control API on 127.0.0.1:8791,
+while the `voice` process owns `/v1/screen`. Today's engine renders each page to 1.0 tilde messages
+(`render()` → `Frame.messages`) and publishes them on MQTT; `protocol: 2` in `screens/<name>.yaml` is stored
+and reported, and `driver_for` answers `2-pending` (decision D30).
+
+**Keep `render()` as the one source of truth.** The protocol 2 driver takes the same `Frame.messages` and
+translates them with a port of `tools/protocol2/p2enc.py` (`Screen.feed`), which `test_p2_fixtures` already holds
+to the firmware. Translation costs microseconds per update, needs no second renderer, and keeps 1.0 and 2.0
+pixel-identical by construction. Rendering straight to protocol 2 can come in phase 5, when 1.0 goes.
+
+| Piece | Where | What |
+|---|---|---|
+| Encoder and translator | `screens/p2.py` | `p2enc.py` ported (MIT, same owner), plus per page a slot → entity map (list items, thermostat and its modes, data items, nav `navigate.<page>`, the data header's problems target), and per screen the layouts the screen holds (from `hello`), the page shown, `seq`, the last value sent per (slot, fid), and pending changes. Golden test: Homespeak's `render()` on the nightstand-screen fixtures' pages, translated, must equal `test/fixtures/p2/*.p2` byte for byte (vendored). |
+| Driver choice | `render.driver_for`, `engine.show` / `refresh_current` / `tick` | `"2"` when the doc says `protocol: 2`, the screen is enabled, and its binary `hello` is in; else 1.0 as today. `_publish_frame` sends a 2.0 frame's messages to the relay instead of MQTT. Never both: a screen on 2.0 gets nothing on `cmnd/<topic>/CustomSend`. |
+| Events | `engine.on_p2` | `tap` → slot to entity → the existing `_press(name, entity, action, value)` (a text target is passed as is: `screensaver`, `popupNotify`, `cardDoorbell`). `open` → `_detail` → `popup` (kind from the item: light 1, shutter 2), `fields[1:]` of `light_detail` / `shutter_detail`. `sleep` → as `sleepReached`. `resync` → the page's full `state`. `need` → `layout`, then `state`. `ack` → release the window. `frameAck` → the camera loop's waiter, as now. |
+| Window | `p2.py` | At most 4 unacked `state`/`delta` per screen. Beyond that, merge into pending (newest value per slot and fid) and send one delta on the next ack. A screen that acks nothing for 10 s gets a full `state` on its next ack or `resync`. |
+| Settings | `tick` | `time~` becomes one `[5, 4, 12h]`; `date~` a `[5, 3, text]` when it changes; `dimmode~` and the brightness schedule `[5, 1, [dim, active, bg]]`; `timeout~` `[5, 2, s]`. Unchanged settings are not resent. |
+| Doorbell | `_camera_loop` | The same loop; each JPEG as `frame` chunks of 8 KB on the relay instead of `cmnd/<topic>/Image`. |
+| Release | `reload` | A screen whose `protocol: 2` is turned off (or that is disabled) while its link is up gets `[8]` and is served 1.0 from its next `event,startup`. |
+| Relay | `voice/app.py screen_ws` ↔ `screens/service.py` | The voice process opens one local WebSocket per screen to the screens process (`ws://127.0.0.1:8791/p2?name=<screen>`, the control token), on the screen's first binary frame, and passes binary frames both ways; text frames stay in the voice process. It keeps the screen's last `hello` and replays it whenever the relay reconnects, so a restarted screens process picks the screen up again (the screen sends `hello` only when its own link comes up). Screens process down: frames are dropped; the voice side keeps working (the isolation rule). Screen link closed: the relay closes, and the screens process forgets the screen's 2.0 state; if the screen falls back it announces on MQTT and gets 1.0. |
+| Status | `engine.status` | `protocol` reports what is live per screen (`1.0`, `2`), the layouts the screen holds, bytes sent per minute, unacked count. |
+
+**Steps** (after a go-ahead, each with tests, on Homespeak's own review practice): (1) `p2.py` and its golden
+test; (2) the relay, both processes, with a fake screen in the tests; (3) the driver, events and window in the
+engine; (4) settings, popups and doorbell frames; (5) status, docs (`docs/screens.md`, `screen-protocol-2.md`,
+the `devices.yaml` mention there is really `screens/<name>.yaml`), then voice_dev on a USB-flashed firmware.
 
 ## Appendix: reproducing the numbers
 
