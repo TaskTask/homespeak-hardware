@@ -182,9 +182,10 @@ def code(table, s):
 
 
 # ---------------------------------------------------------------- 1.0 pages -> (key, layout, state)
-# A page is (key, ptype, title, nav, body, state): `key` is what makes two layouts the same page (no values in
-# it), and `state` is {(slot, fid): value}. Icons and colours in a layout are the first ones seen for that key, and
-# the state carries them again only when they differ.
+# A page is (key, ptype, title, nav, body, state, defaults, ents): `key` is what makes two layouts the same page (no
+# values in it), `state` is {(slot, fid): value}, and `ents` is {slot: (1.0 entity, kind)}, what a tap or an open on
+# that slot means. Icons and colours in a layout are the first ones seen for that key, and the state carries them
+# again only when they differ.
 
 
 class Slots:
@@ -198,10 +199,11 @@ class Slots:
         return self.n
 
 
-def _nav(f, at, slots, state, defaults):
+def _nav(f, at, slots, state, defaults, ents):
     if f[at] == "delete" or not f[at + 1]:
         return []
     s = slots()
+    ents[s] = (f[at + 1], "nav")
     ic, co = icon_only(f[at + 2]), color(f[at + 3])
     defaults[(s, F_ICON)], defaults[(s, F_COLOR)] = ic, co
     state[(s, F_ICON)], state[(s, F_COLOR)] = ic, co
@@ -211,28 +213,30 @@ def _nav(f, at, slots, state, defaults):
 def list_page(card, f):
     """cardGrid / cardGrid2 / cardEntities entityUpd fields."""
     ptype = {"cardGrid": GRID, "cardGrid2": GRID2, "cardEntities": ENTITIES}[card]
-    slots, state, defaults = Slots(), {}, {}
-    nav = [_nav(f, 1, slots, state, defaults), _nav(f, 7, slots, state, defaults)]
+    slots, state, defaults, ents = Slots(), {}, {}, {}
+    nav = [_nav(f, 1, slots, state, defaults, ents), _nav(f, 7, slots, state, defaults, ents)]
     items, key_items = [], []
     for i in range(13, len(f) - 5, 6):
         typ, ent, ic, co, name, val = f[i:i + 6]
         s = slots()
+        ents[s] = (ent, typ)
         ic, co = icon(ic), color(co)
         items.append([s, code(KINDS, typ), ic, co, nl(name)])
         key_items.append((typ, ent, nl(name)))
         defaults[(s, F_ICON)], defaults[(s, F_COLOR)], defaults[(s, F_VALUE)] = ic, co, ""
         state[(s, F_ICON)], state[(s, F_COLOR)], state[(s, F_VALUE)] = ic, co, nl(val)
     key = (card, f[0], f[2], f[8], tuple(key_items))
-    return key, ptype, f[0], nav, items, state, defaults
+    return key, ptype, f[0], nav, items, state, defaults, ents
 
 
 def thermo_page(f):
-    slots, state, defaults = Slots(), {}, {}
-    nav = [_nav(f, 1, slots, state, defaults), _nav(f, 7, slots, state, defaults)]
+    slots, state, defaults, ents = Slots(), {}, {}, {}
+    nav = [_nav(f, 1, slots, state, defaults, ents), _nav(f, 7, slots, state, defaults, ents)]
     i = 13
     ent, cur, target, st, mn, mx, step = f[i:i + 7]
     i += 7
     main = slots()
+    ents[main] = (ent, "thermo")
     modes = []
     mode_state = []
     for _ in range(8):
@@ -241,6 +245,7 @@ def thermo_page(f):
         if not mode:
             continue
         s = slots()
+        ents[s] = (ent, "mode")
         modes.append([s, icon_only(ic), mode])
         mode_state.append((s, color(co), 1 if active == "1" else 0))
     lbl_cur, lbl_state, lbl_action, unit, target2, detail = f[i:i + 6]
@@ -256,7 +261,7 @@ def thermo_page(f):
         state[(s, F_COLOR)], state[(s, F_ACTIVE)] = co, active
         defaults[(s, F_COLOR)], defaults[(s, F_ACTIVE)] = 0, 0
     key = ("cardThermo", f[0], ent, tuple(m[2] for m in modes), tuple(body[1:9]), bool(nav[0]), bool(nav[1]))
-    return key, THERMO, f[0], nav, body, state, defaults
+    return key, THERMO, f[0], nav, body, state, defaults, ents
 
 
 SECTION_FIELDS = {"stats": 8, "status": 4, "gauge": 7, "alerts": 4, "trend": 8}
@@ -278,9 +283,10 @@ class DataPage:
 
     def build(self):
         f = self.f
-        slots, state, defaults = Slots(), {}, {}
-        nav = [_nav(f, 1, slots, state, defaults), _nav(f, 7, slots, state, defaults)]
+        slots, state, defaults, ents = Slots(), {}, {}, {}
+        nav = [_nav(f, 1, slots, state, defaults, ents), _nav(f, 7, slots, state, defaults, ents)]
         head = slots()
+        ents[head] = (f[18], "header")
         state[(head, F_VALUE)] = num(f[16], 0)
         state[(head, F_LEVEL)] = num(f[17], 0)
         defaults[(head, F_VALUE)], defaults[(head, F_LEVEL)] = 0, 0
@@ -300,6 +306,7 @@ class DataPage:
                 rows = []
             for j, it in enumerate(rows):
                 s = slots()
+                ents[s] = (it[0], typ)
                 self.item_slot[(si, j)] = s
                 if typ in ("stats", "trend"):
                     lay = [s, icon_only(it[1]), it[2], it[4], 1 if typ == "stats" and it[7] == "1" else 0]
@@ -329,7 +336,7 @@ class DataPage:
             state[(s, F_LO)], state[(s, F_HI)], state[(s, F_POINTS)] = lo, hi, pts
         body = [f[13], num(f[14], -1), num(f[15], 0), head, sections]
         key = ("cardData", f[0], tuple(body[:3]), tuple(key_secs), bool(nav[0]), bool(nav[1]))
-        return key, DATA, f[0], nav, body, state, defaults
+        return key, DATA, f[0], nav, body, state, defaults, ents
 
 
 def points(csv):
@@ -341,11 +348,12 @@ def points(csv):
 
 
 def screensaver_page(weather, status):
-    slots, state, defaults = Slots(), {}, {}
+    slots, state, defaults, ents = Slots(), {}, {}, {}
     wslots = []
     for i in range(0, len(weather) - 5, 6):
         typ, ent, ic, co, name, val = weather[i:i + 6]
         s = slots()
+        ents[s] = (ent, "weather")
         wslots.append(s)
         state[(s, F_VALUE)], state[(s, F_SUB)], state[(s, F_ICON)], state[(s, F_COLOR)] = val, name, icon(ic), color(co)
         defaults[(s, F_VALUE)], defaults[(s, F_SUB)], defaults[(s, F_ICON)], defaults[(s, F_COLOR)] = "", "", 0, 0xFFFF
@@ -358,7 +366,7 @@ def screensaver_page(weather, status):
         state[(s, F_COLOR)] = color(status[at + 1]) if at + 1 < len(status) else 0xFFFF
         defaults[(s, F_ICON)], defaults[(s, F_COLOR)] = 0, 0xFFFF
     key = ("screensaver", len(wslots))
-    return key, SCREENSAVER, "", [], [wslots, sslots], state, defaults
+    return key, SCREENSAVER, "", [], [wslots, sslots], state, defaults, ents
 
 
 # ---------------------------------------------------------------- the translator
@@ -380,6 +388,10 @@ class Screen:
         self.settings = {}
         self.popup = None
         self.slot_of = {}          # 1.0 entity -> slot, on the shown page (for popups)
+        self.ents = {}             # slot -> (1.0 entity, kind), on the shown page (for taps and opens)
+        self.page_id = None        # the shown page's ID
+        self._defer = False        # feed_frame: show once, at the end of the frame
+        self._pending = None
 
     def _page(self, key, ptype, title, nav, body, defaults):
         """The page's layout as first seen: its icons and colours are the defaults its state is sent against."""
@@ -391,8 +403,12 @@ class Screen:
         return entry
 
     def _show(self, page):
-        key, ptype, title, nav, body, state, defaults = page
+        if self._defer:
+            self._pending = page
+            return []
+        key, ptype, title, nav, body, state, defaults, ents = page
         pid, lb, h, defaults = self._page(key, ptype, title, nav, body, defaults)
+        self.ents, self.page_id = ents, pid
         out = []
         if key != self.shown:
             if h not in self.cached:
@@ -443,7 +459,7 @@ class Screen:
                 return self._show(self.data.build()) if self.data.ready() else []
             if self.card == "cardDoorbell":
                 page = (("cardDoorbell", f[0], f[13] if len(f) > 13 else "30"), DOORBELL, f[0], [],
-                        [num(f[13], 30) if len(f) > 13 else 30], {}, {})
+                        [num(f[13], 30) if len(f) > 13 else 30], {}, {}, {})
                 return self._show(page)
             return []
         if kw == "sectionUpd" and self.data is not None and len(f) >= 6:
@@ -486,6 +502,46 @@ class Screen:
     def open_popup(self, page):
         """The screen opened a popup itself (1.0 has no pageType for it)."""
         self.popup = page
+
+    def feed_frame(self, payloads):
+        """A whole rendered frame (every 1.0 message for the page on screen): one show or one delta for the page,
+        however many sectionUpd and trendUpd it holds. A screensaver frame without weather is the clock alone."""
+        self._defer, self._pending = True, None
+        out = []
+        try:
+            for p in payloads:
+                out += self.feed(p)
+        finally:
+            self._defer = False
+        page = self._pending
+        if page is None and self.card == "screensaver":
+            page = screensaver_page(self.weather or [], self.status)
+        if page is not None:
+            out += self._show(page)
+        return out
+
+    def resync(self):
+        """The shown page's whole state again (the screen asked: a gap, or a message it refused)."""
+        if self.shown is None:
+            return []
+        pid, _, _, defaults = self.pages[self.shown]
+        self.seq += 1
+        full = sorted((k, v) for k, v in self.sent.items() if defaults.get(k) != v)
+        return [msg_changes(STATE, pid, self.seq, [[s, fid, v] for (s, fid), v in full])]
+
+    def need(self, hsh):
+        """The screen lacks a layout: send it, then (if it is the shown page) its state."""
+        for key, (pid, lb, h, _) in self.pages.items():
+            if h == hsh:
+                self.cached.add(h)
+                return [msg_layout(pid, lb)] + (self.resync() if key == self.shown else [])
+        return []
+
+    def hello(self, hashes):
+        """The screen (re)connected holding these layouts: the next frame shows its page again."""
+        self.cached = set(hashes)
+        self.shown, self.sent, self.ents, self.page_id = None, {}, {}, None
+        self.settings = {}
 
 
 # ---------------------------------------------------------------- fixtures
