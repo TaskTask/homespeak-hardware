@@ -17,6 +17,7 @@
 #include "board/display.h"
 #include "board/net.h"
 #include "board/portal.h"
+#include "board/voice_link.h"
 #include "core/ota_guard.h"
 #include "core/screen.h"
 
@@ -65,8 +66,13 @@ std::string board_name() {
 void on_deadline(void*) {
   // esp_timer task: runs even when loop() is stuck.
   Serial.printf("[ota] not healthy within %u s, rolling back\n", static_cast<unsigned>(kOtaDeadlineMs / 1000));
-  const esp_err_t err = esp_ota_mark_app_invalid_rollback_and_reboot();
-  Serial.printf("[ota] rollback failed: %s\n", esp_err_to_name(err));  // only returns on failure
+  const esp_err_t err = esp_ota_mark_app_invalid_rollback();  // the restart below is what rolls back
+  if (err != ESP_OK) {
+    Serial.printf("[ota] rollback failed: %s\n", esp_err_to_name(err));
+    return;
+  }
+  voice_stop_for_restart();
+  esp_restart();
 }
 
 // The two otadata records, one per 4 KB flash sector, as the bootloader reads them (ota_running_is_rollback).
@@ -252,6 +258,7 @@ void ota_web_setup(WebServer& server) {
 
 bool ota_in_progress() {
   if (s_reboot_at_ms != 0 && static_cast<int32_t>(millis() - s_reboot_at_ms) >= 0) {
+    voice_stop_for_restart();
     ESP.restart();
   }
   return s_in_progress;

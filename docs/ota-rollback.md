@@ -67,14 +67,21 @@ whole report as attributes.
 
 ### Restarts that read `reset wdt`
 
-On voice_dev the restart after an upload often shows `rst:0x10 (RTCWDT_RTC_RST)` and `reset wdt` instead of
-`software` (Surface3's test, 2026-12-14: 16:20 and 16:37 wdt, 16:30 software). `esp_restart()` arms the RTC
-watchdog for 1 s (system reset), then 2 s (RTC reset) before it resets the CPU, and leaves it armed through the ROM
-into the bootloader. An RTC reset means that restart path stalled, and the watchdog finished the job about 2 s
-later. It does not affect rollback: the bootloader's choice depends only on otadata, which is written before the
-restart, and the good image in the test still confirmed. The only effect is the label, which can read `wdt` where
-`software` or `panic` was meant. The cause is not known yet. Candidates are the RGB panel's DMA reading PSRAM while
-the caches go off, and the octal-PSRAM MSPI state the ROM boots into.
+On voice_dev the restart after an upload often showed `rst:0x10 (RTCWDT_RTC_RST)` and `reset wdt` instead of
+`software`. `esp_restart()` arms the RTC watchdog (1 s system reset, then 2 s RTC reset) before it resets the CPU,
+so an RTC reset means that restart path stalled and the watchdog finished the job. It never affected rollback: the
+bootloader's choice depends only on otadata, which is written before the restart. The only effect was the label.
+
+Surface3's capture (2026-12-14, a893733) showed what was running when it hung. `[ota] end ok` was followed 1 s
+later by `[net] wifi down` (esp_restart's Wi-Fi shutdown handler), then the voice link's `ssl_client
+data_to_read -76` and `NetworkClientSecure closing connection`, then the ROM banner with rst:0x10. Another
+restart went the same way up to the TLS close and ended in a normal rst:0xc. So the voice task was closing its TLS
+session on core 0 while esp_restart() reset and stalled that core. Its buffers and Wi-Fi's are in PSRAM, so the
+reset could catch it mid-access and wedge the cache. The restarts the firmware makes on purpose (after an upload,
+at the rollback deadline, after saving settings) now call `voice_stop_for_restart()` first. It has the voice task
+close TLS while Wi-Fi is still up and park, waiting up to 1.5 s and logging `[voice] link closed for restart`.
+This is a mitigation, not proven yet: watch the `rst:` line after the next uploads. A restart from a panic or a
+watchdog cannot do this.
 
 ## Room for two images
 

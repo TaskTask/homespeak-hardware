@@ -29,6 +29,8 @@ std::atomic<bool> g_up{false};
 bool g_enabled = false;
 bool g_seen_up = false;
 std::atomic<bool> g_halt{false};  // the server speaks another protocol major: stop until updated
+std::atomic<bool> g_stop{false};    // a restart is coming: close the link and park (voice_stop_for_restart)
+std::atomic<bool> g_parked{false};
 std::string g_path, g_auth, g_host, g_fw;
 std::string g_addr;  // g_host resolved (board/resolve.h): the clients are given the address, never the name
 uint16_t g_port = 8766;
@@ -154,6 +156,16 @@ void on_event(WStype_t type, uint8_t* payload, size_t len) {
 void voice_task(void*) {
   bool started = false;
   for (;;) {
+    if (g_stop) {
+      if (started) {
+        g_ws.disconnect();  // close TLS here, while Wi-Fi is still up, not while esp_restart() resets this core
+        started = false;
+      }
+      g_up = false;
+      g_parked = true;
+      vTaskDelay(pdMS_TO_TICKS(1000));
+      continue;
+    }
     if (g_halt) {
       if (started) {
         g_ws.disconnect();
@@ -249,6 +261,14 @@ void voice_begin(const PanelConfig& cfg, const char* fw) {
 }
 
 bool voice_enabled() { return g_enabled; }
+
+void voice_stop_for_restart(uint32_t timeout_ms) {
+  if (!g_enabled || g_task == nullptr) return;
+  g_stop = true;
+  const uint32_t start = millis();
+  while (!g_parked && millis() - start < timeout_ms) delay(20);
+  Serial.printf("[voice] link closed for restart%s\n", g_parked ? "" : " (timed out)");
+}
 
 bool voice_link_up() { return g_up.load(); }
 
