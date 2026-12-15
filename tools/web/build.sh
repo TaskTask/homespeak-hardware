@@ -56,11 +56,11 @@ SH
   run sh "$OBJ/build-lvgl.sh"
 fi
 
-# The UI and the parts of core it uses (not the voice client: no network here).
+# The UI and the parts of core it uses (not the voice client or the OTA guard: no network or flash here).
 SOURCES=(src/ui/card_data.cpp src/ui/card_list.cpp src/ui/common.cpp src/ui/doorbell.cpp src/ui/popups.cpp src/ui/screensaver.cpp
          src/ui/theme.cpp src/ui/thermo.cpp src/ui/ui.cpp tools/render/lint.cpp tools/web/web_main.cpp)
 for f in "$ROOT"/src/core/*.cpp; do
-  case "$(basename "$f")" in voice_state.cpp) continue ;; esac
+  case "$(basename "$f")" in voice_state.cpp | ota_guard.cpp) continue ;; esac
   SOURCES+=("src/core/$(basename "$f")")
 done
 
