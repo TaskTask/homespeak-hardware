@@ -182,6 +182,8 @@ static void test_voice_pin() {
 static void test_hello_and_versions() {
   TEST_ASSERT_EQUAL_STRING(R"({"t":"hello","proto":{"major":1,"minor":1},"fw":"v1.2-3"})",
                            voice_hello("v1.2-3").c_str());
+  TEST_ASSERT_EQUAL_STRING(R"({"t":"hello","proto":{"major":1,"minor":1},"fw":"v1.2-3","caps":{"screen":"2.0"}})",
+                           voice_hello("v1.2-3", true).c_str());
   VoiceState v;
   TEST_ASSERT_FALSE(v.incompatible());
   v.apply(R"({"t":"hello","server_time":1000})", 0);  // a server from before versions

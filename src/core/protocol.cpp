@@ -91,6 +91,7 @@ std::string ev_startup(const DeviceInfo& info) {
   cap(info.doorbell, "doorbell");
   cap(info.lux, "lux");
   cap(info.voice, "voice");
+  cap(info.p2, "p2");
   if (!caps.empty()) s.append(",caps=").append(caps);
   return s;
 }

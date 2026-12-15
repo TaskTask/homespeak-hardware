@@ -11,6 +11,8 @@ void split_ampm(const std::string& time, std::string* main, std::string* suffix)
 class ClockSource {
  public:
   void on_addon_time(std::string s, uint32_t now_ms);
+  // Protocol 2 sends no time, only the clock's style (core/p2.h, screen key kClock12h).
+  void set_twelve_hour(bool on) { twelve_hour_ = on; }
   // local is null while SNTP has not synced.
   std::string display(uint32_t now_ms, const std::tm* local) const;
 

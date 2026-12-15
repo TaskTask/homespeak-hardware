@@ -46,10 +46,11 @@ struct DeviceInfo {
   bool lux = false;   // a light sensor sets the backlight (dimmode levels are a ceiling)
   bool voice = false;  // the voice overlay is configured
   bool doorbell = true;  // draws cardDoorbell and decodes its JPEG frames (cmnd/<panel>/Image)
+  bool p2 = false;       // speaks protocol 2 on the voice link (core/p2.h): needs the voice link configured
   std::string reset;     // why the board last restarted (poweron, brownout, panic, task_wdt, ...); empty: unknown
 };
 
-// event,startup,55,eu,device=nightstand-screen,fw=<version>,screen=<w>x<h>,board=<board>[,reset=<reason>],caps=cardData+touch+doorbell[+lux][+voice]
+// event,startup,55,eu,device=nightstand-screen,fw=<version>,screen=<w>x<h>,board=<board>[,reset=<reason>],caps=cardData+touch+doorbell[+lux][+voice][+p2]
 // The first fields stay those of an EU NSPanel with display version 55, the protocol level this firmware
 // speaks, so an add-on that does not read the rest treats it as one. The key=value fields tell a newer add-on
 // (rgregg/nspanel-lovelace-ui, model custom) that this is not a Nextion: no TFT updates, no Tasmota rules.

@@ -193,6 +193,7 @@ class PanelState {
   const std::string& detail_entity() const { return detail_entity_; }
 
  private:
+  friend class P2Session;  // protocol 2 (core/p2.h) fills the same models from cached layouts and slot deltas
   void apply_page(const std::string& p);
   void apply_entity_upd(const std::vector<std::string>& f);
   void apply_detail(const std::vector<std::string>& f);

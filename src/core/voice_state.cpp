@@ -522,12 +522,13 @@ std::optional<std::string> normalize_voice_pin(std::string_view pin) {
   return out;
 }
 
-std::string voice_hello(std::string_view fw) {
+std::string voice_hello(std::string_view fw, bool screen_p2) {
   JsonDocument doc;
   doc["t"] = "hello";
   doc["proto"]["major"] = kVoiceProtoMajor;
   doc["proto"]["minor"] = kVoiceProtoMinor;
   doc["fw"] = fw;
+  if (screen_p2) doc["caps"]["screen"] = "2.0";
   std::string out;
   serializeJson(doc, out);
   return out;

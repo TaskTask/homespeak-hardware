@@ -236,5 +236,7 @@ inline constexpr const char* kVoiceDefaultPin = "577fea773c74f5fa9ee89f43b9c62a6
 // it), spaces, either case and a "sha256:" prefix. Nullopt if it isn't 32 bytes of hex.
 std::optional<std::string> normalize_voice_pin(std::string_view pin);
 
-// The screen's hello, sent first on every connect: {"t":"hello","proto":{"major":1,"minor":0},"fw":"..."}.
-std::string voice_hello(std::string_view fw);
+// The screen's hello, sent first on every connect: {"t":"hello","proto":{"major":1,"minor":0},"fw":"..."}. A
+// screen that speaks screen protocol 2 (core/p2.h) adds "caps":{"screen":"2.0"}; the server then sends that
+// protocol in binary frames on this link (and stops 1.0 on MQTT for the screen once it answers).
+std::string voice_hello(std::string_view fw, bool screen_p2 = false);
