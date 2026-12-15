@@ -254,7 +254,11 @@ void net_begin(const PanelConfig& cfg, void (*on_payload)(std::string_view)) {
 
   WiFi.setHostname(id);
   configTzTime(cfg.tz.c_str(), "pool.ntp.org", "time.nist.gov");
-  xTaskCreatePinnedToCore(net_task, "net", 8192, nullptr, 1, nullptr, 0);
+  // Priority 0, the idle task's: PubSubClient waits for each byte of a message in a loop that only yield()s,
+  // which gives way to equal or higher priorities. At priority 1 a doorbell frame (up to 60 KB) arriving
+  // slowly over a weak link kept core 0's idle task from running for 5 s and the task watchdog reset the board
+  // (voice_dev, RSSI -74, 2026-12-14). Wi-Fi and lwIP run at higher priorities, so nothing waits on this.
+  xTaskCreatePinnedToCore(net_task, "net", 8192, nullptr, 0, nullptr, 0);
 }
 
 void net_loop() {
