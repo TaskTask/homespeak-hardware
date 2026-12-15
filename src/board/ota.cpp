@@ -28,6 +28,9 @@
 
 // The board marker (core/ota_guard.h): in every image, and what /update expects to find in a new one.
 extern "C" __attribute__((used)) const char kNsBoardMarker[] = "NSBOARD=" NS_BOARD_ID ";";
+// Says this image rolls itself back on a bootloader without rollback (app-level trial): scripts/ota_upload.py
+// refuses to send an image without it to such a board. Printed at boot, so the linker keeps it.
+extern "C" __attribute__((used)) const char kNsAppRollbackMarker[] = "NSAPPROLLBACK=1;";
 
 // Arduino-ESP32's initArduino() marks a pending OTA image valid before setup() unless this says to wait. Without
 // it every new image was confirmed on its first boot and could never roll back (voice_dev, e84f0e4). C linkage:
@@ -58,6 +61,13 @@ BootReport s_report;
 
 constexpr const char* kNvsNs = "ota";
 constexpr const char* kNvsTrying = "trying";  // the version on trial, kept until it is confirmed
+// App-level trial (bootloader without rollback, core/ota_guard.h AppTrialState): slot, version and boot count of the
+// unconfirmed image, and the version the app-level rollback switched away from (kept until the next upload).
+constexpr const char* kNvsTrialSlot = "tslot";
+constexpr const char* kNvsTrialFw = "tfw";
+constexpr const char* kNvsTrialBoots = "tboots";
+constexpr const char* kNvsAppRolledBack = "applrb";
+bool s_app_trial = false;  // this boot is an app-level trial: the rollback is ours, not the bootloader's
 
 const char* my_board() { return kNsBoardMarker + 8; }  // past "NSBOARD="; ends at the ';'
 
@@ -66,8 +76,41 @@ std::string board_name() {
   return std::string(b, strcspn(b, ";"));
 }
 
+// App-level rollback: point otadata at the other slot (any bootloader follows the newest sequence number; an INVALID
+// state may be ignored by an old one) and restart. esp_ota_set_boot_partition() checks the image there first; if it
+// fails there is nothing to go back to, and the board keeps running this image rather than restart for ever.
+void app_rollback(const char* why) {
+  const esp_partition_t* other = esp_ota_get_next_update_partition(nullptr);
+  Serial.printf("[ota] app-level rollback (%s): switching to %s\n", why, other != nullptr ? other->label : "?");
+  const esp_err_t err = other != nullptr ? esp_ota_set_boot_partition(other) : ESP_ERR_NOT_FOUND;
+  Preferences nvs;
+  if (nvs.begin(kNvsNs, false)) {
+    if (err == ESP_OK) nvs.putString(kNvsAppRolledBack, NS_FIRMWARE_VERSION);
+    nvs.remove(kNvsTrialBoots);
+    nvs.end();
+  }
+  if (err != ESP_OK) {
+    Serial.printf("[ota] app-level rollback impossible (%s): staying on %s\n", esp_err_to_name(err),
+                  NS_FIRMWARE_VERSION);
+    s_rollback_armed = false;
+    return;
+  }
+  voice_stop_for_restart();
+  esp_restart();
+}
+
+// The deadline fires on the esp_timer task, whose stack is small; validating the other image needs more.
+void app_rollback_task(void*) {
+  app_rollback("not healthy within the deadline");
+  vTaskDelete(nullptr);
+}
+
 void on_deadline(void*) {
   // esp_timer task: runs even when loop() is stuck.
+  if (s_app_trial) {
+    xTaskCreate(app_rollback_task, "ota_rollback", 8192, nullptr, 5, nullptr);
+    return;
+  }
   Serial.printf("[ota] not healthy within %u s, rolling back\n", static_cast<unsigned>(kOtaDeadlineMs / 1000));
   const esp_err_t err = esp_ota_mark_app_invalid_rollback();  // the restart below is what rolls back
   if (err != ESP_OK) {
@@ -103,6 +146,7 @@ void note_trial_from_upload() {
   Preferences nvs;
   if (!nvs.begin(kNvsNs, false)) return;
   nvs.putString(kNvsTrying, have_desc ? desc.version : "the uploaded image");
+  nvs.remove(kNvsAppRolledBack);  // a new update: the last one's rollback is history
   nvs.end();
 }
 
@@ -306,6 +350,7 @@ void ota_rollback_begin() {
   s_report.reset = ota_reset_reason_name();
   s_report.watchdog = crash_note();
   s_report.ota = "unknown";
+  Serial.printf("[ota] %s\n", kNsAppRollbackMarker);
   const esp_partition_t* running = esp_ota_get_running_partition();
   if (running != nullptr) s_report.partition = running->label;
   esp_bootloader_desc_t bl;
@@ -314,7 +359,7 @@ void ota_rollback_begin() {
   esp_ota_img_states_t state;
   const bool have_state = running != nullptr && esp_ota_get_state_partition(running, &state) == ESP_OK;
   Preferences nvs;
-  const bool nvs_ok = nvs.begin(kNvsNs, false);
+  bool nvs_ok = nvs.begin(kNvsNs, false);
   if (have_state && state == ESP_OTA_IMG_PENDING_VERIFY) {
     s_report.ota = "pending";
     s_rollback_armed = true;
@@ -332,10 +377,61 @@ void ota_rollback_begin() {
     if (have_state && state == ESP_OTA_IMG_VALID) s_report.ota = "valid";
     // A USB flash (boot_app0.bin) leaves the slot with no OTA state: it boots as good, nothing on trial.
     if (have_state && state == ESP_OTA_IMG_UNDEFINED) s_report.ota = "usb";
-    // ESP_OTA_IMG_NEW on a running image: the bootloader does not do rollback, so a bad update cannot undo itself.
+    // ESP_OTA_IMG_NEW on a running image: the bootloader does not do rollback, so this image does it itself
+    // (core/ota_guard.h app_trial_on_boot): it counts its boots, and after kAppTrialMaxBoots without being confirmed,
+    // or at the deadline, switches back to the other slot.
     if (have_state && state == ESP_OTA_IMG_NEW) {
       s_report.ota = "new";
-      Serial.println("[ota] WARNING: this bootloader does not support rollback (flash it over USB once)");
+      Serial.println("[ota] this bootloader does not support rollback (flash it over USB once): app-level trial");
+      AppTrialState stored;
+      if (nvs_ok) {
+        stored.slot = nvs.getString(kNvsTrialSlot, "").c_str();
+        stored.fw = nvs.getString(kNvsTrialFw, "").c_str();
+        stored.boots = nvs.getUInt(kNvsTrialBoots, 0);
+      }
+      const AppTrialStep step = app_trial_on_boot(stored, s_report.partition, NS_FIRMWARE_VERSION);
+      const bool went_back_here = nvs_ok && nvs.isKey(kNvsAppRolledBack) &&
+                                  nvs.getString(kNvsAppRolledBack) != NS_FIRMWARE_VERSION;
+      if (nvs_ok && !went_back_here) {
+        nvs.putString(kNvsTrialSlot, step.store.slot.c_str());
+        nvs.putString(kNvsTrialFw, step.store.fw.c_str());
+        nvs.putUInt(kNvsTrialBoots, step.store.boots);
+        nvs.putString(kNvsTrying, NS_FIRMWARE_VERSION);
+        s_report.trial_boots = step.store.boots;
+      }
+      if (went_back_here) {
+        // The image an app-level rollback switched back to: it ran before the update, so it is good. Confirm it at
+        // once; on trial it could otherwise roll "back" to the failed image.
+        const esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
+        s_report.ota = err == ESP_OK ? "valid" : "new";
+        Serial.printf("[ota] back on %s after an app-level rollback: confirmed (%s)\n", NS_FIRMWARE_VERSION,
+                      esp_err_to_name(err));
+      } else if (step.roll_back) {
+        nvs.end();
+        char why[48];
+        snprintf(why, sizeof(why), "%u boots without being confirmed", static_cast<unsigned>(step.store.boots - 1));
+        app_rollback(why);  // restarts, unless there is nothing to go back to
+        nvs_ok = nvs.begin(kNvsNs, false);
+      } else if (nvs_ok) {
+        s_app_trial = true;
+        s_rollback_armed = true;
+        const esp_timer_create_args_t args = {.callback = on_deadline, .arg = nullptr,
+                                              .dispatch_method = ESP_TIMER_TASK, .name = "ota_deadline",
+                                              .skip_unhandled_events = false};
+        if (esp_timer_create(&args, &s_deadline) == ESP_OK) {
+          esp_timer_start_once(s_deadline, static_cast<uint64_t>(kOtaDeadlineMs) * 1000ULL);
+        }
+        Serial.printf("[ota] boot %u of %u on trial: confirmed after %u s healthy, else back to the other slot\n",
+                      static_cast<unsigned>(step.store.boots), static_cast<unsigned>(kAppTrialMaxBoots),
+                      static_cast<unsigned>(kOtaStableMs / 1000));
+      }
+    }
+    // The previous image of an app-level rollback (state NEW again, otadata shows no failure): named in NVS.
+    if (nvs_ok && s_report.rolled_back_from.empty() && nvs.isKey(kNvsAppRolledBack) &&
+        nvs.getString(kNvsAppRolledBack) != NS_FIRMWARE_VERSION) {
+      s_report.rolled_back_from = nvs.getString(kNvsAppRolledBack).c_str();
+      Serial.printf("[ota] ROLLED BACK (app-level): %s failed to confirm, running %s again\n",
+                    s_report.rolled_back_from.c_str(), NS_FIRMWARE_VERSION);
     }
     // A rollback shows in otadata: the newest record failed. That holds on every boot until the next update and
     // needs nothing from the failed image. The NVS note (left by the upload and by the image on trial) only names
@@ -381,9 +477,13 @@ void ota_rollback_check(bool healthy) {
   Preferences nvs;
   if (nvs.begin(kNvsNs, false)) {
     nvs.remove(kNvsTrying);  // before confirming: a confirmed image must never look like a failed one
+    nvs.remove(kNvsTrialBoots);
     nvs.end();
   }
+  // Marks the running slot VALID in otadata, from PENDING_VERIFY or (app-level trial) NEW alike.
   const esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
+  s_app_trial = false;
+  s_report.trial_boots = 0;
   s_rollback_armed = false;
   s_report.ota = err == ESP_OK ? "valid" : "unknown";
   Serial.printf("[ota] image confirmed after %u s healthy (%s)\n", static_cast<unsigned>(kOtaStableMs / 1000),

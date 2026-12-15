@@ -14,6 +14,9 @@ try: an empty unauthenticated POST to /update resets the board. Needs only the s
 Before uploading it checks the image's board marker (NSBOARD=<board>;) against the board's GET /info, and
 refuses a mismatch; the board checks again itself. With --wait it then follows /info until the new image is
 confirmed (60 s healthy) or the board has rolled back to the previous one (exit status 2).
+
+A board whose bootloader can't roll back (its /info says ota "new", or it has no /info at all) only gets an image
+that rolls itself back (app-level rollback, marker NSAPPROLLBACK=1;), unless --no-rollback-ok is given.
 """
 import argparse
 import hashlib
@@ -27,6 +30,7 @@ import urllib.request
 import uuid
 
 MARKER = re.compile(rb"NSBOARD=([a-z0-9.\-]{1,32});")
+APP_ROLLBACK_MARKER = b"NSAPPROLLBACK=1;"
 
 
 def image_board(data: bytes) -> str:
@@ -117,6 +121,9 @@ def main() -> None:
                          "so make sure the image is the right one")
     ap.add_argument("--wait", action="store_true",
                     help="after the upload, wait until the image is confirmed or rolled back")
+    ap.add_argument("--no-rollback-ok", action="store_true",
+                    help="send an image that can't roll itself back to a board whose bootloader can't either "
+                         "(a failed boot then needs USB)")
     ap.add_argument("host")
     ap.add_argument("firmware")
     args = ap.parse_args()
@@ -145,6 +152,21 @@ def main() -> None:
         sys.exit(f"refusing: the image is for {board}, {host} is {before.get('board')}")
     else:
         print(f"{host}: {before.get('board')} running {before.get('fw')}; image is for {board}")
+
+    # Rollback. A board whose bootloader lacks it reports ota "new"; firmware without /info (--first-update) can't
+    # say, so it counts as lacking it. On such a board only the image's own app-level rollback (marker
+    # NSAPPROLLBACK=1;, board/ota.cpp) can undo a failed boot: refuse an image without it.
+    no_bootloader_rollback = not before or before.get("ota") == "new"
+    if no_bootloader_rollback:
+        if APP_ROLLBACK_MARKER in data:
+            print("the board's bootloader can't roll back (or can't say); this image rolls itself back "
+                  "(3 unconfirmed boots or 5 minutes)")
+        elif args.no_rollback_ok:
+            print("WARNING: neither the board's bootloader nor this image can roll back: a failed boot needs USB")
+        else:
+            sys.exit("refusing: the board's bootloader can't roll back (or the board can't say: no /info) and this "
+                     "image has no app-level rollback (NSAPPROLLBACK=1;), so a failed boot would need USB. Use an "
+                     "image from main at or after the app-level rollback, or pass --no-rollback-ok")
 
     try:
         urllib.request.urlopen(url, timeout=10)

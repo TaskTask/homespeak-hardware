@@ -91,7 +91,20 @@ std::string boot_report_json(const BootReport& r) {
   if (!r.rolled_back_from.empty()) doc["rolled_back_from"] = r.rolled_back_from;
   doc["bootloader"] = r.bootloader;
   if (!r.watchdog.empty()) doc["watchdog"] = r.watchdog;
+  doc["app_rollback"] = true;
+  if (r.trial_boots > 0) doc["trial_boots"] = r.trial_boots;
   std::string out;
   serializeJson(doc, out);
   return out;
+}
+
+AppTrialStep app_trial_on_boot(const AppTrialState& stored, const std::string& running_slot,
+                               const std::string& running_fw, uint32_t max_boots) {
+  AppTrialStep step;
+  step.store.slot = running_slot;
+  step.store.fw = running_fw;
+  const bool same = stored.slot == running_slot && stored.fw == running_fw;
+  step.store.boots = (same ? stored.boots : 0) + 1;
+  step.roll_back = step.store.boots > max_boots;
+  return step;
 }

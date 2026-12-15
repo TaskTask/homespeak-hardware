@@ -51,6 +51,31 @@ weak default is a C symbol; `nm firmware.elf | grep verifyRollbackLater` shows `
 A voice screen whose voice server is down during an update rolls a good image back. That costs nothing but a
 retry.
 
+## Boards whose bootloader has no rollback (app-level rollback)
+
+An OTA never replaces the bootloader. A board first flashed before `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE` (e.g.
+nightstand_dev) boots a new image in state `NEW` and never marks it pending, so the steps above can't undo it: a
+hang or crash loop there needs USB (nightstand_dev on 0c2f5be, 2026-12-15). On such a board the image rolls itself
+back (`core/ota_guard.h` `app_trial_on_boot`, `board/ota.cpp`):
+
+1. First thing in `setup()`, a `NEW` image counts its boot in NVS (`ota`/`tslot`, `tfw`, `tboots`: a different
+   slot or version starts again at 1), logs `[ota] boot N of 3 on trial ...` and arms the same 5-minute deadline.
+   A hang anywhere later trips the 60 s task watchdog, so a hang counts as a boot too.
+2. Healthy for 60 s: `esp_ota_mark_app_valid_cancel_rollback()` marks the slot `VALID` (that only writes otadata,
+   so it works with any bootloader) and the count is cleared.
+3. A 4th boot without confirmation, or the deadline: `esp_ota_set_boot_partition()` on the other slot (it checks the
+   image there first), NVS `ota`/`applrb` = the failed version, restart. This writes a newer otadata record, which
+   every bootloader follows; marking the image `INVALID` alone may be ignored by an old one. If the other slot holds
+   no valid image it logs that and keeps running.
+4. The image it goes back to boots `NEW` too. If it has this code, it sees `applrb`, confirms itself at once (it ran
+   before the update) and reports `rolled_back_from`. `applrb` is cleared by the next upload.
+
+A crash before `setup()` (static initialisation, PSRAM start) is not counted. The boot report adds
+`"app_rollback":true` (and `"trial_boots"` while counting), and every image with this carries the marker
+`NSAPPROLLBACK=1;`. `scripts/ota_upload.py` refuses to send an image without it to a board whose bootloader can't
+roll back: one whose `/info` says `ota` `new`, or one with no `/info` at all (`--first-update`: old firmware can't
+say). `--no-rollback-ok` overrides. USB-flashing the bootloader once gives such a board the real rollback.
+
 ## Boot report
 
 Retained on `tele/<panel>/boot`, logged as `[ota] boot report {...}`, and served without auth at `GET /info`:
@@ -61,7 +86,8 @@ Retained on `tele/<panel>/boot`, logged as `[ota] boot report {...}`, and served
 ```
 
 - `ota`: `pending` (on trial), `valid` (an OTA image, confirmed), `usb` (flashed over USB, nothing to confirm),
-  `new` (the bootloader does not do rollback: flash that board over USB once), or `unknown`.
+  `new` (the bootloader does not do rollback: on app-level trial, see above; flash that board's bootloader over USB
+  once), or `unknown`.
 - `reset`: `esp_reset_reason()`, the same as `reset=` in the startup event.
 - `rolled_back`: the last update failed and this is the image before it. It stays true until the next update.
 - `bootloader`: the IDF version in the bootloader's description, empty if it has none (an old bootloader).

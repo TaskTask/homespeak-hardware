@@ -122,20 +122,54 @@ static void test_boot_report_json() {
   r.bootloader = "v5.5.2";
   TEST_ASSERT_EQUAL_STRING(
       "{\"fw\":\"v1.2-3-gabc\",\"board\":\"sunton-4.3\",\"reset\":\"panic\",\"partition\":\"ota_0\","
-      "\"ota\":\"valid\",\"rolled_back\":false,\"bootloader\":\"v5.5.2\"}",
+      "\"ota\":\"valid\",\"rolled_back\":false,\"bootloader\":\"v5.5.2\",\"app_rollback\":true}",
       boot_report_json(r).c_str());
   r.rolled_back_from = "v1.2-4-gdef";
   TEST_ASSERT_EQUAL_STRING(
       "{\"fw\":\"v1.2-3-gabc\",\"board\":\"sunton-4.3\",\"reset\":\"panic\",\"partition\":\"ota_0\","
-      "\"ota\":\"valid\",\"rolled_back\":true,\"rolled_back_from\":\"v1.2-4-gdef\",\"bootloader\":\"v5.5.2\"}",
+      "\"ota\":\"valid\",\"rolled_back\":true,\"rolled_back_from\":\"v1.2-4-gdef\",\"bootloader\":\"v5.5.2\","
+      "\"app_rollback\":true}",
       boot_report_json(r).c_str());
   r.rolled_back_from.clear();
   r.reset = "task_wdt";
   r.watchdog = "cpu0 voice, cpu1 loopTask";
   TEST_ASSERT_EQUAL_STRING(
       "{\"fw\":\"v1.2-3-gabc\",\"board\":\"sunton-4.3\",\"reset\":\"task_wdt\",\"partition\":\"ota_0\","
-      "\"ota\":\"valid\",\"rolled_back\":false,\"bootloader\":\"v5.5.2\",\"watchdog\":\"cpu0 voice, cpu1 loopTask\"}",
+      "\"ota\":\"valid\",\"rolled_back\":false,\"bootloader\":\"v5.5.2\",\"watchdog\":\"cpu0 voice, cpu1 loopTask\","
+      "\"app_rollback\":true}",
       boot_report_json(r).c_str());
+  r.watchdog.clear();
+  r.reset = "software";
+  r.ota = "new";
+  r.trial_boots = 2;
+  TEST_ASSERT_EQUAL_STRING(
+      "{\"fw\":\"v1.2-3-gabc\",\"board\":\"sunton-4.3\",\"reset\":\"software\",\"partition\":\"ota_0\","
+      "\"ota\":\"new\",\"rolled_back\":false,\"bootloader\":\"v5.5.2\",\"app_rollback\":true,\"trial_boots\":2}",
+      boot_report_json(r).c_str());
+}
+
+static void test_app_trial_counts_boots_then_rolls_back() {
+  AppTrialState st;  // nothing stored yet
+  for (uint32_t n = 1; n <= kAppTrialMaxBoots; ++n) {
+    const AppTrialStep step = app_trial_on_boot(st, "ota_1", "0c2f5be");
+    TEST_ASSERT_EQUAL_UINT32(n, step.store.boots);
+    TEST_ASSERT_FALSE(step.roll_back);
+    TEST_ASSERT_EQUAL_STRING("ota_1", step.store.slot.c_str());
+    TEST_ASSERT_EQUAL_STRING("0c2f5be", step.store.fw.c_str());
+    st = step.store;
+  }
+  const AppTrialStep fourth = app_trial_on_boot(st, "ota_1", "0c2f5be");
+  TEST_ASSERT_TRUE(fourth.roll_back);  // three boots, none confirmed
+}
+
+static void test_app_trial_restarts_count_for_another_image() {
+  AppTrialState st{"ota_1", "0c2f5be", 3};
+  const AppTrialStep other_fw = app_trial_on_boot(st, "ota_1", "1111111");
+  TEST_ASSERT_EQUAL_UINT32(1, other_fw.store.boots);
+  TEST_ASSERT_FALSE(other_fw.roll_back);
+  const AppTrialStep other_slot = app_trial_on_boot(st, "ota_0", "0c2f5be");
+  TEST_ASSERT_EQUAL_UINT32(1, other_slot.store.boots);
+  TEST_ASSERT_FALSE(other_slot.roll_back);
 }
 
 namespace {
@@ -182,6 +216,8 @@ int main(int, char**) {
   RUN_TEST(test_marker_ignores_the_bare_prefix_and_junk);
   RUN_TEST(test_wrong_board_missing_and_conflicting_markers);
   RUN_TEST(test_boot_report_json);
+  RUN_TEST(test_app_trial_counts_boots_then_rolls_back);
+  RUN_TEST(test_app_trial_restarts_count_for_another_image);
   RUN_TEST(test_rollback_read_from_otadata);
   return UNITY_END();
 }

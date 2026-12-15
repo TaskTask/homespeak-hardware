@@ -64,6 +64,28 @@ bool ota_running_is_rollback(const OtaDataRecord& a, const OtaDataRecord& b);
 // Why an image may not be installed on `my_board`, or empty when it may.
 std::string board_marker_problem(const BoardMarkerScanner& s, const std::string& my_board);
 
+// App-level rollback, for a board whose bootloader has none (an image the bootloader leaves in state NEW: boards
+// first flashed before CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE; an OTA never replaces the bootloader). The image counts
+// its own boots in NVS from the start of setup(): after kAppTrialMaxBoots boots without being confirmed healthy, or at
+// the kOtaDeadlineMs deadline, it points otadata at the other slot itself (esp_ota_set_boot_partition, which any
+// bootloader follows) and restarts. nightstand_dev on 0c2f5be (2026-12-15) went dead after an OTA with no way back.
+constexpr uint32_t kAppTrialMaxBoots = 3;
+
+struct AppTrialState {
+  std::string slot;     // the slot being counted (ota_0 / ota_1)
+  std::string fw;       // the version being counted
+  uint32_t boots = 0;   // boots of that image in that slot so far, this one included
+};
+
+// What a boot of an unconfirmed (NEW) image does: the state to store, and whether to switch back now (the image
+// has already had kAppTrialMaxBoots boots and none was confirmed). A different slot or version starts a new count.
+struct AppTrialStep {
+  AppTrialState store;
+  bool roll_back = false;
+};
+AppTrialStep app_trial_on_boot(const AppTrialState& stored, const std::string& running_slot,
+                               const std::string& running_fw, uint32_t max_boots = kAppTrialMaxBoots);
+
 struct BootReport {
   std::string fw;
   std::string board;
@@ -74,8 +96,10 @@ struct BootReport {
   std::string rolled_back_from;  // the version that failed and was rolled back, when this boot is the rollback
   std::string bootloader;        // the bootloader's ESP-IDF version, empty when it has no description
   std::string watchdog;          // after a task_wdt reset: the task on each core when it fired (board/crash_note.h)
+  uint32_t trial_boots = 0;      // an image on app-level trial (ota "new"): its boot count so far
 };
 
 // {"fw":...,"board":...,"reset":...,"partition":...,"ota":...,"rolled_back":bool[,"rolled_back_from":...],"bootloader":...
-//  [,"watchdog":...]}
+//  [,"watchdog":...],"app_rollback":true[,"trial_boots":n]}. app_rollback: this firmware rolls itself back on a
+//  bootloader without rollback (scripts/ota_upload.py checks it).
 std::string boot_report_json(const BootReport& r);
