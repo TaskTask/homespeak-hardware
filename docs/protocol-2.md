@@ -34,8 +34,9 @@ full.
 total, move nearly all of the UI's heap to PSRAM. The first is LVGL's allocator set to `heap_caps_malloc(...,
 MALLOC_CAP_SPIRAM)`. The second is the always-internal threshold lowered from 16 KB to 1 KB. Together they free
 internal RAM in the hundreds of KB of demand, which on the device means most of the internal heap the UI holds
-today. This, not a new protocol, is what should fix voice_dev's network drops. Do it first and measure on the
-device: `[voice] link up: heap internal ...` is already logged.
+today. This, not a new protocol, is what should fix voice_dev's network drops. **Both are on main in 4640415**
+(with Wi-Fi modem sleep off), not yet run on a board. They need a device test, watched in the
+`[mem] page ...` and `[voice] link up: heap internal ...` lines.
 
 **Wire size.** Protocol 2 sends each page's layout once and caches it on the screen, keyed by hash. After that it
 sends only state deltas, keyed by a small slot index, with icons and colours as numbers and no entity IDs. On the
@@ -241,7 +242,8 @@ pages, such as voice_dev's new office pages, mean more glyph sizes and more obje
 
 ## 2. Quick wins in 1.0 (no protocol change)
 
-Ordered by internal RAM saved for the effort. Each can be tested on voice_dev and watched in the
+Ordered by internal RAM saved for the effort. **Q1 and Q2 are on main in 4640415** (`board/lv_mem_psram.cpp`,
+`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=1024`), built for every board but not yet run on one; Q3 to Q7 are open. Each can be tested on voice_dev and watched in the
 `[voice] ... heap internal N free (min M, largest L)` line and the `[net] offline ...` line.
 
 | # | Change | Internal RAM saved (estimate) | Risk / cost |
@@ -257,7 +259,7 @@ Ordered by internal RAM saved for the effort. Each can be tested on voice_dev an
 PubSubClient's buffer is **already in PSRAM**: 65,535 B is over the threshold. mbedTLS has been in PSRAM since
 613cdaf. So "move the MQTT buffer to PSRAM" saves nothing more.
 
-Q1 and Q2 together are the fix to try before any protocol work. If voice_dev still drops off with them in, the
+Q1 and Q2 together are the fix to try before any protocol work (now in 4640415; device test pending). If voice_dev still drops off with them in, the
 cause is somewhere else (Wi-Fi itself, the router, lwIP), and the internal heap logs will show it.
 
 ## 3. Protocol 2 design
@@ -422,7 +424,7 @@ This fits the unified-app plan's phases (`docs/plans/2026-12-14-unified-app.md`,
 
 | When | What | Screens |
 |---|---|---|
-| **Now (1.0)** | Q1 + Q2 in the firmware, then Q4 and Q5. Measure internal heap on voice_dev for a week with its office pages. | voice_dev first, then nightstand_dev, then homelab_display (CrowPanel: check the slot size after each) |
+| **Now (1.0)** | Q1 + Q2 are in the firmware (4640415): test them on a board. Then Q4 and Q5. Measure internal heap on voice_dev for a week with its office pages. | voice_dev first, then nightstand_dev, then homelab_display (CrowPanel: check the slot size after each) |
 | **Phase 2 (as planned)** | Homespeak's screen engine speaks **1.0** on MQTT, so the screens move with no firmware change. Record each screen's traffic for a day (the plan's phase 0 item). Those recordings become the 2.0 test fixtures. | all three, one at a time |
 | **Phase 2.5 (new, 2 to 3 weeks)** | Homespeak: CBOR encoder, layout and slot table per page, delta engine with coalescing and acks, binary frames on `/v1/screen`, a `p2` switch per screen in `devices.yaml`. Firmware: CBOR-subset reader, layout cache, slot UI with in-place updates, `p2` capability, fallback to 1.0. The render tool (`tools/render`) learns a text form of 2.0 so snapshots cover both. | voice_dev, then the bedroom after a week, then the lab wall after another |
 | **Phase 3** | Discovery and sensors through Homespeak; per-device tokens. Screens on 2.0 send lux and backlight by `sensor`. | |
