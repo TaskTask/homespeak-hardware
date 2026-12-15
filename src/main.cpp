@@ -158,71 +158,18 @@ void touch_indev_cb(lv_indev_t*, lv_indev_data_t* data) {
   data->state = pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
-lv_obj_t* label(lv_obj_t* parent, const lv_font_t* font, uint32_t color) {
-  lv_obj_t* l = lv_label_create(parent);
-  lv_obj_set_style_text_font(l, font, 0);
-  lv_obj_set_style_text_color(l, lv_color_hex(color), 0);
-  return l;
-}
-
-void show_message(const char* text) {
-  lv_obj_t* scr = lv_screen_active();
-  lv_obj_clean(scr);
-  lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
-  lv_obj_t* l = label(scr, ui_font(P(30)), 0xFFFFFF);
-  lv_label_set_text(l, text);
-  lv_obj_center(l);
+// The firmware's own screens (ui/system_screens.cpp), drawn at once: they are shown from setup() and its waits.
+void show_message(const char* title, const char* detail = "") {
+  ui_show_message(title, detail);
   lv_timer_handler();
 }
 
-// The setup screens' small text: a little larger on the 7".
-const lv_font_t* small_font() { return ui_font(kDisplayHeight >= 600 ? 30 : 22); }
-
 void show_portal_screen() {
-  lv_obj_t* scr = lv_screen_active();
-  lv_obj_clean(scr);
-  lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
-  const String ssid = portal_ap_ssid();
-  const String pass = portal_ap_pass();
-  lv_obj_t* t = label(scr, ui_font_medium(P(38)), 0xFFFFFF);
-  lv_label_set_text_fmt(t, "Join Wi-Fi\n%s\npassword %s", ssid.c_str(), pass.c_str());
-  lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(t, LV_ALIGN_LEFT_MID, P(60), -P(40));
-  lv_obj_t* h = label(scr, small_font(), 0xAAAAAA);
-  lv_label_set_text(h, "then open http://192.168.4.1/\nif the setup page does not appear");
-  lv_obj_align_to(h, t, LV_ALIGN_OUT_BOTTOM_LEFT, 0, P(30));
-
-  const String payload = "WIFI:S:" + ssid + ";T:WPA;P:" + pass + ";;";
-  lv_obj_t* qr = lv_qrcode_create(scr);
-  lv_qrcode_set_size(qr, P(300));
-  lv_qrcode_set_dark_color(qr, lv_color_black());
-  lv_qrcode_set_light_color(qr, lv_color_white());
-  lv_qrcode_update(qr, payload.c_str(), payload.length());
-  lv_obj_set_style_border_color(qr, lv_color_white(), 0);
-  lv_obj_set_style_border_width(qr, P(10), 0);
-  lv_obj_align(qr, LV_ALIGN_RIGHT_MID, -P(60), 0);
+  ui_show_setup_portal(portal_ap_ssid().c_str(), portal_ap_pass().c_str(), NS_FIRMWARE_VERSION);
 }
 
 // Wi-Fi-only mode: where to finish setup. Redrawn when the address changes.
-void show_finish_screen(const std::string& ip) {
-  lv_obj_t* scr = lv_screen_active();
-  lv_obj_clean(scr);
-  lv_obj_set_style_bg_color(scr, lv_color_black(), 0);
-  lv_obj_t* t = label(scr, ui_font_medium(P(38)), 0xFFFFFF);
-  lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_t* h = label(scr, small_font(), 0xAAAAAA);
-  lv_obj_set_style_text_align(h, LV_TEXT_ALIGN_CENTER, 0);
-  if (ip.empty()) {
-    lv_label_set_text_fmt(t, "Joining Wi-Fi\n%s ...", g_cfg.wifi_ssid.c_str());
-    lv_label_set_text(h, "Wrong network or password? Hold BOOT while powering on\nfor 3 s to erase the settings and start over.");
-  } else {
-    lv_label_set_text_fmt(t, "Finish setup at\nhttp://%s/", ip.c_str());
-    lv_label_set_text(h, "Log in as admin with the password you set in the setup portal,\n"
-                         "then add the MQTT host and panel name (and voice, if you like).");
-  }
-  lv_obj_align(t, LV_ALIGN_CENTER, 0, -P(50));
-  lv_obj_align_to(h, t, LV_ALIGN_OUT_BOTTOM_MID, 0, P(30));
-}
+void show_finish_screen(const std::string& ip) { ui_show_finish_setup(g_cfg.wifi_ssid, ip, NS_FIRMWARE_VERSION); }
 
 std::tm* local_time(std::tm& tm) {
   const time_t now = time(nullptr);
@@ -243,12 +190,18 @@ void refresh_clock() {
   }
 }
 
-void refresh_status_line() {
-  char buf[160];
-  snprintf(buf, sizeof(buf), "panel %s  -  wifi %s  -  mqtt %s%s  -  %s", g_cfg.panel.c_str(),
-           net_wifi_connected() ? "up" : "down", net_mqtt_connected() ? "up" : "down",
-           !voice_enabled() ? "" : (voice_link_up() ? "  -  voice up" : "  -  voice down"), NS_FIRMWARE_VERSION);
-  ui_set_status_line(buf);
+// The boot screen's stages (shown until the add-on draws a page).
+void refresh_boot_status() {
+  BootStatus b;
+  b.version = NS_FIRMWARE_VERSION;
+  b.board = kBoardName;
+  b.panel = g_cfg.panel;
+  b.wifi_ssid = g_cfg.wifi_ssid;
+  b.wifi = net_wifi_connected();
+  b.ip = b.wifi ? net_ip() : std::string();
+  b.mqtt = net_mqtt_connected();
+  b.voice = !voice_enabled() ? -1 : (voice_link_up() ? 1 : 0);
+  ui_set_boot_status(b);
 }
 
 // Covers every pixel with black, on the system layer above the page and the offline icon. Clickable,
@@ -274,7 +227,7 @@ void unblank_panel(uint32_t now) {
     g_blank_obj = nullptr;
   }
   refresh_clock();
-  refresh_status_line();
+  refresh_boot_status();
   ui_set_offline(!net_mqtt_connected());
   ui_render_now(now);
   lv_refr_now(nullptr);
@@ -424,7 +377,7 @@ void check_boot_hold_early() {
 void check_boot_wipe() {
   if (!g_boot_wipe) return;
   config_wipe();
-  show_message("Settings erased. Restarting...");
+  show_message("Settings erased", "Restarting\u2026");
   backlight_set_duty(g_brightness.start_duty());
   delay(1000);
   ESP.restart();
@@ -433,7 +386,7 @@ void check_boot_wipe() {
 void check_boot_wipe() {
   pinMode(kBootPin, INPUT_PULLUP);
   if (digitalRead(kBootPin) != LOW) return;
-  show_message("Keep holding BOOT to reset settings...");
+  show_message("Keep holding BOOT", "for 3 s to erase the settings");
   backlight_set_duty(g_brightness.start_duty());
   const uint32_t start = millis();
   while (millis() - start < kWipeHoldMs) {
@@ -441,7 +394,7 @@ void check_boot_wipe() {
     delay(20);
   }
   config_wipe();
-  show_message("Settings erased. Restarting...");
+  show_message("Settings erased", "Restarting\u2026");
   delay(1000);
   ESP.restart();
 }
@@ -511,6 +464,7 @@ void setup() {
     portal_server().on("/touch", HTTP_GET, handle_touch_debug);
     portal_server().on("/dark", HTTP_POST, handle_dark);
     ui_init(&g_state, send_event);
+    refresh_boot_status();  // the boot screen's version and first stage, before the first frame
     voice_begin(g_cfg, NS_FIRMWARE_VERSION);
     if (voice_enabled()) voice_ui_init(&g_voice, send_voice, g_cfg.voice_tile == "mute");
     g_ui_active = true;
@@ -586,7 +540,7 @@ void loop() {
       last_refresh = now;
       refresh_clock();
       if (!g_blank.blanked()) {  // no redraws behind the black; unblank_panel() catches up
-        refresh_status_line();
+        refresh_boot_status();
         ui_set_offline(!net_mqtt_connected());
       }
     }

@@ -138,14 +138,14 @@ void build_main(lv_obj_t* scr, const Thermo& t) {
   // Status line: what it is doing now, and the room temperature.
   std::string status = thermo_status(t);
   if (!t.current.empty()) status += (status.empty() ? "" : "  ·  ") + t.current;
-  lv_obj_t* st = ui_label(scr, ui_font_medium(S(24)), theme_text(), status.c_str());
+  lv_obj_t* st = ui_label(scr, ui_font_medium(S(24)), theme_text_dim(), status.c_str());
   lv_obj_set_width(st, S(L.status.w));
   lv_obj_set_style_text_align(st, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_pos(st, X(L.status.x), S(L.status.y + 4));
 
   // The setpoint(s), dimmed while off.
   if (g_target2 < 0) {
-    g_value[0] = ui_label(scr, ui_font(S(72)), theme_text(), "");
+    g_value[0] = ui_label(scr, ui_font(S(type::kHero)), theme_text(), "");
     lv_obj_set_width(g_value[0], S(L.setpoint.w));
     lv_obj_set_style_text_align(g_value[0], LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_pos(g_value[0], X(L.setpoint.x), S(L.setpoint.y + 20));
@@ -162,9 +162,11 @@ void build_main(lv_obj_t* scr, const Thermo& t) {
   show_values();
 
   lv_obj_t* minus = button_at(scr, L.minus, step_cb, reinterpret_cast<void*>(static_cast<intptr_t>(-1)));
-  lv_obj_center(ui_icon(minus, S(56), mdi::kMinus, theme_text()));
+  lv_obj_set_style_radius(minus, S(radius::kTile) * 2, 0);
+  lv_obj_center(ui_icon(minus, S(52), mdi::kMinus, theme_accent()));
   lv_obj_t* plus = button_at(scr, L.plus, step_cb, reinterpret_cast<void*>(static_cast<intptr_t>(1)));
-  lv_obj_center(ui_icon(plus, S(56), mdi::kPlus, theme_text()));
+  lv_obj_set_style_radius(plus, S(radius::kTile) * 2, 0);
+  lv_obj_center(ui_icon(plus, S(52), mdi::kPlus, theme_accent()));
 
   // On/Off: off sets hvac_mode off; on resumes the last mode this panel saw (or cool, else the first non-off one).
   const bool can_turn_on = !thermo_resume_mode(t.modes, "").empty();
@@ -179,11 +181,11 @@ void build_main(lv_obj_t* scr, const Thermo& t) {
   }
   ui_icon(pw, S(36), mdi::kPower, g_off ? theme_text_dim() : (am ? mode_color(*am) : theme_text()));
   ui_label(pw, ui_font_medium(S(24)), theme_text(), g_off ? "Turn on" : "Turn off");
-  if (g_off && !can_turn_on) lv_obj_remove_flag(pw, LV_OBJ_FLAG_CLICKABLE);
+  if (g_off && !can_turn_on) set_button_disabled(pw);
 
   // Mode: the current mode, opening the mode screen.
   lv_obj_t* md = button_at(scr, L.mode, open_modes_cb, nullptr);
-  lv_obj_t* cap = ui_label(md, ui_font(S(16)), theme_text_dim(), "Mode");
+  lv_obj_t* cap = ui_label(md, ui_font(S(type::kCaption)), theme_text_faint(), "Mode");
   lv_obj_align(cap, LV_ALIGN_TOP_MID, 0, S(10));
   const std::string cur = am != nullptr ? hvac_mode_label(am->mode) : std::string("--");
   lv_obj_t* val = ui_label(md, ui_font_medium(S(26)), theme_text(), cur.c_str());

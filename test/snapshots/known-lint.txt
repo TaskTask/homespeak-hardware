@@ -1,11 +1,2 @@
 # Lint problems tools/render/snapshots.py accepts, one per line, exactly as it prints them (without "lint: ").
 # Each is a real layout problem waiting for a fix; remove the line when it is fixed.
-#
-# The screensaver draws a 12-hour time ("10:58 PM", timeFormat '%-I:%M %p') as one 96 px label, which runs
-# under the current-weather icon and temperature. The home page splits off the AM/PM; the screensaver does not.
-sunton-4.3 screensaver: covered: "10:58 PM" at 61,6 612x189 under icon U+F0597 at 580,21 120x120
-sunton-4.3 screensaver: covered: "10:58 PM" at 61,6 612x189 under "51°C" at 594,141 91x55
-crowpanel-7 screensaver: covered: "10:58 PM" at 61,6 612x189 under icon U+F0597 at 580,21 120x120
-crowpanel-7 screensaver: covered: "10:58 PM" at 61,6 612x189 under "51°C" at 594,141 91x55
-waveshare-7b screensaver: covered: "10:58 PM" at 88,7 764x237 under icon U+F0597 at 736,26 150x150
-waveshare-7b screensaver: covered: "10:58 PM" at 88,7 764x237 under "51°C" at 755,176 111x68

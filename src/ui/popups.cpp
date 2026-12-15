@@ -60,11 +60,13 @@ lv_obj_t* slider_row(lv_obj_t* scr, int x, int y, int w, const std::string& titl
   lv_slider_set_range(sl, 0, 100);
   lv_slider_set_value(sl, value < 0 ? 0 : value, LV_ANIM_OFF);
   lv_obj_set_ext_click_area(sl, S(18));
-  lv_obj_set_style_bg_color(sl, theme_surface(), LV_PART_MAIN);
+  lv_obj_set_style_bg_color(sl, theme_line(), LV_PART_MAIN);
   lv_obj_set_style_bg_opa(sl, LV_OPA_COVER, LV_PART_MAIN);
   lv_obj_set_style_bg_color(sl, theme_accent(), LV_PART_INDICATOR);
   lv_obj_set_style_bg_color(sl, theme_text(), LV_PART_KNOB);
-  lv_obj_set_style_pad_all(sl, S(6), LV_PART_KNOB);
+  lv_obj_set_style_border_color(sl, theme_accent(), LV_PART_KNOB);
+  lv_obj_set_style_border_width(sl, S(3), LV_PART_KNOB);
+  lv_obj_set_style_pad_all(sl, S(7), LV_PART_KNOB);
   lv_obj_add_event_cb(sl, slider_release_cb, LV_EVENT_RELEASED, const_cast<char*>(action(entity, act)));
   if (v != nullptr) lv_obj_add_event_cb(sl, slider_label_cb, LV_EVENT_VALUE_CHANGED, v);
   return sl;
@@ -72,8 +74,8 @@ lv_obj_t* slider_row(lv_obj_t* scr, int x, int y, int w, const std::string& titl
 
 lv_obj_t* icon_button(lv_obj_t* scr, int x, int y, int w, int h, uint32_t icon, bool enabled, const char* user) {
   lv_obj_t* b = make_button(scr, x, y, w, h, action_cb, user);
-  lv_obj_center(ui_icon(b, S(32), icon, enabled ? theme_text() : lv_color_make(0x60, 0x60, 0x60)));
-  if (!enabled) lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_center(ui_icon(b, S(32), icon, enabled ? theme_text() : theme_text_faint()));
+  if (!enabled) set_button_disabled(b);
   return b;
 }
 
@@ -153,11 +155,16 @@ void build_popup_light(lv_obj_t* scr) {
   build_popup_bar(scr, name.empty() ? "Light" : name, "popupLight");
 
   // Power button. Everything starts at kBodyTop, under the header's dead band.
-  const lv_color_t on_color = lv_color_make(0xFF, 0xC1, 0x07);
+  const lv_color_t on_color = theme_accent();
   const int power_eu = p.color_enabled ? 120 : 130;  // with colour, two sliders go under it
   lv_obj_t* power = make_button(scr, X(14), S(kBodyTop), S(power_eu), S(power_eu), action_cb,
                                 action(p.entity, "OnOff", p.on ? "0" : "1"));
-  lv_obj_center(ui_icon(power, S(72), 0xF0335 /* lightbulb */, p.on ? on_color : theme_text_dim()));
+  lv_obj_set_style_radius(power, S(radius::kTile), 0);
+  if (p.on) {
+    lv_obj_set_style_bg_color(power, lv_color_mix(on_color, theme_surface(), LV_OPA_20), 0);
+    lv_obj_set_style_border_color(power, lv_color_mix(on_color, theme_surface(), LV_OPA_50), 0);
+  }
+  lv_obj_center(ui_icon(power, S(72), 0xF0335 /* lightbulb */, p.on ? on_color : theme_text_faint()));
   lv_obj_t* state_l = ui_label(scr, ui_font(S(18)), theme_text_dim(), p.on ? "On" : "Off");
   lv_obj_align_to(state_l, power, LV_ALIGN_OUT_BOTTOM_MID, 0, S(8));
 
@@ -229,7 +236,7 @@ std::string g_notify_id;
 void build_notify(lv_obj_t* scr) {
   const Notify& n = state().notify();
   build_popup_bar(scr, "", "popupNotify");
-  lv_obj_t* h = ui_label(scr, ui_font_medium(S(26)), rgb565_to_lv(n.heading_color), n.heading.c_str());
+  lv_obj_t* h = ui_label(scr, ui_font_medium(S(type::kHeadline)), rgb565_to_lv(n.heading_color), n.heading.c_str());
   lv_obj_set_width(h, S(kEuWidth - 40));
   lv_obj_set_style_text_align(h, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_align(h, LV_ALIGN_TOP_MID, 0, S(kBodyTop));
@@ -247,7 +254,12 @@ void build_notify(lv_obj_t* scr) {
   for (int k = 0; k < 2; ++k) {
     if (labels[k]->empty()) continue;
     lv_obj_t* b = make_button(scr, x, S(240), S(170), S(60), action_cb, action(n.id, "notifyAction", kVals[k]));
-    lv_obj_center(ui_label(b, ui_font_medium(S(20)), theme_text(), labels[k]->c_str()));
+    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
+    // The last button is the main action (the add-on puts "yes" or the only choice there).
+    const bool primary = k == 1 || labels[1]->empty();
+    if (primary) set_button_primary(b);
+    lv_obj_center(ui_label(b, ui_font_medium(S(type::kBody)), primary ? theme_on_accent() : theme_text(),
+                           labels[k]->c_str()));
     x += S(190);
   }
   if (n.id != g_notify_id) {

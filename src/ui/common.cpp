@@ -44,19 +44,32 @@ void nav_hit_cb(lv_event_t* e) {
 }  // namespace
 
 lv_obj_t* make_button(lv_obj_t* parent, int x, int y, int w, int h, lv_event_cb_t cb, const void* user) {
-  lv_obj_t* b = lv_obj_create(parent);
-  lv_obj_remove_style_all(b);
-  lv_obj_set_pos(b, x, y);
-  lv_obj_set_size(b, w, h);
-  lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_t* b = ui_surface(parent, x, y, w, h, S(radius::kButton));
   lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_set_style_radius(b, S(10), 0);
-  lv_obj_set_style_bg_color(b, theme_surface(), 0);
-  lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(b, lv_color_make(0x50, 0x55, 0x5A), LV_STATE_PRESSED);
-  lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_STATE_PRESSED);
+  ui_pressable(b);
   if (cb != nullptr) lv_obj_add_event_cb(b, cb, LV_EVENT_SHORT_CLICKED, const_cast<void*>(user));
   return b;
+}
+
+void set_button_disabled(lv_obj_t* b) {
+  lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_style_bg_color(b, theme_bg(), 0);
+}
+
+void set_button_primary(lv_obj_t* b) {
+  lv_obj_set_style_bg_color(b, theme_accent(), 0);
+  lv_obj_set_style_border_color(b, theme_accent(), 0);
+  lv_obj_set_style_bg_color(b, lv_color_mix(theme_accent(), theme_bg(), LV_OPA_70), LV_STATE_PRESSED);
+}
+
+lv_obj_t* icon_chip(lv_obj_t* parent, int px, uint32_t icon, lv_color_t color, bool lit) {
+  lv_obj_t* chip = ui_box(parent, 0, 0, px, px);
+  lv_obj_set_style_radius(chip, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_color(chip, lit ? lv_color_mix(color, theme_surface(), LV_OPA_20) : theme_line(), 0);
+  lv_obj_set_style_bg_opa(chip, LV_OPA_COVER, 0);
+  lv_obj_remove_flag(chip, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_center(ui_icon(chip, px * 6 / 10, icon, color));
+  return chip;
 }
 
 lv_obj_t* make_nav_tile(lv_obj_t* scr, bool left, uint32_t icon, lv_color_t color, lv_event_cb_t cb, const void* user) {
@@ -80,14 +93,15 @@ lv_obj_t* make_nav_tile(lv_obj_t* scr, bool left, uint32_t icon, lv_color_t colo
   lv_obj_add_event_cb(hit, nav_hit_cb, LV_EVENT_PRESSED, tile);
   lv_obj_add_event_cb(hit, nav_hit_cb, LV_EVENT_RELEASED, tile);
   lv_obj_add_event_cb(hit, nav_hit_cb, LV_EVENT_PRESS_LOST, tile);
-  lv_obj_center(ui_icon(tile, S(32), icon, color));
+  lv_obj_set_style_radius(tile, S(radius::kTile), 0);
+  lv_obj_center(ui_icon(tile, S(30), icon, color));
   note_nav_hit(hit);
   return tile;
 }
 
 lv_obj_t* make_title(lv_obj_t* scr, const std::string& title) {
   note_header(title);
-  const lv_font_t* font = ui_font_medium(S(22));
+  const lv_font_t* font = ui_font_medium(S(type::kTitle));
   lv_obj_t* t = ui_label(scr, font, theme_text(), title.c_str());
   lv_obj_set_width(t, S(320));
   lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_DOTS);

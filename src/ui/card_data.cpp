@@ -19,13 +19,13 @@ namespace {
 
 namespace dl = data_layout;
 
-// Status colours (the same in the add-on's mockups and docs).
-lv_color_t c_good() { return lv_color_hex(0x0AAC23); }
-lv_color_t c_warn() { return lv_color_hex(0xFBB315); }
-lv_color_t c_serious() { return lv_color_hex(0xF18A59); }
-lv_color_t c_critical() { return lv_color_hex(0xDC3C3D); }
-lv_color_t c_faint() { return lv_color_hex(0x6E706E); }
-lv_color_t c_grid() { return lv_color_hex(0x3C3F3C); }
+// Status colours: the theme's (ui/theme.h; "classic" has the add-on's mockup colours).
+lv_color_t c_good() { return theme_ok(); }
+lv_color_t c_warn() { return theme_warn(); }
+lv_color_t c_serious() { return theme_serious(); }
+lv_color_t c_critical() { return theme_bad(); }
+lv_color_t c_faint() { return theme_text_faint(); }
+lv_color_t c_grid() { return theme_line(); }
 
 constexpr uint32_t kCheckCircle = 0xF05E0;
 constexpr uint32_t kAlertCircle = 0xF0028;

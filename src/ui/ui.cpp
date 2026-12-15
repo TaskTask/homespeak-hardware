@@ -19,8 +19,6 @@ uint32_t g_built_rev = 0;
 uint32_t g_clock_rev = 0;
 std::string g_built_page;
 lv_obj_t* g_offline = nullptr;
-lv_obj_t* g_status = nullptr;
-std::string g_status_text;
 // The screen identity (page and title) and when it appeared; a rebuild of the same screen keeps it.
 std::string g_screen_key;
 std::string g_building_title;
@@ -67,19 +65,14 @@ void gesture_cb(lv_event_t*) {
   }
 }
 
-void build_startup(lv_obj_t* scr) {
-  lv_obj_t* t = ui_label(scr, ui_font_medium(S(28)), theme_text(), "Waiting for Home Assistant");
-  lv_obj_align(t, LV_ALIGN_CENTER, 0, -S(20));
-  g_status = ui_label(scr, ui_font(S(16)), theme_text_dim(), g_status_text.c_str());
-  lv_obj_align(g_status, LV_ALIGN_CENTER, 0, S(24));
-}
-
 void build_unsupported(lv_obj_t* scr) {
   const CardList& l = g_st->list();
   ui::build_title_bar(scr, l.title, l.prev, l.next);
   std::string msg = g_st->page() + " is not supported on this panel yet";
-  lv_obj_t* t = ui_label(scr, ui_font(S(18)), theme_text_dim(), msg.c_str());
-  lv_obj_align(t, LV_ALIGN_CENTER, 0, S(10));
+  lv_obj_t* i = ui_icon(scr, S(44), mdi::kAlertCircle, theme_text_faint());
+  lv_obj_align(i, LV_ALIGN_CENTER, 0, -S(14));
+  lv_obj_t* t = ui_label(scr, ui_font(S(type::kLabel)), theme_text_dim(), msg.c_str());
+  lv_obj_align_to(t, i, LV_ALIGN_OUT_BOTTOM_MID, 0, S(10));
 }
 
 void rebuild() {
@@ -99,7 +92,6 @@ void rebuild() {
   if (page != "cardDoorbell") ui::doorbell_page_left();
   g_building = true;
   g_keep_next.clear();
-  g_status = nullptr;
   g_nav_hits.clear();
   g_building_header = false;
   g_building_title.clear();
@@ -122,7 +114,7 @@ void rebuild() {
   } else if (page.rfind("card", 0) == 0) {
     build_unsupported(scr);
   } else {
-    build_startup(scr);
+    ui::build_boot(scr);
   }
   g_building = false;
   // The home/back touch areas win over anything the page drew near them.
@@ -187,8 +179,16 @@ void ui_init(PanelState* state, UiSend send) {
   lv_indev_t* indev = lv_indev_get_next(nullptr);
   if (indev != nullptr) lv_indev_set_long_press_time(indev, 600);
 
-  g_offline = ui_icon(lv_layer_top(), S(22), mdi::kCloudOff, lv_color_make(0xF4, 0x43, 0x36));
-  lv_obj_align(g_offline, LV_ALIGN_TOP_RIGHT, -8, 4);
+  // Offline (no MQTT): a small badge in the top right corner, outside the layout grid.
+  g_offline = ui_box(lv_layer_top(), 0, 0, S(30), S(30));
+  lv_obj_set_style_radius(g_offline, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_color(g_offline, lv_color_mix(theme_bad(), lv_color_black(), LV_OPA_30), 0);
+  lv_obj_set_style_bg_opa(g_offline, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_color(g_offline, theme_bad(), 0);
+  lv_obj_set_style_border_width(g_offline, 1, 0);
+  lv_obj_remove_flag(g_offline, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_center(ui_icon(g_offline, S(18), mdi::kCloudOff, theme_bad()));
+  lv_obj_align(g_offline, LV_ALIGN_TOP_RIGHT, -6, 6);
   lv_obj_add_flag(g_offline, LV_OBJ_FLAG_HIDDEN);
   rebuild();
 }
@@ -198,7 +198,8 @@ void render(uint32_t now_ms, bool even_under_finger) {
   if (g_st == nullptr) return;
   const bool changed = g_force || g_st->revision() != g_built_rev;
   const bool new_page = g_st->page() != g_built_page;
-  if (changed && (g_st->ready() || !g_built) && (new_page || g_force || even_under_finger || !touch_down())) {
+  // Before the add-on's first page only a forced rebuild (the boot screen's stage row changing) redraws.
+  if (changed && (g_st->ready() || !g_built || g_force) && (new_page || g_force || even_under_finger || !touch_down())) {
     rebuild();
   } else if (g_st->clock_revision() != g_clock_rev) {
     g_clock_rev = g_st->clock_revision();
@@ -228,10 +229,4 @@ void ui_set_offline(bool offline) {
   } else {
     lv_obj_add_flag(g_offline, LV_OBJ_FLAG_HIDDEN);
   }
-}
-
-void ui_set_status_line(const std::string& text) {
-  if (text == g_status_text) return;
-  g_status_text = text;
-  if (g_status != nullptr) lv_label_set_text(g_status, text.c_str());
 }

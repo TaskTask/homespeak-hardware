@@ -58,7 +58,7 @@ fi
 
 # The UI and the parts of core it uses (not the voice client or the OTA guard: no network or flash here).
 SOURCES=(src/ui/card_data.cpp src/ui/card_list.cpp src/ui/common.cpp src/ui/doorbell.cpp src/ui/popups.cpp src/ui/screensaver.cpp
-         src/ui/theme.cpp src/ui/thermo.cpp src/ui/ui.cpp tools/render/lint.cpp tools/web/web_main.cpp)
+         src/ui/system_screens.cpp src/ui/theme.cpp src/ui/thermo.cpp src/ui/ui.cpp tools/render/lint.cpp tools/web/web_main.cpp)
 for f in "$ROOT"/src/core/*.cpp; do
   case "$(basename "$f")" in voice_state.cpp | ota_guard.cpp) continue ;; esac
   SOURCES+=("src/core/$(basename "$f")")
@@ -76,8 +76,9 @@ for geometry in 800x480 1024x600; do
 done
 
 cp "$WEB/nightstand-ui.js" "$DIST/"
-cp "$ROOT/assets/roboto_regular.ttf" "$ROOT/assets/roboto_medium.ttf" "$ROOT/assets/mdi.ttf" "$ROOT/assets/mdi_subset.ttf" "$DIST/fonts/"
-cp "$ROOT/assets/LICENSE-mdi.txt" "$ROOT/assets/LICENSE-roboto.txt" "$DIST/fonts/"
+cp "$ROOT/assets/roboto_regular.ttf" "$ROOT/assets/roboto_medium.ttf" "$ROOT/assets/mdi.ttf" "$ROOT/assets/mdi_subset.ttf" \
+   "$ROOT/assets/brand_wordmark.ttf" "$DIST/fonts/"
+cp "$ROOT/assets/LICENSE-mdi.txt" "$ROOT/assets/LICENSE-roboto.txt" "$ROOT/assets/LICENSE-nunito.txt" "$DIST/fonts/"
 
 COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
 DIRTY=false

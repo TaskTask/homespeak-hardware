@@ -1,0 +1,4 @@
+# One round for mem.txt: the boot and setup screens, then every page type.
+@reset
+@include tools/render/boot.txt
+@include tools/render/pages.txt

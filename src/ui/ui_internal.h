@@ -35,10 +35,17 @@ lv_obj_t* make_title(lv_obj_t* scr, const std::string& title);
 // Name of the card item with this entity id (for popup titles), or "".
 std::string item_name(const std::string& entity);
 
-// A rounded, clickable button. `user` is passed to cb as event user data.
+// A rounded, clickable button: a surface with the pressed look. `user` is passed to cb as event user data.
 lv_obj_t* make_button(lv_obj_t* parent, int x, int y, int w, int h, lv_event_cb_t cb, const void* user);
+// A button that cannot be pressed (drawn flat on the background), and the one primary action (filled accent).
+void set_button_disabled(lv_obj_t* b);
+void set_button_primary(lv_obj_t* b);
+// An icon on a round chip `px` across: tinted with the icon's colour when `lit` (an entity that is on), else
+// the quiet hairline colour. Not clickable.
+lv_obj_t* icon_chip(lv_obj_t* parent, int px, uint32_t icon, lv_color_t color, bool lit);
 
 // Page builders. `scr` is a fresh, empty screen.
+void build_boot(lv_obj_t* scr);  // ui/system_screens.cpp: the startup page
 void build_screensaver(lv_obj_t* scr);
 void update_screensaver_clock();
 void build_card_list(lv_obj_t* scr);

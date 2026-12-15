@@ -144,14 +144,17 @@ class Screen {
 export async function createScreen(board) {
   const info = BOARDS[board];
   if (!info) throw new Error(`Unknown board ${board}`);
-  const [{ default: factory }, regular, medium, icons] = await Promise.all([
+  const [{ default: factory }, regular, medium, icons, brand] = await Promise.all([
     import(new URL(`nightstand-ui-${info.geometry}.mjs`, base).href),
     fetchBytes("fonts/roboto_regular.ttf"),
     fetchBytes("fonts/roboto_medium.ttf"),
     fetchBytes(`fonts/${info.icons}`),
+    // Optional: a copy of the build from before the wordmark font draws it in Roboto Medium instead.
+    fetchBytes("fonts/brand_wordmark.ttf").catch(() => null),
   ]);
   const module = await factory();
-  [regular, medium, icons].forEach((bytes, face) => {
+  [regular, medium, icons, brand].forEach((bytes, face) => {
+    if (!bytes) return;
     const ptr = module._malloc(bytes.length);  // kept for the life of the screen: the fonts read from it
     module.HEAPU8.set(bytes, ptr);
     module._ns_set_font(face, ptr, bytes.length);

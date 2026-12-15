@@ -1,0 +1,17 @@
+# The firmware's own screens: the boot screen through its stages, the setup portal, finish setup and a message.
+# Drawn by tools/render/snapshots.py with the desktop render only (the browser build shows the add-on's pages).
+# Addresses are from the documentation range (RFC 5737), names are made up.
+@boot version=v1.4.0-12-g5642a85 board=sunton-4.3 panel=bedroom ssid=HomeNet wifi=0 mqtt=0
+@shot boot-wifi.ppm
+@boot version=v1.4.0-12-g5642a85 board=sunton-4.3 panel=bedroom ssid=HomeNet ip=192.0.2.24 wifi=1 mqtt=0 voice=0
+@shot boot-server.ppm
+@boot version=v1.4.0-12-g5642a85 board=sunton-4.3 panel=bedroom ssid=HomeNet ip=192.0.2.24 wifi=1 mqtt=1 voice=1
+@shot boot-home-assistant.ppm
+@setup nightstand-3F2A k7mq-x4tp-92hd
+@shot setup-portal.ppm
+@finish HomeNet
+@shot setup-joining.ppm
+@finish HomeNet 192.0.2.24
+@shot setup-finish.ppm
+@message Settings erased|Restarting…
+@shot message.ppm

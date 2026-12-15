@@ -1,5 +1,6 @@
 // Screensaver: clock, date, current weather and the forecast row. A tap on it is handled
 // before the UI (TouchGate) and sends bExit.
+#include "core/clock_source.h"
 #include "ui/ui_internal.h"
 
 namespace ui {
@@ -7,6 +8,7 @@ namespace ui {
 namespace {
 
 lv_obj_t* g_time = nullptr;
+lv_obj_t* g_ampm = nullptr;  // AM/PM, small beside the clock (as on the home page); empty for a 24-hour clock
 lv_obj_t* g_extra = nullptr;
 lv_obj_t* g_date = nullptr;
 
@@ -25,16 +27,28 @@ lv_obj_t* column(lv_obj_t* parent, int x, int y, int w, int h) {
   return c;
 }
 
+// "10:58 PM" as a large "10:58" with a small "PM" at its baseline, then the add-on's extra text after it.
+void set_time(const Screensaver& s) {
+  std::string main, ampm;
+  split_ampm(s.time, &main, &ampm);
+  lv_label_set_text(g_time, main.c_str());
+  lv_label_set_text(g_ampm, ampm.c_str());
+  lv_obj_align_to(g_ampm, g_time, LV_ALIGN_OUT_RIGHT_BOTTOM, S(6), -S(18));
+  lv_label_set_text(g_extra, s.time_extra.c_str());
+  lv_obj_align_to(g_extra, ampm.empty() ? g_time : g_ampm, LV_ALIGN_OUT_RIGHT_BOTTOM, S(6), ampm.empty() ? -S(18) : 0);
+}
+
 }  // namespace
 
 void build_screensaver(lv_obj_t* scr) {
   const Screensaver& s = state().screensaver();
 
-  g_time = ui_label(scr, ui_font(S(96)), theme_text(), s.time.c_str());
+  g_time = ui_label(scr, ui_font(S(type::kDisplay)), theme_text(), "");
   lv_obj_set_pos(g_time, X(14), S(4));
-  g_extra = ui_label(scr, ui_font(S(20)), theme_text_dim(), s.time_extra.c_str());
-  lv_obj_align_to(g_extra, g_time, LV_ALIGN_OUT_RIGHT_BOTTOM, S(6), -S(18));
-  g_date = ui_label(scr, ui_font(S(26)), theme_text_dim(), s.date.c_str());
+  g_ampm = ui_label(scr, ui_font_medium(S(26)), theme_text_dim(), "");
+  g_extra = ui_label(scr, ui_font(S(20)), theme_text_dim(), "");
+  set_time(s);
+  g_date = ui_label(scr, ui_font(S(26)), theme_accent(), s.date.c_str());
   lv_obj_set_pos(g_date, X(18), S(122));
 
   // Status icons (screensaver statusIcon1/2) in the top corners.
@@ -55,7 +69,7 @@ void build_screensaver(lv_obj_t* scr) {
   if (n == 0) return;
   const int col_w = kEuWidth / static_cast<int>(n);
   lv_obj_t* rule = ui_box(scr, X(10), S(180), S(kEuWidth - 20), 2);
-  lv_obj_set_style_bg_color(rule, theme_surface(), 0);
+  lv_obj_set_style_bg_color(rule, theme_line(), 0);
   lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
   for (size_t k = 0; k < n; ++k) {
     const WeatherSlot& w = s.weather[k + 1];
@@ -68,11 +82,7 @@ void build_screensaver(lv_obj_t* scr) {
 
 void update_screensaver_clock() {
   const Screensaver& s = state().screensaver();
-  if (g_time != nullptr) lv_label_set_text(g_time, s.time.c_str());
-  if (g_extra != nullptr) {
-    lv_label_set_text(g_extra, s.time_extra.c_str());
-    lv_obj_align_to(g_extra, g_time, LV_ALIGN_OUT_RIGHT_BOTTOM, S(6), -S(18));
-  }
+  if (g_time != nullptr && g_ampm != nullptr && g_extra != nullptr) set_time(s);
   if (g_date != nullptr) lv_label_set_text(g_date, s.date.c_str());
 }
 

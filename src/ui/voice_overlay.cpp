@@ -50,7 +50,7 @@ lv_obj_t* g_tile_name = nullptr;
 lv_obj_t* g_tile_info = nullptr;
 bool g_tile_dirty = false;
 bool g_mute_tile = false;  // the tile is a Mute button, not the sleep sound
-lv_color_t mute_red() { return lv_color_make(0xF4, 0x43, 0x36); }  // the header's mute mark
+lv_color_t mute_red() { return theme_bad(); }  // the header's mute mark
 lv_obj_t* g_popup = nullptr;
 std::string g_popup_sig;
 std::deque<std::string> g_popup_ids;  // event user data for the popup's buttons (outlives page rebuilds)
@@ -167,7 +167,7 @@ void build_bar() {
   take_touches(g_scroll);
 
   g_heard = wrapped_label(g_scroll, ui_font(S(18)), theme_text_dim());
-  g_notice = wrapped_label(g_scroll, ui_font_medium(S(20)), lv_color_make(0xFF, 0xB3, 0x00));
+  g_notice = wrapped_label(g_scroll, ui_font_medium(S(20)), theme_warn());
   g_reply = wrapped_label(g_scroll, ui_font_medium(S(22)), theme_text());
   g_recipe = lv_obj_create(g_scroll);
   lv_obj_remove_style_all(g_recipe);

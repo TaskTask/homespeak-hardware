@@ -83,25 +83,49 @@ void action_cb(lv_event_t* e) {
 
 lv_color_t icon_color(const Item& it) { return rgb565_to_lv(it.color); }
 
+// The item's icon; for one the add-on sent without an icon, or with one the font lacks, one for its type, so a
+// tile never shows an empty chip. 0 when the add-on sent text in its place.
+uint32_t item_icon(const Item& it) {
+  if (ui_has_icon(it.icon)) return it.icon;
+  if (it.icon == 0 && !it.icon_text.empty()) return 0;
+  if (it.type == "light") return 0xF0335;    // lightbulb
+  if (it.type == "switch") return 0xF0427;   // power-socket
+  if (it.type == "fan") return 0xF0210;      // fan
+  if (it.type == "shutter") return 0xF111C;  // window-shutter
+  if (it.type == "button") return 0xF12A8;   // gesture-tap-button
+  if (it.type == "timer") return 0xF051B;    // timer-outline
+  return 0;
+}
+
 // ---- grid ----
 
-// A tile filling the EU rect (x, y, w, h).
+// An entity that reads as on: a light, switch or fan whose value is 1. Its tile and chip take its icon colour.
+bool lit(const Item& it) {
+  return (it.type == "light" || it.type == "switch" || it.type == "fan") && it.value == "1";
+}
+
+// A tile filling the EU rect (x, y, w, h): the icon on a round chip over the name.
 void build_tile_rect(lv_obj_t* scr, const Item& it, const Rect& t) {
   lv_obj_t* b = make_button(scr, X(t.x), S(t.y), S(t.w), S(t.h), nullptr, nullptr);
+  lv_obj_set_style_radius(b, S(radius::kTile), 0);
   const Ref* r = ref(it);
   attach(b, r, press_cb, LV_EVENT_SHORT_CLICKED);
   attach(b, r, long_press_cb, LV_EVENT_LONG_PRESSED);
   attach(b, r, free_ref_cb, LV_EVENT_DELETE);
   lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_row(b, S(2), 0);
-  if (it.icon != 0) {
-    ui_icon(b, S(52), it.icon, icon_color(it));
+  lv_obj_set_style_pad_row(b, S(space::k2), 0);
+  const bool on = lit(it);
+  if (on) lv_obj_set_style_border_color(b, lv_color_mix(icon_color(it), theme_surface(), LV_OPA_40), 0);
+  const int chip = std::min(S(60), S(t.h) - S(40));
+  if (item_icon(it) != 0) {
+    icon_chip(b, chip, item_icon(it), icon_color(it), on);
   } else {
-    ui_label(b, ui_font_medium(S(30)), icon_color(it), it.icon_text.c_str());
+    lv_obj_t* c = icon_chip(b, chip, 0, icon_color(it), on);
+    lv_obj_center(ui_label(c, ui_font_medium(S(26)), icon_color(it), it.icon_text.c_str()));
   }
-  lv_obj_t* n = ui_label(b, ui_font(S(18)), theme_text(), it.name.c_str());
-  lv_obj_set_width(n, S(t.w - 8));
+  lv_obj_t* n = ui_label(b, ui_font_medium(S(type::kLabel)), on ? theme_text() : theme_text_dim(), it.name.c_str());
+  lv_obj_set_size(n, S(t.w - 12), lv_font_get_line_height(ui_font_medium(S(type::kLabel))));
   lv_label_set_long_mode(n, LV_LABEL_LONG_MODE_DOTS);
   lv_obj_set_style_text_align(n, LV_TEXT_ALIGN_CENTER, 0);
 }
@@ -174,11 +198,11 @@ void set_home_time(const std::string& time) {
 
 void build_home(lv_obj_t* scr, const CardList& l) {
   const Screensaver& s = state().screensaver();
-  g_home_time = ui_label(scr, ui_font(S(96)), theme_text(), "");
-  g_home_ampm = ui_label(scr, ui_font(S(28)), theme_text_dim(), "");
+  g_home_time = ui_label(scr, ui_font(S(type::kDisplay)), theme_text(), "");
+  g_home_ampm = ui_label(scr, ui_font_medium(S(26)), theme_text_dim(), "");
   g_home_clock_limit = kDisplayWidth;
   set_home_time(s.time);
-  g_home_date = ui_label(scr, ui_font(S(24)), theme_text_dim(), s.date.c_str());
+  g_home_date = ui_label(scr, ui_font(S(24)), theme_accent(), s.date.c_str());
   lv_obj_align(g_home_date, LV_ALIGN_TOP_MID, 0, S(132));
   lv_obj_add_event_cb(g_home_time, clear_on_delete_cb, LV_EVENT_DELETE, &g_home_time);
   lv_obj_add_event_cb(g_home_ampm, clear_on_delete_cb, LV_EVENT_DELETE, &g_home_ampm);
@@ -234,9 +258,9 @@ void cover_button(lv_obj_t* parent, const Item& it, const std::vector<std::strin
   if (icon == 0) return;
   const bool enabled = f[3 + k] == "enable";
   lv_obj_t* b = small_button(parent, x, y, w, h, it.entity, kActions[k]);
-  lv_obj_t* i = ui_icon(b, icon_px, icon, enabled ? theme_text() : lv_color_make(0x60, 0x60, 0x60));
+  lv_obj_t* i = ui_icon(b, icon_px, icon, enabled ? theme_text() : theme_text_faint());
   lv_obj_center(i);
-  if (!enabled) lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICKABLE);
+  if (!enabled) set_button_disabled(b);
 }
 
 void build_shutter_controls(lv_obj_t* row, const Item& it, const CoverRow& layout) {
@@ -264,21 +288,24 @@ void build_row(lv_obj_t* scr, const Item& it, int index, int rh) {
     lv_obj_add_flag(label_area, LV_OBJ_FLAG_CLICKABLE);
     attach(label_area, r, detail_cb, LV_EVENT_SHORT_CLICKED);
   }
-  lv_obj_t* icon = ui_icon(label_area, S(32), it.icon, icon_color(it));
+  lv_obj_t* icon = icon_chip(label_area, S(38), item_icon(it), icon_color(it), lit(it));
   lv_obj_align(icon, LV_ALIGN_LEFT_MID, 0, 0);
-  if (it.icon == 0 && !it.icon_text.empty()) lv_label_set_text(icon, "");
-  lv_obj_t* name = ui_label(label_area, ui_font(S(20)), theme_text(), it.name.c_str());
-  lv_obj_set_width(name, S(shutter ? cover.label_w - 46 : 220));
+  lv_obj_t* name = ui_label(label_area, ui_font(S(type::kBody)), theme_text(), it.name.c_str());
+  lv_obj_set_width(name, S(shutter ? cover.label_w - 50 : 216));
   lv_label_set_long_mode(name, LV_LABEL_LONG_MODE_DOTS);
-  lv_obj_align(name, LV_ALIGN_LEFT_MID, S(46), 0);
+  lv_obj_align(name, LV_ALIGN_LEFT_MID, S(50), 0);
 
   const int right = S(kEuWidth - 20);
   if (it.type == "light" || it.type == "switch" || it.type == "fan") {
     lv_obj_t* sw = lv_switch_create(row);
     lv_obj_set_size(sw, S(62), S(32));
     lv_obj_align(sw, LV_ALIGN_RIGHT_MID, -S(4), 0);
-    lv_obj_set_style_bg_color(sw, theme_surface(), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(sw, theme_line(), LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(sw, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_set_style_bg_color(sw, theme_accent(), LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_color(sw, theme_text_dim(), LV_PART_KNOB);
+    lv_obj_set_style_bg_color(sw, theme_on_accent(), LV_PART_KNOB | LV_STATE_CHECKED);
+    lv_obj_set_style_pad_all(sw, -S(3), LV_PART_KNOB);
     if (it.value == "1") lv_obj_add_state(sw, LV_STATE_CHECKED);
     attach(sw, r, toggle_cb, LV_EVENT_VALUE_CHANGED);
   } else if (it.type == "shutter") {
@@ -286,6 +313,7 @@ void build_row(lv_obj_t* scr, const Item& it, int index, int rh) {
   } else if (it.type == "button" || it.type == "input_sel") {
     lv_obj_t* b = small_button(row, right - S(110), (row_h - S(40)) / 2, S(110), S(40), it.entity, "button");
     lv_obj_t* t = ui_label(b, ui_font_medium(S(17)), theme_accent(), it.value.c_str());
+    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
     lv_obj_center(t);
   } else if (it.type == "text" || it.type == "number" || it.type == "timer") {
     std::string v = it.value;

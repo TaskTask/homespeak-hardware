@@ -5,7 +5,8 @@
 //
 // C API (all exported with a leading underscore by Emscripten):
 //   ns_width(), ns_height()          the panel size this build draws
-//   ns_set_font(face, ptr, size)     0 Roboto Regular, 1 Roboto Medium, 2 MDI; ptr from malloc, kept
+//   ns_set_font(face, ptr, size)     0 Roboto Regular, 1 Roboto Medium, 2 MDI, 3 the Homespeak wordmark;
+//                                    ptr from malloc, kept
 //   ns_init()                        after the fonts: starts LVGL and shows the startup page
 //   ns_reset()                       forgets everything the add-on sent (a fresh boot)
 //   ns_feed(payload)                 one add-on payload, e.g. "pageType~cardGrid"
@@ -96,7 +97,7 @@ EMSCRIPTEN_KEEPALIVE int ns_width() { return kDisplayWidth; }
 EMSCRIPTEN_KEEPALIVE int ns_height() { return kDisplayHeight; }
 
 EMSCRIPTEN_KEEPALIVE void ns_set_font(int face, const uint8_t* data, int size) {
-  if (face < 0 || face > 2 || data == nullptr || size <= 0) return;
+  if (face < 0 || face > 3 || data == nullptr || size <= 0) return;
   theme_set_font_data(static_cast<FontFace>(face), data, static_cast<size_t>(size));
 }
 

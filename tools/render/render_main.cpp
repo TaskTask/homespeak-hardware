@@ -13,8 +13,15 @@
 //   @voice <json>           a message from the voice server to the screen (nightstand-voice docs/protocol.md):
 //                           the voice overlay (a turn, a held reply, a recipe) is drawn over the page
 //   @wait <ms>              the clock moves on (a turn's linger, a held reply)
+//   @boot <key=value> ...   the boot screen's status (ui_set_boot_status): wifi=0|1 mqtt=0|1 voice=-1|0|1
+//                           version= board= panel= ssid= ip= (values without spaces)
+//   @setup <ssid> <pass>    the setup portal screen;  @finish <ssid> [<ip>]  the finish-setup screen
+//   @message <title>|<detail>  a full-screen message;  @theme <id>  the theme pages are drawn with
 // Every shot is checked for text that does not show in full (lint.h); --strict makes any such problem fail.
 #include <cstdio>
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
@@ -28,6 +35,7 @@
 #include "board/mode_store.h"
 #include "core/screen.h"
 #include "lint.h"
+#include "ui/theme.h"
 #include "ui/ui.h"
 #include "ui/ui_internal.h"
 #include "ui/voice_overlay.h"
@@ -43,6 +51,7 @@ NS_INCBIN(_binary_assets_mdi_ttf, "mdi.ttf");
 #endif
 NS_INCBIN(_binary_assets_roboto_regular_ttf, "roboto_regular.ttf");
 NS_INCBIN(_binary_assets_roboto_medium_ttf, "roboto_medium.ttf");
+NS_INCBIN(_binary_assets_brand_wordmark_ttf, "brand_wordmark.ttf");
 
 // The climate page's mode memory lives in the board's NVS.
 std::string mode_store_get(const std::string&) { return ""; }
@@ -56,6 +65,7 @@ bool g_voice_on = false;
 
 std::vector<uint16_t> g_fb(kDisplayWidth* kDisplayHeight);
 uint32_t g_ms = 0;
+std::string g_version = "dev";  // the last @boot version=, for @setup and @finish
 
 void flush_cb(lv_display_t* disp, const lv_area_t* area, uint8_t* px) {
   const auto* src = reinterpret_cast<const uint16_t*>(px);
@@ -137,6 +147,64 @@ bool run_line(Run& r, const std::string& line, int depth) {
     if (!g_voice.apply(line.substr(7), g_ms)) std::printf("%s: ignored (nothing shown changes)\n", line.c_str());
     voice_ui_render(g_ms);
     step(5);
+    return true;
+  }
+  if (line.rfind("@boot", 0) == 0) {
+    BootStatus b;
+    size_t pos = 5;
+    while (pos < line.size()) {
+      const size_t sp = line.find(' ', pos + 1);
+      const std::string kv = line.substr(pos + 1, sp == std::string::npos ? std::string::npos : sp - pos - 1);
+      pos = sp == std::string::npos ? line.size() : sp;
+      const size_t eq = kv.find('=');
+      if (eq == std::string::npos) continue;
+      const std::string k = kv.substr(0, eq), v = kv.substr(eq + 1);
+      if (k == "wifi") b.wifi = v == "1";
+      if (k == "mqtt") b.mqtt = v == "1";
+      if (k == "voice") b.voice = std::atoi(v.c_str());
+      if (k == "version") b.version = g_version = v;
+      if (k == "board") b.board = v;
+      if (k == "panel") b.panel = v;
+      if (k == "ssid") b.wifi_ssid = v;
+      if (k == "ip") b.ip = v;
+    }
+    ui_set_boot_status(b);
+    ui_render_now(g_ms);
+    step(5);
+    return true;
+  }
+  if (line.rfind("@setup ", 0) == 0 || line.rfind("@finish ", 0) == 0) {
+    const bool setup = line[1] == 's';
+    const std::string rest = line.substr(setup ? 7 : 8);
+    const size_t sp = rest.find(' ');
+    const std::string a = rest.substr(0, sp), b = sp == std::string::npos ? "" : rest.substr(sp + 1);
+    if (setup) {
+      ui_show_setup_portal(a, b, g_version);
+    } else {
+      ui_show_finish_setup(a, b, g_version);
+    }
+    step(5);
+    return true;
+  }
+  if (line.rfind("@message ", 0) == 0) {
+    const std::string rest = line.substr(9);
+    const size_t bar = rest.find('|');
+    ui_show_message(rest.substr(0, bar), bar == std::string::npos ? "" : rest.substr(bar + 1));
+    step(5);
+    return true;
+  }
+  if (line.rfind("@theme ", 0) == 0) {
+    if (!theme_select(line.substr(7).c_str())) std::fprintf(stderr, "%s: no such theme\n", line.c_str());
+    ui::request_rebuild();
+    ui_render_now(g_ms);
+    step(5);
+    return true;
+  }
+  if (line.rfind("@mem", 0) == 0) {
+#if defined(__GLIBC__)
+    std::printf("[mem] %s: %zu bytes in use\n", line.size() > 5 ? line.substr(5).c_str() : "",
+                static_cast<size_t>(mallinfo2().uordblks));
+#endif
     return true;
   }
   if (line.rfind("@wait ", 0) == 0) {

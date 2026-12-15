@@ -1,0 +1,24 @@
+# Draws every page type ten times over and logs the heap after each round ("[mem] round N"). The board keeps
+# LVGL's heap in PSRAM and logs internal RAM on every page change ([mem] on the serial log); this is the desktop
+# check that a page change gives back what it took, so the figure stays flat from round to round.
+#   .pio/build/native-render/program tools/render/mem.txt /tmp/mem | grep '^\[mem\]'
+@include tools/render/mem_round.txt
+@mem round 1
+@include tools/render/mem_round.txt
+@mem round 2
+@include tools/render/mem_round.txt
+@mem round 3
+@include tools/render/mem_round.txt
+@mem round 4
+@include tools/render/mem_round.txt
+@mem round 5
+@include tools/render/mem_round.txt
+@mem round 6
+@include tools/render/mem_round.txt
+@mem round 7
+@include tools/render/mem_round.txt
+@mem round 8
+@include tools/render/mem_round.txt
+@mem round 9
+@include tools/render/mem_round.txt
+@mem round 10

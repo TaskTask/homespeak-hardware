@@ -161,7 +161,7 @@ void build_doorbell(lv_obj_t* scr) {
   lv_obj_set_style_pad_column(pill, S(8), 0);
   lv_obj_set_flex_flow(pill, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(pill, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  ui_icon(pill, S(22), kDoorbell, lv_color_white());
+  ui_icon(pill, S(22), kDoorbell, theme_accent());
   const std::string caption = d.caption.empty() ? std::string("Doorbell") : d.caption;
   lv_obj_t* text = ui_label(pill, ui_font_medium(S(20)), lv_color_white(), keep(caption));
   lv_label_set_long_mode(text, LV_LABEL_LONG_MODE_DOTS);
