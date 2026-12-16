@@ -367,7 +367,12 @@ pass), so a truncated message changes nothing.
 - A gap in `seq`, or a message that does not parse, gets `resync` from the screen and a full `state` from the
   server.
 - Doorbell frames keep their own ack (`frameAck`, as today). A frame goes out in chunks of 8 KB or less, so voice
-  messages are not stuck behind a 60 KB frame on the shared link.
+  messages are not stuck behind a 60 KB frame on the shared link. The server sends the next frame only after the
+  screen's `frameAck` (5 s timeout for a lost ack), and re-encodes frames to about 20 KB.
+- On a weak Wi-Fi link a frame can take many seconds to arrive, and whatever the server sends after it waits
+  behind it (voice_dev, RSSI about -75, 2026-12-16: a quarter of its 1400-byte packets lost, 40 KB in about 20 s).
+  So the screen calls its link dead only when nothing at all has come from the server for 45 s
+  (`core/link_liveness.h`, a ping every 15 s), not when one pong is 5 s late, and the server allows a screen 60 s.
 
 ### 3.6 Versions and fallback
 

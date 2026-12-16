@@ -14,6 +14,7 @@
 #include <mutex>
 
 #include "board/resolve.h"
+#include "core/link_liveness.h"
 #include "core/voice_state.h"
 
 namespace {
@@ -54,6 +55,7 @@ std::string g_pin;  // 64 lowercase hex digits, for wss://
 // WebSocket's only trust anchor (WiFiClientSecure keeps the pointer, so it lives as long as the task).
 std::string g_ca_pem;
 TaskHandle_t g_task = nullptr;
+LinkLiveness g_live;  // voice task only (on_event runs inside g_ws.loop())
 std::atomic<bool> g_pin_mismatch{false};
 
 std::string hex(const uint8_t* p, size_t n) {
@@ -121,9 +123,11 @@ bool learn_pinned_certificate() {
 }
 
 void on_event(WStype_t type, uint8_t* payload, size_t len) {
+  if (type != WStype_DISCONNECTED && type != WStype_ERROR) g_live.heard(millis());  // a pong, a ping, a message
   switch (type) {
     case WStype_CONNECTED: {
       Serial.printf("[voice] connected (%s)\n", g_tls ? "wss, pinned" : "plain ws");
+      g_live.connected(millis());
       g_up = true;
       // Protocol 1.0: the screen's hello comes first (nightstand-voice docs/protocol.md, "Versions").
       const std::string hello = voice_hello(g_fw, g_screen_p2);
@@ -237,11 +241,21 @@ void voice_task(void*) {
       g_ws.setExtraHeaders(g_auth.c_str());
       g_ws.onEvent(on_event);
       g_ws.setReconnectInterval(5000);
-      g_ws.enableHeartbeat(15000, 5000, 2);
+      // No enableHeartbeat: it closed a slow link whose pong came late behind a doorbell frame. g_live below
+      // pings and calls the link dead only when nothing has come from the server for 45 s (core/link_liveness.h).
       started = true;
     }
     g_ws.loop();
     if (g_up) {
+      const uint32_t now = millis();
+      if (g_live.dead(now)) {
+        Serial.printf("[voice] nothing from the server for %lu s: closing the link\n",
+                      static_cast<unsigned long>(g_live.quiet_ms(now) / 1000));
+        g_ws.disconnect();  // WStype_DISCONNECTED clears g_up; the client reconnects after its interval
+        g_live.connected(now);  // and doesn't close again before then
+      } else if (g_live.ping_due(now)) {
+        g_ws.sendPing();
+      }
       std::deque<std::string> out;
       {
         std::lock_guard<std::mutex> lock(g_mu);

@@ -691,7 +691,9 @@ satellite never sends audio before `turn_start`.
 ### Reconnects
 
 - Both ends treat the link as dead after 30 s without a pong. The device reconnects with backoff: 1 s, 2 s, 4 s …
-  capped at 30 s, plus jitter.
+  capped at 30 s, plus jitter. A screen's link (`/v1/screen`) is dead only after 45 s with nothing from the server
+  (screen side, `core/link_liveness.h`) or 60 s with nothing from the screen (server side): a doorbell frame on a weak
+  link can hold the pong back for 20 s ([protocol-2.md](protocol-2.md)).
 - **A turn never survives a reconnect.** If the link drops mid-turn, the device ends it locally (a short "sorry,
   I lost the connection" clip from flash) and the server discards it.
 - A playing sleep sound and device timers are not touched by a disconnect.
