@@ -134,7 +134,11 @@ void send_event(const std::string& ev) {
 }
 
 // The link the screen is driven over: the voice link on protocol 2, else MQTT.
-bool screen_link_up() { return p2_active() ? voice_link_up() : net_mqtt_connected(); }
+// A screen with no MQTT (paired, or NS_P2_ONLY) has only the voice link, before its first page too.
+bool screen_link_up() {
+  if (p2_active() || !kHasMqtt || g_cfg.mqtt_host.empty()) return voice_link_up();
+  return net_mqtt_connected();
+}
 
 // A screen with no MQTT to fall back to (paired, or an NS_P2_ONLY build) shows its offline page once the link has
 // been down 10 s after a page was drawn: the last page dimmed, "Homespeak unreachable". It keeps reconnecting.

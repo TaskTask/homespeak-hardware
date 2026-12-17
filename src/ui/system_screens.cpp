@@ -2,6 +2,7 @@
 // draws one), the setup portal, "finish setup" for a board with Wi-Fi only, and a full-screen message. Sizes are
 // P() px (laid out for 800x480, scaled to the panel), since these screens are not on the EU grid.
 #include <algorithm>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -101,8 +102,12 @@ void style_stage(Stage& s, StageState st) {
 void boot_refresh() {
   if (g_detail == nullptr) return;
   const std::vector<StageDef> defs = stage_defs(g_boot);
-  if (defs.size() != g_stages.size()) {
-    ui::request_rebuild();  // voice came or went: lay the row out again
+  bool relayout = defs.size() != g_stages.size();  // voice came or went
+  for (size_t k = 0; !relayout && k < defs.size(); ++k) {
+    relayout = std::strcmp(lv_label_get_text(g_stages[k].name), defs[k].name) != 0;  // Home Assistant / Pages
+  }
+  if (relayout) {
+    ui::request_rebuild();  // lay the row out again
     return;
   }
   for (size_t k = 0; k < defs.size(); ++k) style_stage(g_stages[k], defs[k].state);
