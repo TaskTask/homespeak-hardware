@@ -189,13 +189,45 @@ static void test_damaged_pairing() {
   for (int k = 0; k < 4; ++k) {
     PairedServer p = paired();
     if (k == 0) p.url = "ws://10.0.1.175:8765";  // never plain
-    if (k == 1) p.token.clear();
+    if (k == 1) p.token = std::string(129, 'x');  // longer than any token
     if (k == 2) p.pin = "577fea773c74f5fa";  // the short pin is not enough to connect
     if (k == 3) p.pin = "577FEA773C74F5FA9EE89F43B9C62A610663E11D9745D66F7A3F0C8E9BB61578";  // stored lower case only
     TEST_ASSERT_FALSE_MESSAGE(paired_valid(p), std::to_string(k).c_str());
     c.paired = p;
     TEST_ASSERT_EQUAL(static_cast<int>(LinkPlan::Discover), static_cast<int>(link_plan(c)));
   }
+}
+
+static void test_unauthorized() {
+  TEST_ASSERT_TRUE(disconnect_is_unauthorized("WebSocket handshake failed - HTTP 401"));
+  TEST_ASSERT_TRUE(disconnect_is_unauthorized("HTTP 401"));
+  TEST_ASSERT_FALSE(disconnect_is_unauthorized("WebSocket handshake failed - HTTP 404"));
+  TEST_ASSERT_FALSE(disconnect_is_unauthorized("WebSocket handshake failed - HTTP 4010"));
+  TEST_ASSERT_FALSE(disconnect_is_unauthorized("WebSocket handshake failed"));
+  TEST_ASSERT_FALSE(disconnect_is_unauthorized(""));
+}
+
+static void test_pair_again() {
+  // The token was refused and Pair again tapped: the token goes, the server and pin stay.
+  PanelConfig c = wifi_only();
+  c.paired = paired();
+  c.paired.token.clear();
+  TEST_ASSERT_FALSE(paired_valid(c.paired));
+  TEST_ASSERT_TRUE(pair_again_target(c.paired));
+  TEST_ASSERT_EQUAL(static_cast<int>(LinkPlan::PairAgain), static_cast<int>(link_plan(c)));
+  TEST_ASSERT_FALSE(plan_runs_panel(c));
+  TEST_ASSERT_FALSE(voice_link_settings(c).has_value());
+  TEST_ASSERT_TRUE(ota_image_healthy(c, true, false));  // still pairing: Wi-Fi is enough
+  // A typed server still wins over it.
+  c.voice_url = "wss://10.0.0.9:8766";
+  TEST_ASSERT_EQUAL(static_cast<int>(LinkPlan::PairTyped), static_cast<int>(link_plan(c)));
+  // Only a usable server and full pin count; a paired screen with its token is not a pair-again target.
+  PairedServer p = paired();
+  TEST_ASSERT_FALSE(pair_again_target(p));
+  p.token.clear();
+  p.pin = "577fea773c74f5fa";
+  TEST_ASSERT_FALSE(pair_again_target(p));
+  TEST_ASSERT_FALSE(pair_again_target(PairedServer{}));
 }
 
 static void test_health_while_pairing_and_paired() {
@@ -231,6 +263,8 @@ int main(int, char**) {
   RUN_TEST(test_p2_only_has_no_mqtt);
 #endif
   RUN_TEST(test_damaged_pairing);
+  RUN_TEST(test_unauthorized);
+  RUN_TEST(test_pair_again);
   RUN_TEST(test_health_while_pairing_and_paired);
   RUN_TEST(test_form_keeps_pairing);
   return UNITY_END();

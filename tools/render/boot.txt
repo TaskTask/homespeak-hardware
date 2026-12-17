@@ -31,3 +31,5 @@
 @shot pair-expired.ppm
 @pair-problem Homespeak's certificate changed|The server at wss://192.0.2.10:8766 no longer has the certificate this screen paired with (pin 577f ea77 3c74 f5fa). It won't connect until it is paired again. If you didn't replace Homespeak's certificate, check before pairing.|Pair again
 @shot pair-cert-changed.ppm
+@pair-problem Removed from Homespeak|Homespeak no longer accepts this screen (nightstand-a1b2c3): its token was revoked or the device was removed on the Devices page. Pair again to get a new one: the screen pairs only with the same server (pin 577f ea77 3c74 f5fa).|Pair again
+@shot pair-removed.ppm

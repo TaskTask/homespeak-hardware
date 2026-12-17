@@ -105,6 +105,7 @@ task) and `src/main.cpp` (what the screen shows, and saving the result).
 | Paired (token and pin from Homespeak in NVS) | Paired | The panel runs on the paired link. |
 | MQTT host and panel name set, no voice | None | MQTT only (protocol 1.0), as before. Never discovers or pairs. |
 | Voice server URL typed, no token | PairTyped | Pair with that server. |
+| A kept server and pin, no token (Pair again after a refused token) | PairAgain | Pair again with that server, only with that certificate. |
 | Only Wi-Fi and the admin password | Discover | Browse mDNS for Homespeak, then pair. |
 
 **Discovery.** After Wi-Fi is up the pair task browses mDNS for `_homespeak._tcp` (`MDNS.queryService`, about 3 s,
@@ -159,8 +160,14 @@ page) clears the token and pin and restarts into pairing, where the new pin is s
 certificate only changes if its `/data/tls` is lost, so an unexpected change is worth checking before pairing.
 
 **Revoked tokens.** Revoking the token on Homespeak (or removing the device, or pairing the same screen again)
-closes its link with 4004; the screen keeps retrying with the old token and is refused. Use Pair again to get a
-new one.
+closes its link with 4004, and Homespeak answers the reconnect with HTTP 401. Only that definite refusal counts:
+three 401s in a row on the `/v1/screen` handshake (`disconnect_is_unauthorized` in `core/pairing.h`; the WebSocket
+library doesn't pass the 4004 close code on, so the 401 that follows is what the screen sees). Timeouts, resets and
+TLS errors never do. The screen then stops the panel and shows **Removed from Homespeak** with **Pair again**, and
+retries only once a minute meanwhile. Pair again drops the token but keeps the server's address, name and full pin
+(plan PairAgain): the screen pairs again only with that certificate, shows its code, and one approval on the
+Devices page brings it back. **Forget the server and look again** on the settings page drops those too and starts
+from discovery.
 
 **What is never done:** nothing is approved without a person on Homespeak's page (API tokens can't approve); no
 pin is replaced without a tap; the setup portal never shows or keeps the paired token; pairing only runs over
@@ -172,6 +179,7 @@ wss://.
 | ![Pair with Homespeak](../test/snapshots/sunton-4.3/pair-code.png) | The code and pin to compare on the Devices page, and the request's device ID |
 | ![Waiting for pages](../test/snapshots/sunton-4.3/boot-homespeak.png) | Paired and connected, waiting for Homespeak's first page |
 | ![Certificate changed](../test/snapshots/sunton-4.3/pair-cert-changed.png) | A paired screen's server presents another certificate |
+| ![Removed from Homespeak](../test/snapshots/sunton-4.3/pair-removed.png) | Homespeak refused the screen's token (revoked, or the device removed) |
 | ![Offline page](screenshots/offline.png) | A screen with no MQTT, off its link for 10 s |
 
 ## The setup portal and the settings page
@@ -230,4 +238,5 @@ with `[pair]`.
 | Approved without a screen | | The device was approved without its display slot. Remove it on the Devices page and pair again. |
 | Approved under another ID | `paired as <name>` not logged | Homespeak gave the screen a name other than its device ID. Remove it on the Devices page and approve it again under the device ID (a friendly name goes on the device instead). |
 | Homespeak's certificate changed | `doesn't match the pin; not connecting` | See [above](#how-it-works): check, then Pair again. |
+| Removed from Homespeak | `refused this screen's token (HTTP 401, 3 in a row)` | Its token was revoked or the device removed. Pair again, then approve it on the Devices page (same pin as before). |
 | Waiting for Homespeak to send a page… | `[voice] connected` | Homespeak has no `screens/<device ID>.yaml` with `protocol: 2` for this screen yet. |

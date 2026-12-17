@@ -69,7 +69,8 @@ bool g_setup_mode = false;
 bool g_pairing = false;
 // A build without pairing (NS_NO_PAIRING) and no MQTT yet: Wi-Fi only, "finish setup" on the LAN page.
 bool g_wifi_only = false;
-// A paired screen whose server presents another certificate (check_certificate_changed): the panel stops.
+// A paired screen whose server presents another certificate, or refuses its token (check_pairing_stopped): the
+// panel stops and offers to pair again.
 bool g_cert_changed = false;
 Handshake g_handshake;
 ClockSource g_clock;
@@ -591,14 +592,34 @@ void pair_again() {
   config_save_paired(PairedServer{});
   system_restart("pair again");
 }
-bool check_certificate_changed() {
+// Homespeak refused the token (revoked, or the device removed): pair again with the same server, keeping its pin,
+// so the screen pairs only with the certificate it already trusted and it is one approval.
+void pair_again_same_server() {
+  Serial.println("[pair] token refused (tap): pairing again with the same server and pin");
+  PairedServer keep = g_cfg.paired;
+  keep.token.clear();
+  config_save_paired(keep);
+  system_restart("pair again");
+}
+bool check_pairing_stopped() {
   if (g_cert_changed) return true;
-  if (link_plan(g_cfg) != LinkPlan::Paired || !voice_pin_mismatch()) return false;
+  if (link_plan(g_cfg) != LinkPlan::Paired) return false;
+  const bool mismatch = voice_pin_mismatch();
+  if (!mismatch && !voice_token_refused()) return false;
   g_cert_changed = true;
   g_ui_active = false;
   if (g_blank_obj != nullptr) {
     lv_obj_delete(g_blank_obj);
     g_blank_obj = nullptr;
+  }
+  if (!mismatch) {
+    Serial.println("[pair] Homespeak refused this screen's token: it was removed or revoked; offering to pair again");
+    ui_show_pair_problem("Removed from Homespeak",
+                         "Homespeak no longer accepts this screen (" + device_id() + "): its token was revoked or "
+                         "the device was removed on the Devices page. Pair again to get a new one: the screen pairs "
+                         "only with the same server (pin " + short_pin_display(g_cfg.paired.pin) + ").",
+                         "Pair again", pair_again_same_server, NS_FIRMWARE_VERSION);
+    return true;
   }
   Serial.println("[pair] Homespeak's certificate changed: not connecting until this screen is paired again");
   ui_show_pair_problem("Homespeak's certificate changed",
@@ -794,7 +815,7 @@ void loop() {
     if constexpr (kHasPairing) pairing_loop();
     light_sensor_loop(millis());
     update_backlight(millis());
-  } else if (check_certificate_changed()) {
+  } else if (check_pairing_stopped()) {
     net_loop();
     ota_rollback_check(net_wifi_connected());  // the server changed, not this image: rolling back wouldn't help
     light_sensor_loop(millis());

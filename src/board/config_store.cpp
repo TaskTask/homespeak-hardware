@@ -38,7 +38,9 @@ bool config_load(PanelConfig& c) {
   // device ID, so a pairing made under any other name can't work: pair again.
   const std::string old_screen = get(p, "hs_scr");
   p.end();
-  if (!c.paired.token.empty() && !paired_valid(c.paired)) c.paired = PairedServer{};  // damaged: pair again
+  if (!c.paired.token.empty() ? !paired_valid(c.paired) : !pair_again_target(c.paired)) {
+    c.paired = PairedServer{};  // damaged (or nothing): pair from scratch
+  }
   if (!old_screen.empty() && old_screen != device_id()) c.paired = PairedServer{};
   return !validate(c).has_value();
 }

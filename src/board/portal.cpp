@@ -94,6 +94,14 @@ String pairing_html(const PanelConfig& c) {
          "<button type=submit style=\"background:#a33\">Forget pairing and pair again</button></form>";
     return b;
   }
+  if (plan == LinkPlan::PairAgain) {
+    b += "<p>Pairing again with <b>" + esc(c.paired.name) + "</b> at " + esc(c.paired.url) +
+         " (its token was refused), only with certificate pin <code>" + esc(short_pin_display(c.paired.pin)) +
+         "</code>&hellip;: the screen shows a code to approve on Homespeak's Devices page.</p>";
+    b += "<form method=POST action=/unpair onsubmit=\"return confirm('Forget this server too and look for Homespeak "
+         "again?')\"><button type=submit style=\"background:#a33\">Forget the server and look again</button></form>";
+    return b;
+  }
   if (plan == LinkPlan::None) {
     b += "<p class=hint>This screen runs on MQTT (Advanced). To pair it with Homespeak instead, clear the MQTT host "
          "and panel name.</p>";

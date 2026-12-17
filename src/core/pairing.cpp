@@ -117,17 +117,30 @@ PairMessage parse_pair_message(std::string_view json) {
   return m;
 }
 
+bool pair_again_target(const PairedServer& p) {
+  if (!p.token.empty()) return false;
+  PairedServer with_token = p;
+  with_token.token = "x";
+  return paired_valid(with_token);  // the same checks on the address and the full pin
+}
+
 LinkPlan link_plan(const PanelConfig& c) {
   if (!c.voice_url.empty() && !c.voice_token.empty()) return LinkPlan::Typed;
   if (paired_valid(c.paired)) return LinkPlan::Paired;
   if (config_complete(c)) return LinkPlan::None;  // an MQTT screen with no voice link: unchanged
   if (!c.voice_url.empty()) return LinkPlan::PairTyped;
+  if (pair_again_target(c.paired)) return LinkPlan::PairAgain;
   return LinkPlan::Discover;
 }
 
 bool plan_runs_panel(const PanelConfig& c) {
   const LinkPlan p = link_plan(c);
   return config_complete(c) || p == LinkPlan::Typed || p == LinkPlan::Paired;
+}
+
+bool disconnect_is_unauthorized(std::string_view reason) {
+  static constexpr std::string_view kTail = "HTTP 401";
+  return reason.size() >= kTail.size() && reason.substr(reason.size() - kTail.size()) == kTail;
 }
 
 std::string homespeak_url(std::string_view host, uint16_t port) {

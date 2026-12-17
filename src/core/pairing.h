@@ -14,6 +14,7 @@
 #include <string_view>
 
 struct PanelConfig;
+struct PairedServer;
 
 // A _homespeak._tcp advert: the address the screen connects to (a literal IPv4 address), the port (wss://), the
 // first 16 hex digits of the certificate's SHA-256 and the server's name.
@@ -73,11 +74,16 @@ enum class LinkPlan {
   Typed,     // the typed voice server, URL and token (as before pairing existed)
   Paired,    // the server this screen paired with
   PairTyped, // pair with the typed server URL (no token typed)
+  PairAgain, // pair again with the server it was paired with, only with that certificate (its token was refused)
   Discover,  // browse mDNS for Homespeak, then pair
 };
 // A typed URL always wins. A config with MQTT set and no voice link (the lab wall) never discovers or pairs: it runs
 // exactly as before. Pairing is for screens that have no MQTT host and no typed token.
 LinkPlan link_plan(const PanelConfig& c);
+
+// A pairing whose token was dropped (refused by Homespeak, then Pair again) but whose server and pin are kept: the
+// screen pairs again only with that certificate, at that address, so it is one approval on the Devices page.
+bool pair_again_target(const PairedServer& p);
 
 // True when the plan runs the panel UI (a link to draw from, or MQTT); false means the pairing screens.
 bool plan_runs_panel(const PanelConfig& c);
@@ -90,6 +96,11 @@ struct VoiceLinkSettings {
   bool paired = false;
 };
 std::optional<VoiceLinkSettings> voice_link_settings(const PanelConfig& c);
+
+// True when the WebSocket library's disconnect reason is an HTTP 401 answer to the upgrade ("WebSocket handshake
+// failed - HTTP 401", or "HTTP 401"): the server read the token and said no. Timeouts, resets, TLS errors and other
+// statuses are not.
+bool disconnect_is_unauthorized(std::string_view reason);
 
 // "wss://10.0.1.175:8766"
 std::string homespeak_url(std::string_view host, uint16_t port);

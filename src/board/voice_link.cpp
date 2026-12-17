@@ -64,6 +64,10 @@ uint16_t g_stored_port = 0;
 uint32_t g_ignore_adverts_until = 0;
 int g_mismatches = 0;  // in a row, at the stored address
 constexpr int kMismatchesToReport = 3;
+// HTTP 401 on the handshake, in a row: one odd answer (a server starting up) doesn't stop the panel.
+std::atomic<bool> g_token_refused{false};
+int g_refusals = 0;
+constexpr int kRefusalsToReport = 3;
 
 void log_memory(const char* when) {
   Serial.printf("[voice] %s: heap internal %u free (min %u, largest %u), PSRAM %u free\n", when,
@@ -125,6 +129,8 @@ void on_event(WStype_t type, uint8_t* payload, size_t len) {
       Serial.printf("[voice] connected (%s)\n", g_tls ? "wss, pinned" : "plain ws");
       g_live.connected(millis());
       g_up = true;
+      g_refusals = 0;
+      g_token_refused = false;
       // Protocol 1.0: the screen's hello comes first (nightstand-voice docs/protocol.md, "Versions").
       const std::string hello = voice_hello(g_fw, g_screen_p2);
       g_ws.sendTXT(hello.c_str(), hello.size());
@@ -138,6 +144,13 @@ void on_event(WStype_t type, uint8_t* payload, size_t len) {
     }
     case WStype_DISCONNECTED:
       if (g_up) Serial.println("[voice] disconnected");
+      if (payload != nullptr &&
+          disconnect_is_unauthorized(std::string_view(reinterpret_cast<const char*>(payload), len))) {
+        Serial.printf("[voice] Homespeak refused this screen's token (HTTP 401, %d in a row)\n", g_refusals + 1);
+        if (++g_refusals >= kRefusalsToReport && !g_token_refused.exchange(true)) {
+          g_ws.setReconnectInterval(60000);  // it won't change by itself; don't hammer the server
+        }
+      }
       g_up = false;
       {
         std::lock_guard<std::mutex> lock(g_mu);
@@ -330,13 +343,15 @@ void voice_stop_for_restart(uint32_t timeout_ms) {
 
 bool voice_link_up() { return g_up.load(); }
 bool voice_pin_mismatch() { return g_pin_mismatch.load(); }
+bool voice_token_refused() { return g_token_refused.load(); }
 
 std::string voice_status() {
   if (!g_enabled) return "voice off";
   char buf[200];
   snprintf(buf, sizeof(buf), "voice %s://%s:%u %s%s%s; voice task stack %u bytes never used", g_tls ? "wss" : "ws",
            g_host.c_str(), g_port, g_up ? "up" : "down", g_tls ? (g_ca_pem.empty() ? ", pin not yet checked" : ", pinned") : ", plain",
-           g_pin_mismatch ? ", certificate doesn't match the pin" : (g_halt ? ", stopped (protocol)" : ""),
+           g_pin_mismatch ? ", certificate doesn't match the pin"
+                          : (g_token_refused ? ", token refused (HTTP 401)" : (g_halt ? ", stopped (protocol)" : "")),
            g_task ? (unsigned)uxTaskGetStackHighWaterMark(g_task) : 0u);
   return buf;
 }

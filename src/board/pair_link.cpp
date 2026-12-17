@@ -31,7 +31,7 @@ std::string g_ca_pem;          // the pair link's only trust anchor (WebSocketsC
 std::string g_hello;
 // PairTyped: the typed server. g_typed_pin: a pin typed under Advanced (64 hex), for a typed server or for discovery,
 // where only an advert with that pin is taken; empty: trust on first use.
-std::string g_typed_url, g_typed_pin;
+std::string g_typed_url, g_typed_pin, g_typed_name;  // the name: a kept pairing's server (PairAgain)
 std::atomic<PairPhase> g_phase{PairPhase::Searching};
 std::atomic<bool> g_pause{false};
 std::atomic<bool> g_retry{false};
@@ -81,7 +81,7 @@ bool find_server() {
       return false;
     }
     s.port = url->port;
-    s.name = url->host;
+    s.name = g_typed_name.empty() ? url->host : g_typed_name;
     s.typed = true;
     want_pin = g_typed_pin;
   } else {
@@ -173,7 +173,16 @@ void pair_begin(const PanelConfig& cfg, const std::string& hello) {
     const auto pin = normalize_voice_pin(cfg.voice_pin);
     if (pin) g_typed_pin = *pin;
   }
-  if (link_plan(cfg) == LinkPlan::PairTyped) {
+  if (link_plan(cfg) == LinkPlan::PairAgain) {
+    // Its token was refused: the same server and only the same certificate, so the person approving sees the pin
+    // the screen already trusted.
+    g_typed_url = cfg.paired.url;
+    g_typed_pin = cfg.paired.pin;
+    g_typed_name = cfg.paired.name;
+    g_phase = PairPhase::Connecting;
+    Serial.printf("[pair] pairing again with %s at %s, only with pin %s\n", g_typed_name.c_str(), g_typed_url.c_str(),
+                  g_typed_pin.c_str());
+  } else if (link_plan(cfg) == LinkPlan::PairTyped) {
     g_typed_url = cfg.voice_url;
     g_phase = PairPhase::Connecting;
     Serial.printf("[pair] pairing with the typed server %s%s\n", g_typed_url.c_str(),

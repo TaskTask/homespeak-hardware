@@ -30,6 +30,11 @@ bool voice_link_up();
 // The server presented a certificate other than the pinned one (it stays unconnected). For a paired screen this
 // means pairing again (main shows it); it is never re-trusted silently.
 bool voice_pin_mismatch();
+// Homespeak refused this screen's token (HTTP 401 on the /v1/screen handshake, kRefusalsToReport times in a row):
+// it was revoked, or the device removed (a revoke first closes the link with 4004, which the WebSocket library
+// doesn't pass on; the reconnect then gets the 401). Never set by timeouts or network errors. A paired screen then
+// offers to pair again (main shows it).
+bool voice_token_refused();
 // Main task: delivers received messages to on_message, and link up/down changes to on_link.
 void voice_loop(void (*on_message)(std::string_view), void (*on_link)(bool up));
 // Queues a message for the server; dropped while the link is down (a tap must not fire after an outage).
