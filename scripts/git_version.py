@@ -23,4 +23,7 @@ version = detect_version().replace('"', "")
 pioenv = env.subst("$PIOENV")
 if "-test-" in pioenv:
     version += "+" + pioenv.split("-test-", 1)[1]
+# A protocol-2-only build (NS_P2_ONLY, docs/pairing.md) says so too, so /info tells it from the default build.
+if pioenv.endswith("-p2only"):
+    version += "+p2only"
 env.Append(BUILD_FLAGS=[f'-DNS_FIRMWARE_VERSION=\\"{version}\\"'])
