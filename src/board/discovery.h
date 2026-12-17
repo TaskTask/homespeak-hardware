@@ -7,8 +7,9 @@
 #include "core/pairing.h"
 
 // Browses mDNS for _homespeak._tcp (about 3 s). True with the first well-formed advert (core/pairing.h
-// parse_advert) that has an IPv4 address. Starts the mDNS responder on first use.
-bool discover_homespeak(HomespeakAdvert* out);
+// parse_advert) that has an IPv4 address and, if want_pin is given (16 or 64 hex), whose pin it matches. Starts the
+// mDNS responder on first use.
+bool discover_homespeak(HomespeakAdvert* out, const std::string& want_pin = "");
 
 // Connects to addr:port (a literal address) over TLS without checking anything, takes the certificate the server
 // presents and closes again; nothing is sent. sha256_hex gets its SHA-256 (64 lower-case hex digits), pem the

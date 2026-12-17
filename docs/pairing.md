@@ -94,6 +94,20 @@ SHA-256 starts with the advert's `pin` (or equals the typed pin, if one was type
 link, and the token that comes back on it, runs only to that certificate. With no advert pin and no typed pin (a
 typed URL), the screen trusts the certificate it was shown, and the person approving compares its pin.
 
+**Typed pin.** A certificate pin typed under Advanced (all 64 hex digits, from Homespeak's `/healthz` or
+`homespeak voice-server tls`) narrows this: with a typed server the screen pairs only with that certificate, and with
+no server it takes only an advert, and a certificate, with that pin.
+
+**What the pin protects, and what it doesn't.** The advert is unauthenticated, so anything on the screen's network
+can advertise `_homespeak._tcp` with its own pin. Such a server can't get a token from your Homespeak (that needs a
+signed-in person on its Devices page), but it can answer the screen's request itself. That is why the screen shows
+the server's pin, and the Devices page shows Homespeak's: the request you approve must show the same code and pin as
+the screen. A screen that says "Paired" without your approval, or whose pin differs from the Devices page, paired with
+something else: erase it (BOOT for 3 s at power-on) and pair again, this time with the pin typed under Advanced.
+After pairing, an advert can't move a screen to another server: the stored pin decides, an advert that points
+elsewhere is tried and dropped if its certificate doesn't match, and only the stored address presenting another
+certificate (three times in a row) counts as a changed certificate.
+
 **The pair link** (Homespeak's [protocol.md, "Pairing"](https://github.com/rgregg/homespeak/blob/main/docs/protocol.md#pairing)):
 
 1. The screen sends `hello` with `proto`, `hw` (its Wi-Fi MAC), `kind: "display"`, `fw` and a suggested `name`
@@ -109,11 +123,12 @@ typed URL), the screen trusts the certificate it was shown, and the person appro
 
 **After pairing.** The voice link (`board/voice_link.cpp`) connects to `wss://<server>/v1/screen?name=<screen>` with
 `Authorization: Bearer <token>`, accepting only the certificate whose SHA-256 is the stored pin, exactly as a typed
-pin works. Before connecting it browses for the advert once more: if Homespeak moved to another address and the
-advert carries the same pin, it follows; an advert with another pin is ignored.
+pin works. Before connecting it browses for the advert once more: if the advert carries the same pin but another
+address (Homespeak moved), it tries that address; if the certificate there isn't the pinned one, it goes straight back
+to the stored address and ignores adverts for 10 minutes. An advert with another pin is ignored.
 
-**A changed certificate means pairing again.** If the server presents a certificate other than the stored pin, the
-screen does not connect and does not re-trust it. It stops the panel and shows **Homespeak's certificate changed**
+**A changed certificate means pairing again.** If the stored address presents a certificate other than the stored
+pin (three tries in a row, 30 s apart), the screen does not connect and does not re-trust it. It stops the panel and shows **Homespeak's certificate changed**
 with the old pin and a **Pair again** button. Pair again (or **Forget pairing and pair again** on the settings
 page) clears the token and pin and restarts into pairing, where the new pin is shown for comparison. Homespeak's
 certificate only changes if its `/data/tls` is lost, so an unexpected change is worth checking before pairing.

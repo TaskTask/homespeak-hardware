@@ -29,7 +29,9 @@ std::deque<std::string> g_in;  // under g_mu
 PairServer g_server;           // under g_mu
 std::string g_ca_pem;          // the pair link's only trust anchor (WebSocketsClient keeps the pointer)
 std::string g_hello;
-std::string g_typed_url, g_typed_pin;  // PairTyped: the typed server, and its typed pin (empty: trust on first use)
+// PairTyped: the typed server. g_typed_pin: a pin typed under Advanced (64 hex), for a typed server or for discovery,
+// where only an advert with that pin is taken; empty: trust on first use.
+std::string g_typed_url, g_typed_pin;
 std::atomic<PairPhase> g_phase{PairPhase::Searching};
 std::atomic<bool> g_pause{false};
 std::atomic<bool> g_retry{false};
@@ -85,12 +87,12 @@ bool find_server() {
   } else {
     set_phase(PairPhase::Searching);
     HomespeakAdvert a;
-    if (!discover_homespeak(&a)) return false;
+    if (!discover_homespeak(&a, g_typed_pin)) return false;
     Serial.printf("[pair] found \"%s\" at %s:%u, pin %s\n", a.name.c_str(), a.host.c_str(), a.port, a.pin16.c_str());
     s.host = a.host;
     s.port = a.port;
     s.name = a.name;
-    want_pin = a.pin16;
+    want_pin = g_typed_pin.empty() ? a.pin16 : g_typed_pin;  // a typed pin is the stricter check: all 64 digits
   }
   {
     std::lock_guard<std::mutex> lock(g_mu);
@@ -167,17 +169,18 @@ void pair_task(void*) {
 
 void pair_begin(const PanelConfig& cfg, const std::string& hello) {
   g_hello = hello;
+  if (!cfg.voice_pin.empty()) {
+    const auto pin = normalize_voice_pin(cfg.voice_pin);
+    if (pin) g_typed_pin = *pin;
+  }
   if (link_plan(cfg) == LinkPlan::PairTyped) {
     g_typed_url = cfg.voice_url;
-    if (!cfg.voice_pin.empty()) {
-      const auto pin = normalize_voice_pin(cfg.voice_pin);
-      if (pin) g_typed_pin = *pin;
-    }
     g_phase = PairPhase::Connecting;
     Serial.printf("[pair] pairing with the typed server %s%s\n", g_typed_url.c_str(),
                   g_typed_pin.empty() ? " (no pin typed: trust on first use)" : "");
   } else {
-    Serial.println("[pair] looking for Homespeak (_homespeak._tcp over mDNS)");
+    Serial.printf("[pair] looking for Homespeak (_homespeak._tcp over mDNS)%s\n",
+                  g_typed_pin.empty() ? "" : ", only with the typed pin");
   }
   // The TLS handshake needs about 4 KB of stack, the mDNS query little; the stack is in PSRAM like the voice link's.
   if (xTaskCreatePinnedToCoreWithCaps(pair_task, "pair", 8192, nullptr, 1, nullptr, 0,

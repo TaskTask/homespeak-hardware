@@ -58,6 +58,11 @@ TaskHandle_t g_task = nullptr;
 LinkLiveness g_live;  // voice task only (on_event runs inside g_ws.loop())
 std::atomic<bool> g_pin_mismatch{false};
 bool g_paired = false;  // the server this screen paired with: its address may be refreshed from its advert
+std::string g_stored_host;  // the paired (or typed) address, which an advert never replaces for good
+uint16_t g_stored_port = 0;
+uint32_t g_ignore_adverts_until = 0;
+int g_mismatches = 0;  // in a row, at the stored address
+constexpr int kMismatchesToReport = 3;
 
 void log_memory(const char* when) {
   Serial.printf("[voice] %s: heap internal %u free (min %u, largest %u), PSRAM %u free\n", when,
@@ -70,40 +75,46 @@ void log_memory(const char* when) {
 // Connect once without checking, take the certificate the server presents, and keep it (as PEM) only if
 // its SHA-256 is the pin. Nothing is sent on this connection. The WebSocket then accepts only that
 // certificate (mbedTLS with it as the only CA), so the bearer token goes only to the pinned server.
-bool learn_pinned_certificate() {
+// A wrong certificate at an address an advert gave (not the stored one) says nothing about Homespeak: anyone can
+// copy its advert. Only the stored address counts, and for a paired screen only after kMismatchesToReport in a row,
+// so one odd answer doesn't stop the panel.
+bool learn_pinned_certificate(bool from_advert) {
   std::string got, pem;
   if (!fetch_server_certificate(g_addr, g_port, &got, &pem)) {
     Serial.printf("[voice] TLS: can't reach %s:%u (or it sent no certificate)\n", g_host.c_str(), g_port);
     return false;
   }
   if (got != g_pin) {
-    Serial.printf("[voice] TLS: the server's certificate (sha256 %s) doesn't match the pin; not connecting\n",
-                  got.c_str());
-    g_pin_mismatch = true;
+    Serial.printf("[voice] TLS: the certificate at %s:%u (sha256 %s) doesn't match the pin; not connecting\n",
+                  g_host.c_str(), g_port, got.c_str());
+    if (!from_advert && (!g_paired || ++g_mismatches >= kMismatchesToReport)) g_pin_mismatch = true;
     return false;
   }
   g_ca_pem = pem;
+  g_mismatches = 0;
   g_pin_mismatch = false;
   Serial.printf("[voice] TLS: certificate pin sha256 %s matches\n", got.c_str());
   return true;
 }
 
 // A paired screen: find the server's current address from its advert, if the advert names the pinned certificate.
-// The pin still decides: an advert with another pin is ignored, and the stored address is kept.
-void refresh_paired_address() {
+// The pin still decides: an advert with another pin is ignored, and the stored address is kept. True when the
+// address to try now came from the advert (it is checked like any other, and on a mismatch the stored one is tried).
+bool refresh_paired_address() {
+  if (static_cast<int32_t>(millis() - g_ignore_adverts_until) < 0) return false;
   HomespeakAdvert a;
-  if (!discover_homespeak(&a)) return;
+  if (!discover_homespeak(&a)) return false;
   if (g_pin.compare(0, a.pin16.size(), a.pin16) != 0) {
     Serial.printf("[voice] ignoring a Homespeak advert at %s:%u: its pin %s isn't this screen's\n", a.host.c_str(),
                   a.port, a.pin16.c_str());
-    return;
+    return false;
   }
-  if (a.host != g_host || a.port != g_port) {
-    Serial.printf("[voice] Homespeak's advert: now at %s:%u (was %s:%u)\n", a.host.c_str(), a.port, g_host.c_str(),
-                  g_port);
-    g_host = a.host;
-    g_port = a.port;
-  }
+  if (a.host == g_stored_host && a.port == g_stored_port) return false;
+  Serial.printf("[voice] Homespeak's advert says %s:%u (stored %s:%u); trying it\n", a.host.c_str(), a.port,
+                g_stored_host.c_str(), g_stored_port);
+  g_host = a.host;
+  g_port = a.port;
+  return true;
 }
 
 void on_event(WStype_t type, uint8_t* payload, size_t len) {
@@ -202,7 +213,8 @@ void voice_task(void*) {
       continue;
     }
     if (!started) {
-      if (kHasPairing && g_paired && g_tls && g_ca_pem.empty()) refresh_paired_address();
+      bool from_advert = false;
+      if (kHasPairing && g_paired && g_tls && g_ca_pem.empty()) from_advert = refresh_paired_address();
       // A name is resolved here, once per start: the WebSocket client (and the TLS probe) given a name would look
       // it up through Network.hostByName(), which can run lwIP without its core lock (board/resolve.h). With
       // wss:// the certificate is then checked against the address, as with an address in the URL.
@@ -214,7 +226,14 @@ void voice_task(void*) {
       if (g_tls) {
         if (g_ca_pem.empty()) {
           log_memory("before TLS");
-          if (!learn_pinned_certificate()) {
+          if (!learn_pinned_certificate(from_advert)) {
+            if (from_advert) {
+              // Back to the stored address straight away, and no adverts for 10 minutes.
+              g_host = g_stored_host;
+              g_port = g_stored_port;
+              g_ignore_adverts_until = millis() + 600000;
+              continue;
+            }
             vTaskDelay(pdMS_TO_TICKS(30000));  // a wrong pin won't fix itself; don't hammer the server
             continue;
           }
@@ -270,6 +289,8 @@ void voice_begin(const PanelConfig& cfg, const char* fw, bool screen_p2) {
   if (!url) return;
   g_host = url->host;
   g_port = url->port;
+  g_stored_host = g_host;
+  g_stored_port = g_port;
   g_tls = url->tls;
   g_pin = link->pin;
   g_paired = link->paired;

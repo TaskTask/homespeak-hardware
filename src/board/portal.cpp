@@ -167,7 +167,8 @@ String form_html(const String& error) {
   b += "</select>";
   b += "<p class=hint>A typed server always wins over the one found on the network. <b>Server only</b> (no token): "
        "the screen pairs with that server; with a pin it pairs only with that certificate, with none it shows the "
-       "certificate's short pin to compare on Homespeak's Devices page. <b>Server and token</b> (from "
+       "certificate's short pin to compare on Homespeak's Devices page. <b>Pin only</b>: the screen pairs only with a "
+       "Homespeak whose advert and certificate carry that pin. <b>Server and token</b> (from "
        "<code>voice-server token &lt;panel name&gt;</code>, needs the panel name): no pairing; the screen connects "
        "only to a certificate with this SHA-256 (from <code>voice-server tls</code>; colons are fine), blank meaning ";
   b += kVoiceDefaultPin;

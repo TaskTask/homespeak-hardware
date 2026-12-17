@@ -49,6 +49,9 @@ std::optional<std::string> validate(const PanelConfig& c) {
       if (c.voice_token.size() < 16) return "Voice token is required with a voice server (voice-server token NAME)";
     }
   }
+  if (c.voice_url.empty() && !c.voice_pin.empty() && !normalize_voice_pin(c.voice_pin)) {
+    return "Certificate pin must be the server certificate's SHA-256 (64 hex digits, colons allowed)";
+  }
   if (c.voice_token.size() > 128) return "Voice token is longer than 128 characters";
   if (c.voice_pin.size() > 128) return "Voice certificate pin is longer than 128 characters";
   if (c.voice_tile != "sound" && c.voice_tile != "mute") return "Voice home tile must be sound or mute";

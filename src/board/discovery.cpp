@@ -29,9 +29,9 @@ std::string hex(const uint8_t* p, size_t n) {
 
 #if !defined(NS_DISCOVERY)
 // A build without pairing (NS_NO_PAIRING): no mDNS responder linked at all.
-bool discover_homespeak(HomespeakAdvert*) { return false; }
+bool discover_homespeak(HomespeakAdvert*, const std::string&) { return false; }
 #else
-bool discover_homespeak(HomespeakAdvert* out) {
+bool discover_homespeak(HomespeakAdvert* out, const std::string& want_pin) {
   if (!g_mdns_started) {
     uint8_t mac[6];
     esp_read_mac(mac, ESP_MAC_WIFI_STA);
@@ -51,6 +51,11 @@ bool discover_homespeak(HomespeakAdvert* out) {
                                 MDNS.txt(i, "pin").c_str(), MDNS.txt(i, "name").c_str());
     if (!a) {
       Serial.printf("[pair] ignored a _homespeak._tcp advert from %s (v or pin missing)\n", ip.toString().c_str());
+      continue;
+    }
+    if (!want_pin.empty() && want_pin.compare(0, a->pin16.size(), a->pin16) != 0) {
+      Serial.printf("[pair] ignored the advert from %s: its pin %s isn't the one typed\n", ip.toString().c_str(),
+                    a->pin16.c_str());
       continue;
     }
     *out = *a;
