@@ -3,6 +3,33 @@
 #include <optional>
 #include <string>
 
+// The Homespeak server this screen paired with (core/pairing.h), kept in NVS apart from the typed settings. Empty
+// until paired; set only from Homespeak's pair.ok, and cleared by "Pair again" (never replaced silently).
+struct PairedServer {
+  std::string url;     // wss://<address>:<port> it paired over (refreshed from the advert while the pin matches)
+  std::string token;   // the per-device token from pair.ok
+  std::string pin;     // the full certificate pin from pair.ok: 64 lower-case hex digits
+  std::string screen;  // the screen name Homespeak gave it, for /v1/screen?name=
+  std::string name;    // the server's name from its advert ("Homespeak"), for the screens
+};
+// True when every field a paired link needs is present and well-formed.
+bool paired_valid(const PairedServer& p);
+
+// Whether this build has MQTT (protocol 1.0) at all: NS_P2_ONLY leaves it out (docs/pairing.md).
+#if defined(NS_P2_ONLY)
+inline constexpr bool kHasMqtt = false;
+#else
+inline constexpr bool kHasMqtt = true;
+#endif
+
+// Whether this build can find Homespeak (mDNS) and pair with it. NS_NO_PAIRING leaves it out (about 40 KB): the
+// default CrowPanel build (the lab wall, 4 MB flash, protocol 1) has no use for it; its NS_P2_ONLY build pairs.
+#if defined(NS_NO_PAIRING) && !defined(NS_P2_ONLY)
+inline constexpr bool kHasPairing = false;
+#else
+inline constexpr bool kHasPairing = true;
+#endif
+
 // Everything per-device. Nothing here is compiled in; it is set through the portal.
 struct PanelConfig {
   std::string wifi_ssid, wifi_pass, mqtt_host;
@@ -15,6 +42,7 @@ struct PanelConfig {
   std::string voice_token;  // this screen's device token (voice-server token <panel>)
   std::string voice_tile = "sound";  // the home tile right of the clock: "sound" (sleep sound) or "mute"
   std::string voice_pin;    // for wss://: the server certificate's SHA-256; blank = the live server's (kVoiceDefaultPin)
+  PairedServer paired;      // set by pairing, not by the form
 };
 
 // The pin to check for a wss:// voice server: the settings' pin, or the live server's when blank.
@@ -22,17 +50,19 @@ struct PanelConfig {
 std::optional<std::string> voice_pin_for(const PanelConfig& c);
 
 // Returns an error message, or nullopt when the config is usable. Wi-Fi and the admin password are
-// always required; MQTT host and panel name may both be left blank (Wi-Fi only, finished later on the
-// LAN settings page), but if either is set both are, and voice needs the panel name.
+// always required; MQTT host and panel name may both be left blank (the screen then finds Homespeak and pairs,
+// core/pairing.h), but if either is set both are. A voice server with a token needs the panel name; a voice server
+// URL without a token (and without MQTT) is the server to pair with. The paired server is not checked here
+// (config_load drops a damaged one).
 std::optional<std::string> validate(const PanelConfig& c);
 
-// True once MQTT and the panel name are set: the board runs the panel UI. A valid config that is not
-// complete runs Wi-Fi only, serving the (password-protected) LAN settings page until it is finished.
+// True once MQTT and the panel name are set (never in an NS_P2_ONLY build). The panel UI also runs on a paired or
+// typed voice link without MQTT (plan_runs_panel in core/pairing.h).
 bool config_complete(const PanelConfig& c);
 
 // What a fresh OTA image must reach before it is confirmed (core/ota_guard.h holds it there for a minute):
-// MQTT when it is configured, else Wi-Fi (a board that simply has no MQTT settings yet must not roll back);
-// on a voice screen (voice configured) also the voice link.
+// MQTT when it is configured; on a voice screen (voice configured, typed or paired) also the voice link; a board
+// that runs no panel yet (still pairing) only Wi-Fi, so it must not roll back.
 bool ota_image_healthy(const PanelConfig& c, bool wifi_up, bool mqtt_up, bool voice_on = false,
                        bool voice_up = false);
 

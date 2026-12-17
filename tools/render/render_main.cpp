@@ -17,6 +17,9 @@
 //                           version= board= panel= ssid= ip= (values without spaces)
 //   @setup <ssid> <pass>    the setup portal screen;  @finish <ssid> [<ip>]  the finish-setup screen
 //   @message <title>|<detail>  a full-screen message;  @theme <id>  the theme pages are drawn with
+//   @pair-search <server>|<ip>  looking for (or connecting to) Homespeak;  @pair-code <code>|<pin>|<server>
+//   the pairing code and pin;  @pair-problem <title>|<detail>|<button>  a pairing problem with its button
+//   @offline  the offline page over the current page (no MQTT to fall back to)
 // Every shot is checked for text that does not show in full (lint.h); --strict makes any such problem fail.
 #include <cstdio>
 #if defined(__GLIBC__)
@@ -183,6 +186,33 @@ bool run_line(Run& r, const std::string& line, int depth) {
     } else {
       ui_show_finish_setup(a, b, g_version);
     }
+    step(5);
+    return true;
+  }
+  if (line.rfind("@pair-search", 0) == 0) {
+    const std::string rest = line.size() > 13 ? line.substr(13) : "";
+    const size_t bar = rest.find('|');
+    ui_show_pair_search(rest.substr(0, bar), bar == std::string::npos ? "" : rest.substr(bar + 1), g_version);
+    step(5);
+    return true;
+  }
+  if (line.rfind("@pair-code ", 0) == 0) {
+    const std::string rest = line.substr(11);
+    const size_t a = rest.find('|'), b = rest.find('|', a + 1);
+    ui_show_pair_code(rest.substr(0, a), rest.substr(a + 1, b - a - 1), rest.substr(b + 1), g_version);
+    step(5);
+    return true;
+  }
+  if (line.rfind("@pair-problem ", 0) == 0) {
+    const std::string rest = line.substr(14);
+    const size_t a = rest.find('|'), b = rest.find('|', a + 1);
+    ui_show_pair_problem(rest.substr(0, a), rest.substr(a + 1, b - a - 1), b == std::string::npos ? "" : rest.substr(b + 1),
+                         nullptr, g_version);
+    step(5);
+    return true;
+  }
+  if (line == "@offline") {
+    ui_set_offline(true, true);
     step(5);
     return true;
   }

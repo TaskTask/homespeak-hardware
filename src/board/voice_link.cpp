@@ -6,15 +6,15 @@
 #include <WiFi.h>
 #include <esp_heap_caps.h>
 #include <freertos/idf_additions.h>
-#include <mbedtls/base64.h>
-#include <mbedtls/sha256.h>
 
 #include <atomic>
 #include <deque>
 #include <mutex>
 
+#include "board/discovery.h"
 #include "board/resolve.h"
 #include "core/link_liveness.h"
+#include "core/pairing.h"
 #include "core/voice_state.h"
 
 namespace {
@@ -57,16 +57,7 @@ std::string g_ca_pem;
 TaskHandle_t g_task = nullptr;
 LinkLiveness g_live;  // voice task only (on_event runs inside g_ws.loop())
 std::atomic<bool> g_pin_mismatch{false};
-
-std::string hex(const uint8_t* p, size_t n) {
-  static const char* kHex = "0123456789abcdef";
-  std::string out;
-  for (size_t i = 0; i < n; ++i) {
-    out += kHex[p[i] >> 4];
-    out += kHex[p[i] & 15];
-  }
-  return out;
-}
+bool g_paired = false;  // the server this screen paired with: its address may be refreshed from its advert
 
 void log_memory(const char* when) {
   Serial.printf("[voice] %s: heap internal %u free (min %u, largest %u), PSRAM %u free\n", when,
@@ -80,46 +71,39 @@ void log_memory(const char* when) {
 // its SHA-256 is the pin. Nothing is sent on this connection. The WebSocket then accepts only that
 // certificate (mbedTLS with it as the only CA), so the bearer token goes only to the pinned server.
 bool learn_pinned_certificate() {
-  NetworkClientSecure probe;
-  probe.setInsecure();
-  probe.setHandshakeTimeout(15);
-  if (!probe.connect(g_addr.c_str(), g_port)) {
-    Serial.printf("[voice] TLS: can't reach %s:%u\n", g_host.c_str(), g_port);
+  std::string got, pem;
+  if (!fetch_server_certificate(g_addr, g_port, &got, &pem)) {
+    Serial.printf("[voice] TLS: can't reach %s:%u (or it sent no certificate)\n", g_host.c_str(), g_port);
     return false;
   }
-  const mbedtls_x509_crt* crt = probe.getPeerCertificate();
-  if (crt == nullptr || crt->raw.p == nullptr) {
-    probe.stop();
-    Serial.println("[voice] TLS: the server sent no certificate");
-    return false;
-  }
-  uint8_t sum[32];
-  mbedtls_sha256(crt->raw.p, crt->raw.len, sum, 0);
-  const std::string got = hex(sum, sizeof(sum));
   if (got != g_pin) {
-    probe.stop();
     Serial.printf("[voice] TLS: the server's certificate (sha256 %s) doesn't match the pin; not connecting\n",
                   got.c_str());
     g_pin_mismatch = true;
     return false;
   }
-  size_t b64_len = 0;
-  mbedtls_base64_encode(nullptr, 0, &b64_len, crt->raw.p, crt->raw.len);
-  std::string b64(b64_len, '\0');
-  if (mbedtls_base64_encode(reinterpret_cast<unsigned char*>(&b64[0]), b64.size(), &b64_len, crt->raw.p,
-                            crt->raw.len) != 0) {
-    probe.stop();
-    return false;
-  }
-  b64.resize(b64_len);
-  probe.stop();
-  std::string pem = "-----BEGIN CERTIFICATE-----\n";
-  for (size_t i = 0; i < b64.size(); i += 64) pem += b64.substr(i, 64) + "\n";
-  pem += "-----END CERTIFICATE-----\n";
   g_ca_pem = pem;
   g_pin_mismatch = false;
   Serial.printf("[voice] TLS: certificate pin sha256 %s matches\n", got.c_str());
   return true;
+}
+
+// A paired screen: find the server's current address from its advert, if the advert names the pinned certificate.
+// The pin still decides: an advert with another pin is ignored, and the stored address is kept.
+void refresh_paired_address() {
+  HomespeakAdvert a;
+  if (!discover_homespeak(&a)) return;
+  if (g_pin.compare(0, a.pin16.size(), a.pin16) != 0) {
+    Serial.printf("[voice] ignoring a Homespeak advert at %s:%u: its pin %s isn't this screen's\n", a.host.c_str(),
+                  a.port, a.pin16.c_str());
+    return;
+  }
+  if (a.host != g_host || a.port != g_port) {
+    Serial.printf("[voice] Homespeak's advert: now at %s:%u (was %s:%u)\n", a.host.c_str(), a.port, g_host.c_str(),
+                  g_port);
+    g_host = a.host;
+    g_port = a.port;
+  }
 }
 
 void on_event(WStype_t type, uint8_t* payload, size_t len) {
@@ -218,6 +202,7 @@ void voice_task(void*) {
       continue;
     }
     if (!started) {
+      if (kHasPairing && g_paired && g_tls && g_ca_pem.empty()) refresh_paired_address();
       // A name is resolved here, once per start: the WebSocket client (and the TLS probe) given a name would look
       // it up through Network.hostByName(), which can run lwIP without its core lock (board/resolve.h). With
       // wss:// the certificate is then checked against the address, as with an address in the URL.
@@ -276,24 +261,20 @@ void voice_task(void*) {
 }  // namespace
 
 void voice_begin(const PanelConfig& cfg, const char* fw, bool screen_p2) {
-  const auto url = parse_voice_url(cfg.voice_url);
-  if (!url || cfg.voice_token.empty()) {
-    if (!cfg.voice_url.empty()) Serial.println("[voice] bad voice server URL; voice off");
+  const auto link = voice_link_settings(cfg);
+  if (!link) {
+    if (!cfg.voice_url.empty() && !cfg.voice_token.empty()) Serial.println("[voice] bad voice server settings; voice off");
     return;
   }
+  const auto url = parse_voice_url(link->url);
+  if (!url) return;
   g_host = url->host;
   g_port = url->port;
   g_tls = url->tls;
-  if (g_tls) {
-    const auto pin = voice_pin_for(cfg);
-    if (!pin) {
-      Serial.println("[voice] bad certificate pin; voice off");
-      return;
-    }
-    g_pin = *pin;
-  }
-  g_path = "/v1/screen?name=" + cfg.panel;
-  g_auth = "Authorization: Bearer " + cfg.voice_token;
+  g_pin = link->pin;
+  g_paired = link->paired;
+  g_path = "/v1/screen?name=" + link->screen;
+  g_auth = "Authorization: Bearer " + link->token;
   g_fw = fw;
   if (screen_p2) {
     g_bin_in = static_cast<BinMsg*>(heap_caps_calloc(kMaxBinIn, sizeof(BinMsg), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
@@ -301,7 +282,8 @@ void voice_begin(const PanelConfig& cfg, const char* fw, bool screen_p2) {
   }
   g_enabled = true;
   Serial.printf("[voice] server %s://%s:%u as %s%s%s\n", g_tls ? "wss" : "ws", g_host.c_str(), g_port,
-                cfg.panel.c_str(), g_tls ? ", certificate pin sha256 " : " (plain, not encrypted)",
+                link->screen.c_str(), g_tls ? (g_paired ? ", paired, certificate pin sha256 " : ", certificate pin sha256 ")
+                                            : " (plain, not encrypted)",
                 g_tls ? g_pin.c_str() : "");
   // The TLS handshake (P-384 ECDSA) needs more stack than plain ws:// (6 KB): voice_dev used 3.8 KB, so 8 KB.
   // The stack is in PSRAM: internal RAM is what Wi-Fi and lwIP run out of on wss:// (this task never writes
@@ -325,6 +307,7 @@ void voice_stop_for_restart(uint32_t timeout_ms) {
 }
 
 bool voice_link_up() { return g_up.load(); }
+bool voice_pin_mismatch() { return g_pin_mismatch.load(); }
 
 std::string voice_status() {
   if (!g_enabled) return "voice off";

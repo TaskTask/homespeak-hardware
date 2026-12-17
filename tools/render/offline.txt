@@ -1,0 +1,8 @@
+# The offline page (docs/pairing.md): a screen with no MQTT to fall back to, off its Homespeak link. Drawn for the
+# docs only, not a snapshot: the dimmed page under the banner is covered on purpose, which the lint would report.
+pageType~cardGrid
+entityUpd~Bedroom~delete~~~~~~delete~~~~~~light~iid.sg8XG2AMR2~~17299~Left Lamp~0~light~iid.4KNJFZloCy~~17299~Right Lamp~0~light~iid.YdRpvtCteV~~17299~Room Lights~0~switch~iid.V0GIPHvClF~~65222~Tree~1
+time~10:58 PM~
+date~Wednesday, December 30
+@offline
+@shot offline.ppm

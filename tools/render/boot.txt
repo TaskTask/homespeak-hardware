@@ -1,4 +1,5 @@
-# The firmware's own screens: the boot screen through its stages, the setup portal, finish setup and a message.
+# The firmware's own screens: the boot screen through its stages, the setup portal, finish setup, pairing with
+# Homespeak (docs/pairing.md) and a message.
 # Drawn by tools/render/snapshots.py with the desktop render only (the browser build shows the add-on's pages).
 # Addresses are from the documentation range (RFC 5737), names are made up.
 @boot version=v1.4.0-12-g5642a85 board=sunton-4.3 panel=bedroom ssid=HomeNet wifi=0 mqtt=0
@@ -15,3 +16,13 @@
 @shot setup-finish.ppm
 @message Settings erased|Restarting…
 @shot message.ppm
+@pair-search |192.0.2.24
+@shot pair-search.ppm
+@pair-search Homespeak|192.0.2.24
+@shot pair-connecting.ppm
+@pair-code 482913|577f ea77 3c74 f5fa|Homespeak (192.0.2.10)
+@shot pair-code.ppm
+@pair-problem The request expired|Nobody approved it within 10 minutes.|Try again
+@shot pair-expired.ppm
+@pair-problem Homespeak's certificate changed|The server at wss://192.0.2.10:8766 no longer has the certificate this screen paired with (pin 577f ea77 3c74 f5fa). It won't connect until it is paired again. If you didn't replace Homespeak's certificate, check before pairing.|Pair again
+@shot pair-cert-changed.ppm

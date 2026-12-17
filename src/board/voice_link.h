@@ -8,10 +8,12 @@
 
 #include "core/panel_config.h"
 
-// Starts the link task if cfg.voice_url is set. Connects as wss://host:port/v1/screen?name=<panel> (or
-// ws:// for a plain URL) with the voice token as a Bearer token, sends hello{proto, fw} first, and
+// Starts the link task if the config has a voice link: the typed server and token, or else the server this screen
+// paired with (core/pairing.h voice_link_settings). Connects as wss://host:port/v1/screen?name=<panel or paired
+// screen> (or ws:// for a plain URL) with the token as a Bearer token, sends hello{proto, fw} first, and
 // reconnects every 5 s while down. For wss:// only the certificate whose SHA-256 is the pin is accepted
-// (voice_pin_for), checked in the handshake before the token is sent.
+// (voice_pin_for, or the paired pin), checked in the handshake before the token is sent. A paired screen first looks
+// for Homespeak's advert and follows it to a new address if the advert carries the same pin.
 // screen_p2: the screen also speaks screen protocol 2 (core/p2.h) on this link: the hello says so, and binary
 // frames are passed both ways (voice_poll_binary, voice_send_binary).
 void voice_begin(const PanelConfig& cfg, const char* fw, bool screen_p2 = false);
@@ -25,6 +27,9 @@ bool voice_enabled();
 // the restart hanging until the RTC watchdog reset the board (rst:0x10 RTCWDT_RTC_RST, docs/ota-rollback.md).
 void voice_stop_for_restart(uint32_t timeout_ms = 1500);
 bool voice_link_up();
+// The server presented a certificate other than the pinned one (it stays unconnected). For a paired screen this
+// means pairing again (main shows it); it is never re-trusted silently.
+bool voice_pin_mismatch();
 // Main task: delivers received messages to on_message, and link up/down changes to on_link.
 void voice_loop(void (*on_message)(std::string_view), void (*on_link)(bool up));
 // Queues a message for the server; dropped while the link is down (a tap must not fire after an outage).

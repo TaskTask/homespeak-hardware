@@ -222,11 +222,36 @@ bool ui_header_shown() { return g_header; }
 
 uint32_t ui_screen_shown_ms() { return g_screen_ms; }
 
-void ui_set_offline(bool offline) {
+void ui_set_offline(bool offline, bool banner) {
   if (g_offline == nullptr) return;
   if (offline) {
     lv_obj_remove_flag(g_offline, LV_OBJ_FLAG_HIDDEN);
   } else {
     lv_obj_add_flag(g_offline, LV_OBJ_FLAG_HIDDEN);
   }
+  // The offline page of a screen with no MQTT to fall back to: the last page dimmed under a line saying so. Not
+  // clickable, so touches still reach the page (they are dropped while the link is down).
+  static lv_obj_t* dim = nullptr;
+  const bool show = offline && banner;
+  if (show == (dim != nullptr)) return;
+  if (!show) {
+    lv_obj_delete(dim);
+    dim = nullptr;
+    return;
+  }
+  dim = ui_box(lv_layer_top(), 0, 0, kDisplayWidth, kDisplayHeight);
+  lv_obj_set_style_bg_color(dim, lv_color_black(), 0);
+  lv_obj_set_style_bg_opa(dim, LV_OPA_50, 0);
+  lv_obj_remove_flag(dim, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_t* pill = ui_box(dim, 0, 0, S(420), S(52));
+  lv_obj_set_style_radius(pill, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_color(pill, theme_surface(), 0);
+  lv_obj_set_style_bg_opa(pill, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_color(pill, theme_bad(), 0);
+  lv_obj_set_style_border_width(pill, 1, 0);
+  lv_obj_remove_flag(pill, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_align(pill, LV_ALIGN_BOTTOM_MID, 0, -S(24));
+  lv_obj_t* t = ui_label(pill, ui_font_medium(S(20)), theme_text(), "Homespeak unreachable · reconnecting");
+  lv_obj_center(t);
+  lv_obj_move_foreground(g_offline);
 }

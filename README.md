@@ -36,6 +36,15 @@ The pages are laid out once and scale to either panel. Pins, backlight, light-se
 and the 7B's bring-up checklist are in [docs/boards.md](docs/boards.md). Each board needs its own image, by USB or
 OTA.
 
+## Pairing with Homespeak
+
+A new screen needs only Wi-Fi and an admin password. It then finds Homespeak on the network by itself (mDNS,
+`_homespeak._tcp`), shows a 6-digit code and the server's certificate pin, and is approved on Homespeak's Devices
+page, which gives it its own token. The pin is checked on first contact and kept: a changed certificate stops the
+screen and asks for pairing again, never re-trusted silently. A server typed under Advanced still wins, and screens
+set up with MQTT or typed voice settings run as before. How it works, and a step-by-step "flash and pair a new
+screen" guide: [docs/pairing.md](docs/pairing.md).
+
 ## Doorbell page
 
 When a doorbell rings, the add-on can switch a screen to its doorbell camera: full screen, with a small caption
@@ -52,15 +61,19 @@ deltas keyed by slot, as CBOR in binary frames on the voice link (about 0.3 KB a
 6.8 KB). The firmware side is built; screens with a voice link announce it (`p2`), and nothing changes until
 Homespeak's screen engine speaks it for a screen. 1.0 over MQTT stays the fallback (after 60 s without the voice
 link) and is unchanged for every other screen and the NSPanel. Design, measurements and the exact wire format:
-[docs/protocol-2.md](docs/protocol-2.md).
+[docs/protocol-2.md](docs/protocol-2.md). A paired screen with no MQTT host, and the protocol-2-only builds
+(`NS_P2_ONLY`: `nightstand-p2only`, `nightstand-7b-p2only`, `crowpanel-7-p2only`, with no MQTT client at all), have no
+fallback: off the link they show the last page dimmed under "Homespeak unreachable" and keep reconnecting
+([docs/pairing.md](docs/pairing.md#the-ns_p2_only-build)).
 
 ## Build
 
 ```sh
-pio test -e native-tests -e native-tests-7b   # portable core, unit tests (each panel's geometry)
+pio test -e native-tests -e native-tests-7b -e native-tests-p2only   # portable core, unit tests (each panel's geometry; NS_P2_ONLY)
 pio run -e nightstand                         # 4.3" firmware
 pio run -e nightstand-7b                      # 7" firmware
-pio run -e crowpanel-7                        # CrowPanel 7.0 (lab wall screen) firmware
+pio run -e crowpanel-7                        # CrowPanel 7.0 (lab wall screen) firmware, without pairing
+pio run -e nightstand-p2only                  # 4.3" firmware, protocol 2 only (no MQTT); also -7b-p2only, crowpanel-7-p2only
 python3 tools/render/snapshots.py             # every page type and the boot/setup screens for every board, against test/snapshots
 tools/web/build.sh                            # the UI for the browser (the add-on editor's preview)
 python3 tools/render/snapshots.py --web       # the browser build against the same snapshots
@@ -102,14 +115,18 @@ boot report on `tele/<panel>/boot` says which happened. Details and the test pro
 
 - First setup runs a WPA2 SoftAP portal (`nightstand-XXXX`) whose random passphrase is new every boot and
   shown only on the screen (with a Wi-Fi QR code), so joining it proves you are at the device. The setup
-  form never shows or reuses stored passwords; every password is entered again. Only the Wi-Fi network and
-  an admin password (8+ characters, kept in NVS) are required there; MQTT, panel name, time zone and voice
-  are optional (folded away) and can be finished later on the LAN settings page.
-- Wi-Fi only: with Wi-Fi set but no MQTT host / panel name, the board joins Wi-Fi, shows
-  "Finish setup at http://<ip>/" on screen and serves the settings page (digest auth, the admin password set
+  form never shows or reuses stored passwords (or a pairing); every password is entered again. Only the Wi-Fi
+  network and an admin password (8+ characters, kept in NVS) are asked for; MQTT, panel name, time zone and voice
+  are under Advanced and can be left for later on the LAN settings page.
+- Wi-Fi only: with Wi-Fi set but no MQTT host and no voice token, the board joins Wi-Fi, looks for Homespeak and
+  pairs ([docs/pairing.md](docs/pairing.md)), and serves the settings page (digest auth, the admin password set
   in the portal). The portal asks for that password rather than showing one on screen, so the LAN page is
-  never open and no password is ever displayed. MQTT host and panel name go together; voice needs the panel
-  name. Once both are saved the board reboots into the panel UI.
+  never open and no password is ever displayed. MQTT host and panel name go together; a typed voice token needs the
+  panel name. (The default CrowPanel build has no pairing and shows "Finish setup at http://<ip>/" as before.)
+- Pairing: the screen sends nothing until the server's certificate matches the advert's pin (or a typed pin), and
+  the pair link runs with that certificate as its only trust anchor. It shows the server's short pin beside the
+  code, so whoever approves on Homespeak's Devices page can see that the screen found the right server. The token
+  and the full pin are kept in NVS; a different certificate later stops the link until someone taps Pair again.
 - On the LAN, the settings page (`/`, `/config`, `/save`), firmware upload (`/update`) and `/screenshot`
   require HTTP digest auth as user `admin`. POSTs with an `Origin`/`Referer` from another host are refused.
 - On the authenticated LAN form, a blank password field keeps the stored value only while the Wi-Fi SSID / MQTT host is unchanged, so a

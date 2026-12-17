@@ -323,3 +323,111 @@ void ui_show_message(const std::string& title, const std::string& detail) {
     lv_obj_align_to(d, t, LV_ALIGN_OUT_BOTTOM_MID, 0, P(12));
   }
 }
+
+namespace {
+
+void (*g_pair_button)() = nullptr;
+
+void pair_button_cb(lv_event_t*) {
+  if (g_pair_button != nullptr) g_pair_button();
+}
+
+// A turning arc, centred under `above`.
+lv_obj_t* spinner_under(lv_obj_t* scr, lv_obj_t* above, int gap) {
+  lv_obj_t* spin = lv_spinner_create(scr);
+  lv_spinner_set_anim_params(spin, 1100, 90);
+  lv_obj_set_size(spin, P(44), P(44));
+  lv_obj_align_to(spin, above, LV_ALIGN_OUT_BOTTOM_MID, 0, gap);
+  lv_obj_set_style_arc_width(spin, P(4), LV_PART_MAIN);
+  lv_obj_set_style_arc_color(spin, theme_boot_line(), LV_PART_MAIN);
+  lv_obj_set_style_arc_width(spin, P(4), LV_PART_INDICATOR);
+  lv_obj_set_style_arc_color(spin, theme_accent(), LV_PART_INDICATOR);
+  lv_obj_remove_flag(spin, LV_OBJ_FLAG_CLICKABLE);
+  return spin;
+}
+
+lv_obj_t* centred_text(lv_obj_t* scr, const lv_font_t* font, lv_color_t color, const std::string& text) {
+  lv_obj_t* t = ui_label(scr, font, color, text.c_str());
+  lv_obj_set_width(t, kDisplayWidth - P(96));
+  lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_WRAP);
+  lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+  return t;
+}
+
+}  // namespace
+
+void ui_show_pair_search(const std::string& server, const std::string& ip, const std::string& version) {
+  lv_obj_t* scr = fresh_screen();
+  g_pair_button = nullptr;
+  lv_obj_t* word = brand_lockup(scr, P(96), P(48), P(52));
+  lv_obj_t* spin = spinner_under(scr, word, P(36));
+  const std::string what = server.empty() ? std::string("Looking for Homespeak on this network…")
+                                          : "Connecting to Homespeak at " + server + "…";
+  lv_obj_t* t = centred_text(scr, ui_font_medium(P(26)), theme_text(), what);
+  lv_obj_align_to(t, spin, LV_ALIGN_OUT_BOTTOM_MID, 0, P(22));
+  std::string hint;
+  if (ip.empty()) {
+    hint = "Joining Wi-Fi…";
+  } else if (server.empty()) {
+    hint = "Not found? Open http://" + ip + "/ (user admin) and type Homespeak's address under Advanced.";
+  } else {
+    hint = "Settings: http://" + ip + "/ (user admin)";
+  }
+  lv_obj_t* h = centred_text(scr, ui_font(P(18)), theme_text_dim(), hint);
+  lv_obj_align_to(h, t, LV_ALIGN_OUT_BOTTOM_MID, 0, P(16));
+  version_footer(scr, version);
+}
+
+void ui_show_pair_code(const std::string& code, const std::string& pin, const std::string& server,
+                       const std::string& version) {
+  lv_obj_t* scr = fresh_screen();
+  g_pair_button = nullptr;
+  const int x = P(56), w = P(396);
+  brand_corner(scr, x, P(40));
+  lv_obj_t* title = ui_label(scr, ui_font_medium(P(34)), theme_text(), "Pair with Homespeak");
+  lv_obj_set_pos(title, x, P(112));
+  int y = step(scr, x, P(178), w, "1", "On Homespeak's Devices page, find this screen's request", server);
+  step(scr, x, y + P(20), w, "2",
+       "Approve it only if the code and the server pin there match the ones here", "");
+
+  // The code and the pin, on a card in the right-hand column.
+  const int cw = P(288), ch = P(300);
+  lv_obj_t* card = ui_box(scr, 0, 0, cw, ch);
+  lv_obj_set_style_radius(card, P(18), 0);
+  lv_obj_set_style_bg_color(card, theme_boot_surface(), 0);
+  lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+  lv_obj_align(card, LV_ALIGN_RIGHT_MID, -P(56), P(10));
+  lv_obj_t* cl = ui_label(card, ui_font_medium(P(17)), theme_text_dim(), "Code");
+  lv_obj_align(cl, LV_ALIGN_TOP_MID, 0, P(22));
+  const std::string shown = code.size() == 6 ? code.substr(0, 3) + " " + code.substr(3) : code;
+  lv_obj_t* c = ui_label(card, ui_font_medium(P(60)), theme_accent(), shown.c_str());
+  lv_obj_align_to(c, cl, LV_ALIGN_OUT_BOTTOM_MID, 0, P(6));
+  lv_obj_t* pl = ui_label(card, ui_font_medium(P(17)), theme_text_dim(), "Server pin");
+  lv_obj_align_to(pl, c, LV_ALIGN_OUT_BOTTOM_MID, 0, P(26));
+  lv_obj_t* pv = ui_label(card, ui_font_medium(P(26)), theme_text(), pin.c_str());
+  lv_obj_align_to(pv, pl, LV_ALIGN_OUT_BOTTOM_MID, 0, P(8));
+  lv_obj_t* e = ui_label(card, ui_font(P(15)), theme_text_faint(), "The request lasts 10 minutes");
+  lv_obj_align(e, LV_ALIGN_BOTTOM_MID, 0, -P(18));
+  lv_obj_t* v = version_footer(scr, version);
+  lv_obj_align(v, LV_ALIGN_BOTTOM_LEFT, x, -P(18));
+}
+
+void ui_show_pair_problem(const std::string& title, const std::string& detail, const std::string& button,
+                          void (*on_button)(), const std::string& version) {
+  lv_obj_t* scr = fresh_screen();
+  g_pair_button = on_button;
+  lv_obj_t* mark = ui_brand_mark(scr, P(72));
+  lv_obj_align(mark, LV_ALIGN_TOP_MID, 0, P(48));
+  lv_obj_t* t = centred_text(scr, ui_font_medium(P(30)), theme_text(), title);
+  lv_obj_align_to(t, mark, LV_ALIGN_OUT_BOTTOM_MID, 0, P(24));
+  lv_obj_t* d = centred_text(scr, ui_font(P(19)), theme_text_dim(), detail);
+  lv_obj_align_to(d, t, LV_ALIGN_OUT_BOTTOM_MID, 0, P(14));
+  if (!button.empty()) {
+    lv_obj_t* b = ui::make_button(scr, 0, 0, P(260), P(64), pair_button_cb, nullptr);
+    ui::set_button_primary(b);
+    lv_obj_t* bl = ui_label(b, ui_font_medium(P(22)), theme_on_accent(), button.c_str());
+    lv_obj_center(bl);
+    lv_obj_align(b, LV_ALIGN_BOTTOM_MID, 0, -P(56));
+  }
+  version_footer(scr, version);
+}

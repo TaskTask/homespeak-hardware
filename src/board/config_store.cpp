@@ -2,6 +2,8 @@
 
 #include <Preferences.h>
 
+#include "core/pairing.h"
+
 namespace {
 constexpr const char* kNs = "nightstand";
 
@@ -27,7 +29,13 @@ bool config_load(PanelConfig& c) {
   c.voice_token = get(p, "vtok");
   c.voice_pin = get(p, "vpin");
   c.voice_tile = get(p, "vtile", d.voice_tile);
+  c.paired.url = get(p, "hs_url");
+  c.paired.token = get(p, "hs_tok");
+  c.paired.pin = get(p, "hs_pin");
+  c.paired.screen = get(p, "hs_scr");
+  c.paired.name = get(p, "hs_name");
   p.end();
+  if (!c.paired.token.empty() && !paired_valid(c.paired)) c.paired = PairedServer{};  // damaged: pair again
   return !validate(c).has_value();
 }
 
@@ -47,6 +55,18 @@ void config_save(const PanelConfig& c) {
   p.putString("vtok", c.voice_token.c_str());
   p.putString("vpin", c.voice_pin.c_str());
   p.putString("vtile", c.voice_tile.c_str());
+  p.end();
+  config_save_paired(c.paired);
+}
+
+void config_save_paired(const PairedServer& s) {
+  Preferences p;
+  if (!p.begin(kNs, false)) return;
+  p.putString("hs_url", s.url.c_str());
+  p.putString("hs_tok", s.token.c_str());
+  p.putString("hs_pin", s.pin.c_str());
+  p.putString("hs_scr", s.screen.c_str());
+  p.putString("hs_name", s.name.c_str());
   p.end();
 }
 

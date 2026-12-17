@@ -1,7 +1,9 @@
 #include "board/net.h"
 
 #include <Arduino.h>
+#if !defined(NS_P2_ONLY)
 #include <PubSubClient.h>
+#endif
 #include <WiFi.h>
 #include <esp_heap_caps.h>
 #include <esp_mac.h>
@@ -38,6 +40,7 @@ constexpr size_t kMaxOutbound = 16;
 
 PanelConfig g_cfg;
 void (*g_on_payload)(std::string_view) = nullptr;
+#if !defined(NS_P2_ONLY)
 // The broker connection, with every byte read passed through a MqttFramer (core/mqtt_framer.h).
 class FramedClient : public Client {
  public:
@@ -81,6 +84,7 @@ class FramedClient : public Client {
 WiFiClient g_tcp;
 FramedClient g_link(g_tcp);
 PubSubClient g_mqtt(g_link);
+#endif
 std::string g_send_topic, g_recv_topic, g_lwt_topic, g_lux_topic, g_backlight_topic, g_image_topic, g_client_id;
 std::string g_boot_topic;
 std::string g_boot_report;  // retained on tele/<panel>/boot (board/ota.cpp); g_mu
@@ -101,6 +105,7 @@ std::atomic<bool> g_wifi_up{false};
 std::atomic<uint32_t> g_session{0};
 char g_ip[16] = "";
 
+#if !defined(NS_P2_ONLY)
 void on_message(char* topic, uint8_t* payload, unsigned int len) {
   if (g_image_topic == topic) {
     if (len > kMaxFrameBytes) return;
@@ -115,11 +120,14 @@ void on_message(char* topic, uint8_t* payload, unsigned int len) {
   g_in.emplace_back(reinterpret_cast<const char*>(payload), len);
 }
 
+#endif
+
 void drop_outbound() {
   std::lock_guard<std::mutex> lock(g_mu);
   g_out.clear();  // taps from before an outage must not fire after it
 }
 
+#if !defined(NS_P2_ONLY)
 std::string device_block() {
   return "\"availability_topic\":\"" + g_lwt_topic +
          "\",\"payload_available\":\"Online\",\"payload_not_available\":\"Offline\","
@@ -186,18 +194,22 @@ bool mqtt_connect() {
   return true;
 }
 
+#endif
+
 void net_task(void*) {
   uint32_t next_wifi_ms = 0, next_mqtt_ms = 0;
   uint32_t wifi_backoff = kMinBackoffMs, mqtt_backoff = kMinBackoffMs;
   bool wifi_started = false;
+#if !defined(NS_P2_ONLY)
   LuxReport lux_report;
   BacklightReport backlight_report;
+#endif
   NetWatchdog watchdog;
   for (;;) {
     const uint32_t now = millis();
     const bool wifi = WiFi.status() == WL_CONNECTED;
     // Off MQTT for minutes: rejoin Wi-Fi, then restart (core/net_watchdog.h). Wi-Fi only boards: off Wi-Fi.
-    const bool online = g_cfg.mqtt_host.empty() ? wifi : g_mqtt_up.load();
+    const bool online = (!kHasMqtt || g_cfg.mqtt_host.empty()) ? wifi : g_mqtt_up.load();
     const NetWatchdog::Action act = watchdog.update(online, now);
     if (act != NetWatchdog::Action::kNone) {
       Serial.printf("[net] offline %u s (wifi %s, ip %s): %s; internal heap %u free (lowest %u), largest %u\n",
@@ -212,7 +224,9 @@ void net_task(void*) {
     if (act == NetWatchdog::Action::kReconnectWifi && wifi_started) {
       // WiFi.status() can say connected while nothing gets through (voice_dev, a893733): drop the link and join
       // again, so DHCP and DNS start over.
+#if !defined(NS_P2_ONLY)
       g_mqtt.disconnect();
+#endif
       WiFi.disconnect();
       WiFi.begin(g_cfg.wifi_ssid.c_str(), g_cfg.wifi_pass.c_str());
       wifi_backoff = kMinBackoffMs;
@@ -250,9 +264,11 @@ void net_task(void*) {
         next_wifi_ms = now + wifi_backoff;
         wifi_backoff = std::min(wifi_backoff * 2, kMaxBackoffMs);
       }
-    } else if (g_cfg.mqtt_host.empty()) {
-      // Wi-Fi only: setup is finished on the LAN settings page.
-    } else if (!g_mqtt.connected()) {
+    } else if (!kHasMqtt || g_cfg.mqtt_host.empty()) {
+      // No MQTT: a paired screen (its link is board/voice_link), one still pairing, or an NS_P2_ONLY build.
+    }
+#if !defined(NS_P2_ONLY)
+    else if (!g_mqtt.connected()) {
       if (g_mqtt_up) {
         g_mqtt_up = false;
         Serial.println("[net] mqtt down");
@@ -308,6 +324,7 @@ void net_task(void*) {
         }
       }
     }
+#endif
     vTaskDelay(pdMS_TO_TICKS(10));
   }
 }
@@ -330,10 +347,12 @@ void net_begin(const PanelConfig& cfg, void (*on_payload)(std::string_view)) {
   snprintf(id, sizeof(id), "nightstand-%02x%02x%02x", mac[3], mac[4], mac[5]);
   g_client_id = id;
 
+#if !defined(NS_P2_ONLY)
   g_mqtt.setBufferSize(kMqttBuffer);
   g_mqtt.setKeepAlive(30);
   g_mqtt.setSocketTimeout(5);
   g_mqtt.setCallback(on_message);
+#endif
 
   WiFi.setHostname(id);
   configTzTime(cfg.tz.c_str(), "pool.ntp.org", "time.nist.gov");

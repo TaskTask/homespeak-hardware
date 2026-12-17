@@ -17,7 +17,7 @@ a tap does), `@image <file.jpg>` (a doorbell camera frame for the doorbell page,
 the voice server to the screen: the voice overlay is drawn over the page; `voice.txt` draws a recipe), `@wait <ms>`
 (the clock moves on) and `@reset` (a fresh boot). The firmware's own screens: `@boot wifi=0|1 mqtt=0|1 voice=-1|0|1
 version=... board=... panel=... ssid=... ip=...` (the boot screen's stages), `@setup <ssid> <pass>` (the setup
-portal), `@finish <ssid> [<ip>]` (finish setup) and `@message <title>|<detail>`; `@theme <id>` draws with another
+portal), `@finish <ssid> [<ip>]` (finish setup), `@pair-search`, `@pair-code` and `@pair-problem` (pairing, docs/pairing.md), `@offline` (the offline page) and `@message <title>|<detail>`; `@theme <id>` draws with another
 theme (`classic`); `@mem <label>` logs the heap in use (glibc).
 
 ```sh

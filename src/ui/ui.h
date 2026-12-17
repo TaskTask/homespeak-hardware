@@ -15,7 +15,9 @@ void ui_render(uint32_t now_ms);
 // Same, but brings the page up to date even while a finger is down: for waking from the dark
 // blank, where the waking touch is swallowed and no drag can be in progress.
 void ui_render_now(uint32_t now_ms);
-void ui_set_offline(bool offline);
+// The offline badge (top right) while the screen's link is down. banner: also dim the page under "Homespeak
+// unreachable" (a screen with no MQTT to fall back to, once the link has been down a while).
+void ui_set_offline(bool offline, bool banner = false);
 // The boot screen (the startup page, shown until the add-on draws a page): the stages it is through.
 struct BootStatus {
   std::string version, board, panel, wifi_ssid, ip;
@@ -28,6 +30,17 @@ void ui_set_boot_status(const BootStatus& status);
 void ui_show_setup_portal(const std::string& ssid, const std::string& pass, const std::string& version);
 void ui_show_finish_setup(const std::string& ssid, const std::string& ip, const std::string& version);
 void ui_show_message(const std::string& title, const std::string& detail);
+// Pairing with Homespeak (docs/pairing.md). Looking for it (server empty) or connecting to it (server: its name or
+// address); ip is the screen's address on the LAN for the settings page's Advanced section (empty while joining).
+void ui_show_pair_search(const std::string& server, const std::string& ip, const std::string& version);
+// The request is waiting for approval: the 6-digit code and the server's short certificate pin as shown
+// ("577f ea77 3c74 f5fa", core/pairing.h short_pin_display), both to compare with Homespeak's Devices page.
+void ui_show_pair_code(const std::string& code, const std::string& pin, const std::string& server,
+                       const std::string& version);
+// Something to read and one button (Try again, Pair again): a refused or expired request, a certificate that
+// doesn't match. on_button runs on the tap (from lv_timer_handler).
+void ui_show_pair_problem(const std::string& title, const std::string& detail, const std::string& button,
+                          void (*on_button)(), const std::string& version);
 // A doorbell camera frame (a baseline JPEG, core/doorbell.h) for the doorbell page: decoded and shown if
 // that page is up. True when it was drawn (the panel then acks it, so the add-on sends the next).
 bool ui_doorbell_frame(const uint8_t* jpeg, size_t len);

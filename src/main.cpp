@@ -14,6 +14,7 @@
 #include "board/light_sensor.h"
 #include "board/loop_wdt.h"
 #include "board/net.h"
+#include "board/pair_link.h"
 #include "board/ota.h"
 #include "board/portal.h"
 #include "board/restart.h"
@@ -25,6 +26,7 @@
 #include "core/interaction.h"
 #include "core/p2.h"
 #include "core/page_model.h"
+#include "core/pairing.h"
 #include "core/panel_blank.h"
 #include "core/protocol.h"
 #include "core/screen.h"
@@ -61,9 +63,13 @@ constexpr uint32_t kWipeHoldMs = 3000;
 
 PanelConfig g_cfg;
 bool g_setup_mode = false;
-// Wi-Fi and the admin password are set but MQTT / panel name are not yet: the board joins Wi-Fi,
-// serves the LAN settings page and shows its address on screen.
+// Wi-Fi and the admin password are set but there is nothing to run the panel from yet (no MQTT, not paired): the
+// board joins Wi-Fi, finds Homespeak and pairs with it (core/pairing.h), and serves the LAN settings page.
+bool g_pairing = false;
+// A build without pairing (NS_NO_PAIRING) and no MQTT yet: Wi-Fi only, "finish setup" on the LAN page.
 bool g_wifi_only = false;
+// A paired screen whose server presents another certificate (check_certificate_changed): the panel stops.
+bool g_cert_changed = false;
 Handshake g_handshake;
 ClockSource g_clock;
 uint32_t g_seen_session = 0;
@@ -128,6 +134,19 @@ void send_event(const std::string& ev) {
 
 // The link the screen is driven over: the voice link on protocol 2, else MQTT.
 bool screen_link_up() { return p2_active() ? voice_link_up() : net_mqtt_connected(); }
+
+// A screen with no MQTT to fall back to (paired, or an NS_P2_ONLY build) shows its offline page once the link has
+// been down 10 s after a page was drawn: the last page dimmed, "Homespeak unreachable". It keeps reconnecting.
+bool offline_banner(uint32_t now) {
+  static uint32_t down_since = 0;
+  if (kHasMqtt && !g_cfg.mqtt_host.empty()) return false;
+  if (voice_link_up() || !g_state.ready()) {
+    down_since = 0;
+    return false;
+  }
+  if (down_since == 0) down_since = now | 1;
+  return now - down_since >= 10000;
+}
 
 DeviceInfo device_info() {
   DeviceInfo device;
@@ -217,8 +236,6 @@ void show_portal_screen() {
   ui_show_setup_portal(portal_ap_ssid().c_str(), portal_ap_pass().c_str(), NS_FIRMWARE_VERSION);
 }
 
-// Wi-Fi-only mode: where to finish setup. Redrawn when the address changes.
-void show_finish_screen(const std::string& ip) { ui_show_finish_setup(g_cfg.wifi_ssid, ip, NS_FIRMWARE_VERSION); }
 
 std::tm* local_time(std::tm& tm) {
   const time_t now = time(nullptr);
@@ -248,8 +265,14 @@ void refresh_boot_status() {
   b.wifi_ssid = g_cfg.wifi_ssid;
   b.wifi = net_wifi_connected();
   b.ip = b.wifi ? net_ip() : std::string();
-  b.mqtt = net_mqtt_connected();
-  b.voice = !voice_enabled() ? -1 : (voice_link_up() ? 1 : 0);
+  if (g_cfg.mqtt_host.empty() || !kHasMqtt) {
+    // No MQTT (a paired screen, or NS_P2_ONLY): the server stage is the Homespeak link itself.
+    b.mqtt = voice_link_up();
+    b.voice = -1;
+  } else {
+    b.mqtt = net_mqtt_connected();
+    b.voice = !voice_enabled() ? -1 : (voice_link_up() ? 1 : 0);
+  }
   ui_set_boot_status(b);
 }
 
@@ -277,7 +300,7 @@ void unblank_panel(uint32_t now) {
   }
   refresh_clock();
   refresh_boot_status();
-  ui_set_offline(!screen_link_up());
+  ui_set_offline(!screen_link_up(), offline_banner(now));
   ui_render_now(now);
   lv_refr_now(nullptr);
   Serial.println("[ui] waking: page drawn, panel unblanked");
@@ -298,7 +321,7 @@ void update_backlight(uint32_t now) {
   last = now;
   const bool screensaver = g_state.page() == "screensaver";
   const Dimmode& d = g_state.dimmode();
-  const bool awake = g_setup_mode || g_wifi_only || static_cast<int32_t>(g_awake_until - now) > 0;
+  const bool awake = g_setup_mode || g_pairing || g_wifi_only || g_cert_changed || static_cast<int32_t>(g_awake_until - now) > 0;
   // Sleeping = the screensaver, or (with the screensaver disabled) any page left alone past the timeout.
   // A held voice reply (instructions being followed) counts as in use: the awake ceiling, and in a dark room
   // the readable floor rather than off.
@@ -414,6 +437,178 @@ void on_payload(std::string_view payload) {
   if (c.kind == CmdKind::Timeout && g_state.has_timeout()) g_sleep.set_timeout_s(g_state.timeout_s());
 }
 
+// --- Pairing with Homespeak (docs/pairing.md) ---
+// What the pairing screens show, redrawn when it changes.
+struct PairView {
+  PairPhase phase = PairPhase::Searching;
+  std::string code, pin16, server, ip, problem;
+  bool operator==(const PairView& o) const {
+    return phase == o.phase && code == o.code && pin16 == o.pin16 && server == o.server && ip == o.ip &&
+           problem == o.problem;
+  }
+};
+PairView g_pair_view, g_pair_shown;
+bool g_pair_drawn = false;
+uint32_t g_pair_restart_at = 0;
+std::string g_pair_title, g_pair_detail;  // the problem screen's text (g_pair_view.problem names which)
+
+void pair_try_again() {
+  Serial.println("[pair] trying again (tap)");
+  g_pair_view.code.clear();
+  g_pair_view.problem.clear();
+  pair_retry();
+}
+
+void pair_problem(const char* id, const std::string& title, const std::string& detail) {
+  pair_pause();
+  g_pair_view.code.clear();
+  g_pair_view.problem = id;
+  g_pair_title = title;
+  g_pair_detail = detail;
+}
+
+void on_pair_message(std::string_view m) {
+  const PairMessage p = parse_pair_message(m);
+  const PairServer server = pair_server();
+  switch (p.kind) {
+    case PairMessage::Kind::Code:
+      Serial.printf("[pair] code %s, server pin %s: approve it on Homespeak's Devices page\n", p.code.c_str(),
+                    p.pin.c_str());
+      if (!server.sha256.empty() && !pin_matches(server.sha256, p.pin)) {
+        // The pin Homespeak says it has isn't the certificate this link runs over: something is in between.
+        pair_problem("pin", "The server's pin doesn't add up",
+                     "The pair request named pin " + short_pin_display(p.pin) + ", but the link runs over " +
+                         short_pin_display(server.sha256) + ". Not pairing.");
+        break;
+      }
+      g_pair_view.code = p.code;
+      g_pair_view.pin16 = p.pin;
+      break;
+    case PairMessage::Kind::Ok: {
+      if (server.sha256.empty() || p.pin != server.sha256) {
+        pair_problem("pin", "The server's pin doesn't add up",
+                     "Homespeak approved this screen, but its pin isn't the certificate this link runs over. "
+                     "Nothing was saved.");
+        break;
+      }
+      if (p.screen.empty()) {
+        pair_problem("noscreen", "Approved without a screen",
+                     "Homespeak approved this device without its display slot, so there is nothing to show. "
+                     "Remove it on the Devices page, then pair again with the display turned on.");
+        break;
+      }
+      PairedServer paired;
+      paired.url = homespeak_url(server.host, server.port);
+      paired.token = p.token;
+      paired.pin = p.pin;
+      paired.screen = p.screen;
+      paired.name = server.name;
+      if (!paired_valid(paired)) {
+        pair_problem("bad", "Pairing didn't finish", "Homespeak's answer was not usable (screen \"" + p.screen +
+                                                         "\"). Nothing was saved.");
+        break;
+      }
+      pair_pause();
+      config_save_paired(paired);
+      Serial.printf("[pair] paired as screen %s (device %s) with %s, pin %s; restarting\n", p.screen.c_str(),
+                    p.device.c_str(), paired.url.c_str(), p.pin.c_str());
+      g_pair_view.code.clear();
+      g_pair_view.problem = "ok";
+      g_pair_title = "Paired";
+      g_pair_detail = "This screen is \"" + p.screen + "\" on " + server.name + ". Starting…";
+      g_pair_restart_at = millis() + 2500;
+      break;
+    }
+    case PairMessage::Kind::Rejected:
+      Serial.println("[pair] rejected on the Devices page");
+      pair_problem("rejected", "Pairing was turned down", "Someone rejected this request on Homespeak's Devices page.");
+      break;
+    case PairMessage::Kind::Expired:
+      // Nobody approved it in 10 minutes: ask again with a new code, so a screen left waiting can still be approved
+      // whenever someone gets to the Devices page. Only a rejection or a refusal waits for a tap.
+      Serial.println("[pair] the request expired; asking again with a new code");
+      g_pair_view.code.clear();
+      pair_retry();
+      break;
+    case PairMessage::Kind::Refused:
+      Serial.printf("[pair] refused: %s\n", p.reason.c_str());
+      pair_problem("refused", "Homespeak refused the request", p.reason);
+      break;
+    case PairMessage::Kind::None:
+      break;
+  }
+}
+
+std::string mac_string() {
+  uint8_t mac[6];
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
+  char buf[18];
+  snprintf(buf, sizeof(buf), "%02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  return buf;
+}
+
+void pairing_begin() {
+  uint8_t mac[6];
+  esp_read_mac(mac, ESP_MAC_WIFI_STA);
+  char name[24];
+  snprintf(name, sizeof(name), "nightstand-%02x%02x%02x", mac[3], mac[4], mac[5]);
+  pair_begin(g_cfg, pair_hello(NS_FIRMWARE_VERSION, mac_string(), name));
+}
+
+void pairing_loop() {
+  pair_loop(on_pair_message);
+  if (g_pair_restart_at != 0 && static_cast<int32_t>(millis() - g_pair_restart_at) >= 0) system_restart("paired");
+  const PairPhase phase = pair_phase();
+  g_pair_view.phase = phase;
+  if (phase != PairPhase::Linked) g_pair_view.code.clear();  // the request ended with its link
+  if (phase == PairPhase::BadPin && g_pair_view.problem.empty()) {
+    const PairServer s = pair_server();
+    pair_problem("badpin", "This isn't the server it claims to be",
+                 "The server at " + s.host + " presented a certificate (pin " + short_pin_display(s.sha256) +
+                     ") that isn't the one " + (s.typed ? std::string("the typed pin") : std::string("its advert")) +
+                     " names. Not pairing.");
+  }
+  const PairServer server = pair_server();
+  g_pair_view.server = phase == PairPhase::Searching ? std::string() : server.name;
+  g_pair_view.ip = net_wifi_connected() ? net_ip() : std::string();
+  if (g_pair_drawn && g_pair_view == g_pair_shown) return;
+  g_pair_shown = g_pair_view;
+  g_pair_drawn = true;
+  if (!g_pair_view.problem.empty()) {
+    const bool done = g_pair_view.problem == "ok";
+    ui_show_pair_problem(g_pair_title, g_pair_detail, done ? "" : "Try again", done ? nullptr : pair_try_again,
+                         NS_FIRMWARE_VERSION);
+  } else if (!g_pair_view.code.empty()) {
+    ui_show_pair_code(g_pair_view.code, short_pin_display(g_pair_view.pin16), server.name + " (" + server.host + ")", NS_FIRMWARE_VERSION);
+  } else {
+    ui_show_pair_search(g_pair_view.server, g_pair_view.ip, NS_FIRMWARE_VERSION);
+  }
+}
+
+// A paired screen whose server now presents another certificate: it stops, says so, and pairs again only when told.
+void pair_again() {
+  Serial.println("[pair] forgetting the pairing (tap): pairing again");
+  config_save_paired(PairedServer{});
+  system_restart("pair again");
+}
+bool check_certificate_changed() {
+  if (g_cert_changed) return true;
+  if (link_plan(g_cfg) != LinkPlan::Paired || !voice_pin_mismatch()) return false;
+  g_cert_changed = true;
+  g_ui_active = false;
+  if (g_blank_obj != nullptr) {
+    lv_obj_delete(g_blank_obj);
+    g_blank_obj = nullptr;
+  }
+  Serial.println("[pair] Homespeak's certificate changed: not connecting until this screen is paired again");
+  ui_show_pair_problem("Homespeak's certificate changed",
+                       "The server at " + g_cfg.paired.url + " no longer has the certificate this screen paired with "
+                       "(pin " + short_pin_display(g_cfg.paired.pin) + "). It won't connect until it is paired again. "
+                       "If you didn't replace Homespeak's certificate, check before pairing.",
+                       "Pair again", pair_again, NS_FIRMWARE_VERSION);
+  return true;
+}
+
 // BOOT held at power-on for 3 s wipes the settings.
 #if defined(NS_BOARD_WAVESHARE_7B) || defined(NS_BOARD_CROWPANEL_7)
 // On the 7B, GPIO 0 (BOOT) is also the panel's G3 data line, and on the CrowPanel 7.0 its pixel
@@ -509,15 +704,30 @@ void setup() {
     g_setup_mode = true;
     portal_begin_setup();
     show_portal_screen();
-  } else if (!config_complete(g_cfg)) {
-    g_wifi_only = true;
+  } else if (!plan_runs_panel(g_cfg) && !kHasPairing) {
+    g_wifi_only = true;  // a build without pairing (NS_NO_PAIRING): as before pairing existed
     Serial.println("[boot] Wi-Fi only: finish setup on the LAN settings page");
     net_begin(g_cfg, nullptr);  // no MQTT host: Wi-Fi and SNTP only
     portal_begin_sta(g_cfg);
     ota_web_setup(portal_server());
-    show_finish_screen("");
+    ui_show_finish_setup(g_cfg.wifi_ssid, "", NS_FIRMWARE_VERSION);
+  } else if (!plan_runs_panel(g_cfg)) {
+    g_pairing = true;
+    Serial.println("[boot] not paired: looking for Homespeak to pair with (or finish setup on the LAN settings page)");
+    net_begin(g_cfg, nullptr);  // no MQTT host: Wi-Fi and SNTP only
+    portal_begin_sta(g_cfg);
+    ota_web_setup(portal_server());
+    portal_server().on("/tap", HTTP_POST, handle_tap);  // "Try again" from the bench
+    if constexpr (kHasPairing) {
+      pairing_begin();
+      pairing_loop();
+    }
   } else {
-    Serial.printf("[boot] panel %s\n", g_cfg.panel.c_str());
+    if (link_plan(g_cfg) == LinkPlan::Paired) {
+      Serial.printf("[boot] paired: screen %s on %s\n", g_cfg.paired.screen.c_str(), g_cfg.paired.url.c_str());
+    } else {
+      Serial.printf("[boot] panel %s\n", g_cfg.panel.c_str());
+    }
     net_set_lux_sensor_present(g_lux_present);
     net_begin(g_cfg, on_payload);
     portal_begin_sta(g_cfg);
@@ -528,7 +738,7 @@ void setup() {
     ui_init(&g_state, send_event);
     refresh_boot_status();  // the boot screen's version and first stage, before the first frame
     // Protocol 2 needs the voice link; its session and buffers live in PSRAM.
-    if (!g_cfg.voice_url.empty() && !g_cfg.voice_token.empty()) {
+    if (voice_link_settings(g_cfg)) {
       p2::set_allocator(p2::Allocator{psram_alloc, psram_free});
       void* mem = psram_alloc(sizeof(P2Session));
       if (mem != nullptr) {
@@ -568,8 +778,25 @@ void loop() {
     if (ip != shown_ip) {
       shown_ip = ip;
       if (!ip.empty()) Serial.printf("[boot] finish setup at http://%s/\n", ip.c_str());
-      show_finish_screen(ip);
+      ui_show_finish_setup(g_cfg.wifi_ssid, ip, NS_FIRMWARE_VERSION);
     }
+    light_sensor_loop(millis());
+    update_backlight(millis());
+  } else if (g_pairing) {
+    net_loop();
+    ota_rollback_check(ota_image_healthy(g_cfg, net_wifi_connected(), net_mqtt_connected()));
+    static std::string shown_ip;
+    const std::string ip = net_wifi_connected() ? net_ip() : std::string();
+    if (ip != shown_ip) {
+      shown_ip = ip;
+      if (!ip.empty()) Serial.printf("[boot] settings page at http://%s/\n", ip.c_str());
+    }
+    if constexpr (kHasPairing) pairing_loop();
+    light_sensor_loop(millis());
+    update_backlight(millis());
+  } else if (check_certificate_changed()) {
+    net_loop();
+    ota_rollback_check(net_wifi_connected());  // the server changed, not this image: rolling back wouldn't help
     light_sensor_loop(millis());
     update_backlight(millis());
   } else {
@@ -610,7 +837,7 @@ void loop() {
       refresh_clock();
       if (!g_blank.blanked()) {  // no redraws behind the black; unblank_panel() catches up
         refresh_boot_status();
-        ui_set_offline(!screen_link_up());
+        ui_set_offline(!screen_link_up(), offline_banner(now));
       }
     }
     if (light_sensor_loop(now)) net_publish_lux(*light_sensor_lux());

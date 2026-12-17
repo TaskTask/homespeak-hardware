@@ -11,6 +11,7 @@
 #include "board/config_store.h"
 #include "board/restart.h"
 #include "board/voice_link.h"
+#include "core/pairing.h"
 #include "core/voice_state.h"
 #include "core/web_guard.h"
 
@@ -77,53 +78,101 @@ String field(const char* label, const char* name, const String& value, const cha
   return h;
 }
 
+// The pairing block of the LAN page: who this screen is paired with, and a button to pair again.
+String pairing_html(const PanelConfig& c) {
+  String b = "<h3>Homespeak</h3>";
+  const LinkPlan plan = link_plan(c);
+  if (plan == LinkPlan::Typed) {
+    b += "<p class=hint>Uses the voice server typed under Advanced (" + esc(c.voice_url) + "), not pairing.</p>";
+    return b;
+  }
+  if (plan == LinkPlan::Paired) {
+    b += "<p>Paired with <b>" + esc(c.paired.name) + "</b> at " + esc(c.paired.url) + " as screen <b>" +
+         esc(c.paired.screen) + "</b>.<br>Certificate pin <code>" + esc(short_pin_display(c.paired.pin)) +
+         "</code>&hellip;</p>";
+    b += "<form method=POST action=/unpair onsubmit=\"return confirm('Forget this pairing and pair again?')\">"
+         "<button type=submit style=\"background:#a33\">Forget pairing and pair again</button></form>";
+    return b;
+  }
+  if (plan == LinkPlan::None) {
+    b += "<p class=hint>This screen runs on MQTT (Advanced). To pair it with Homespeak instead, clear the MQTT host "
+         "and panel name.</p>";
+    return b;
+  }
+  b += plan == LinkPlan::PairTyped
+           ? "<p>Not paired yet: pairing with the server typed under Advanced. The screen shows a code to approve on "
+             "Homespeak's Devices page.</p>"
+           : "<p>Not paired yet: the screen looks for Homespeak on this network and shows a code to approve on its "
+             "Devices page. If it can't find it, type its address under Advanced.</p>";
+  return b;
+}
+
 String form_html(const String& error) {
   const PanelConfig& c = s_current;
-  const bool incomplete = !s_setup && !config_complete(c);
   String b =
       "<!DOCTYPE html><html><head><meta charset=utf-8><meta name=viewport "
       "content=\"width=device-width,initial-scale=1\"><title>Nightstand setup</title><style>"
       "body{font-family:sans-serif;margin:1.5rem;max-width:30rem}label{display:block;margin:.8rem 0 .2rem}"
       "input,button{font-size:1rem;width:100%;padding:.5rem;box-sizing:border-box}"
       "button{margin-top:1.2rem;background:#0a7;color:#fff;border:0;border-radius:.3rem}"
+      "summary{margin-top:1.2rem;cursor:pointer;font-weight:bold}"
       ".err{color:#c00}.hint{color:#888;font-size:.85rem}</style></head><body><h2>Nightstand setup</h2>";
   if (error.length()) b += "<p class=err>" + esc(error) + "</p>";
-  if (incomplete) b += "<p><b>Almost done.</b> Fill in the MQTT host and panel name to start the panel.</p>";
+  if (!s_setup && kHasPairing) b += pairing_html(c);
   b += "<form method=POST action=/save><datalist id=nets>" + s_scan_options + "</datalist>";
+  if (!s_setup) b += "<h3>Wi-Fi and admin</h3>";
   b += field("Wi-Fi network", "ssid", esc(c.wifi_ssid), "text", "list=nets required");
   b += field("Wi-Fi password", "wpass", "", "password",
              c.wifi_pass.empty() ? "" : "placeholder=\"(unchanged)\"");
   b += field("Admin password (user \"admin\")", "apass", "", "password",
              c.admin_pass.empty() ? "required minlength=8" : "minlength=8 placeholder=\"(unchanged)\"");
   b += "<p class=hint>The admin password protects the settings page, firmware update and screenshots on your "
-       "network. You will need it to finish setup there.</p>";
-  // In the setup portal everything else is optional: Wi-Fi and the admin password are enough, and the
-  // rest can be finished later on the LAN settings page.
-  b += s_setup ? "<details><summary>MQTT, panel name and voice (optional, or finish later on your network)</summary>"
-               : "<h3>Panel</h3>";
-  b += field("MQTT host", "mhost", esc(c.mqtt_host));
-  b += field("MQTT port", "mport", String(c.mqtt_port), "number", "min=1 max=65535");
-  b += field("MQTT user", "muser", esc(c.mqtt_user));
-  b += field("MQTT password", "mpass", "", "password", c.mqtt_pass.empty() ? "" : "placeholder=\"(unchanged)\"");
+       "network.";
+  if (s_setup && kHasPairing) {
+    b += " That's all a new screen needs: once it is on Wi-Fi it finds Homespeak by itself and shows a code to "
+         "approve on Homespeak's Devices page.";
+  }
+  b += "</p>";
+  // Everything else is folded away under Advanced: a new screen needs only Wi-Fi and the admin password, then pairs.
+  // Open when something there is already set, so a screen set up by hand sees its settings.
+  const bool advanced_set = !c.mqtt_host.empty() || !c.voice_url.empty() || !c.panel.empty();
+  b += String("<details") + (advanced_set && !s_setup ? " open" : "") +
+       "><summary>Advanced (optional)</summary>";
+  if (kHasMqtt) {
+    b += field("MQTT host", "mhost", esc(c.mqtt_host));
+    b += field("MQTT port", "mport", String(c.mqtt_port), "number", "min=1 max=65535");
+    b += field("MQTT user", "muser", esc(c.mqtt_user));
+    b += field("MQTT password", "mpass", "", "password", c.mqtt_pass.empty() ? "" : "placeholder=\"(unchanged)\"");
+  }
   b += field("Panel name", "panel", esc(c.panel), "text", "pattern=\"[A-Za-z0-9_-]{1,32}\"");
-  b += "<p class=hint>MQTT host and panel name go together; leave both blank to stay on Wi-Fi only. "
-       "Topics: cmnd/&lt;panel&gt;/CustomSend and tele/&lt;panel&gt;/RESULT. "
-       "Add the same name as a panel in the NSPanel add-on, with model custom.</p>";
+  if (kHasMqtt) {
+    b += "<p class=hint>Only for a screen run by the NSPanel add-on over MQTT (protocol 1.0): MQTT host and panel name "
+         "go together; leave both blank to pair with Homespeak. Topics: cmnd/&lt;panel&gt;/CustomSend and "
+         "tele/&lt;panel&gt;/RESULT. Add the same name as a panel in the NSPanel add-on, with model custom.</p>";
+  } else {
+    b += "<p class=hint>Only with a typed voice server and token. A paired screen gets its name from Homespeak.</p>";
+  }
   b += field("Time zone (POSIX)", "tz", esc(c.tz));
-  b += field("Voice server (optional)", "vurl", esc(c.voice_url), "text", "placeholder=\"wss://host:8766\"");
+  b += field("Homespeak / voice server", "vurl", esc(c.voice_url), "text", "placeholder=\"wss://host:8766\"");
   b += field("Voice token", "vtok", "", "password", c.voice_token.empty() ? "" : "placeholder=\"(unchanged)\"");
-  b += field("Voice certificate pin (SHA-256)", "vpin", esc(c.voice_pin), "text",
-             "placeholder=\"blank: the live server's\" spellcheck=false");
+  if (!s_setup && !c.voice_token.empty()) {
+    b += "<label style=\"font-weight:normal\"><input type=checkbox name=vforget value=1 style=\"width:auto\"> "
+         "Forget the stored voice token (to pair with the server above instead)</label>";
+  }
+  b += field("Server certificate pin (SHA-256)", "vpin", esc(c.voice_pin), "text",
+             "placeholder=\"blank: see below\" spellcheck=false");
   b += "<label>Voice tile beside the clock</label><select name=vtile style=\"font-size:1rem;width:100%;padding:.5rem\">";
   b += String("<option value=sound") + (c.voice_tile == "mute" ? "" : " selected") + ">Sleep sound</option>";
   b += String("<option value=mute") + (c.voice_tile == "mute" ? " selected" : "") + ">Mute button (the satellite's mic)</option>";
   b += "</select>";
-  b += "<p class=hint>Token from <code>voice-server token &lt;panel name&gt;</code>. Leave the server blank for no "
-       "voice. For wss:// the screen connects only to a server whose certificate has this SHA-256 (from "
-       "<code>voice-server tls</code> or the server log's <code>tls:</code> line; colons are fine). Blank uses ";
+  b += "<p class=hint>A typed server always wins over the one found on the network. <b>Server only</b> (no token): "
+       "the screen pairs with that server; with a pin it pairs only with that certificate, with none it shows the "
+       "certificate's short pin to compare on Homespeak's Devices page. <b>Server and token</b> (from "
+       "<code>voice-server token &lt;panel name&gt;</code>, needs the panel name): no pairing; the screen connects "
+       "only to a certificate with this SHA-256 (from <code>voice-server tls</code>; colons are fine), blank meaning ";
   b += kVoiceDefaultPin;
-  b += ". Plain ws://host:8765 only works while the server still allows it.</p>";
-  if (s_setup) b += "</details>";
+  b += ". Plain ws://host:8765 only works with a token, while the server still allows it.</p>";
+  b += "</details>";
   if (!s_setup) b += "<p class=hint>Blank password fields keep the stored value.</p>";
   b += "<button type=submit>Save &amp; reboot</button></form>";
   if (!s_setup) {
@@ -160,7 +209,7 @@ void handle_save() {
   form.wifi_ssid = arg("ssid");
   form.wifi_pass = std::string(s_web.arg("wpass").c_str());  // passwords are not trimmed
   form.mqtt_host = arg("mhost");
-  const long port = s_web.arg("mport").toInt();
+  const long port = s_web.hasArg("mport") ? s_web.arg("mport").toInt() : PanelConfig{}.mqtt_port;
   form.mqtt_port = (port > 0 && port <= 65535) ? static_cast<uint16_t>(port) : 0;
   form.mqtt_user = arg("muser");
   form.mqtt_pass = std::string(s_web.arg("mpass").c_str());
@@ -174,6 +223,7 @@ void handle_save() {
   if (form.voice_tile.empty()) form.voice_tile = PanelConfig{}.voice_tile;
   if (form.tz.empty()) form.tz = PanelConfig{}.tz;
   PanelConfig merged = apply_form(s_setup ? FormMode::Setup : FormMode::Authenticated, s_current, form);
+  if (s_web.arg("vforget") == "1" && form.voice_token.empty()) merged.voice_token.clear();
   if (auto err = validate(merged)) {
     s_current = merged;  // the form never echoes passwords back
     s_web.send(400, "text/html", form_html(err->c_str()));
@@ -182,11 +232,26 @@ void handle_save() {
   config_save(merged);
   s_web.send(200, "text/html",
              "<html><body><h3>Saved.</h3><p>Rebooting and joining <b>" + esc(merged.wifi_ssid) + "</b>." +
-                 (config_complete(merged)
-                      ? String("</p>")
-                      : String(" Then finish setup at the address shown on the screen (user admin and the "
+                 (plan_runs_panel(merged) ? String("</p>")
+                  : !kHasPairing
+                      ? String(" Then finish setup at the address shown on the screen (user admin and the "
+                               "password you just set).</p>")
+                      : String(" Then it looks for Homespeak and shows a code to approve on Homespeak's Devices "
+                               "page. Its settings page is at the address shown on the screen (user admin and the "
                                "password you just set).</p>")) +
                  "</body></html>");
+  s_reboot_at_ms = millis() + 1500;
+}
+
+// Forgets the paired server (token and pin) and restarts into pairing. Never done by itself: a changed certificate
+// only stops the link until someone asks for this (here, or "Pair again" on the screen).
+void handle_unpair() {
+  if (!portal_guard(true)) return;
+  config_save_paired(PairedServer{});
+  Serial.println("[portal] pairing forgotten; pairing again");
+  s_web.send(200, "text/html",
+             "<html><body><h3>Pairing forgotten.</h3><p>Rebooting. The screen then looks for Homespeak and shows a "
+             "new code to approve on its Devices page.</p></body></html>");
   s_reboot_at_ms = millis() + 1500;
 }
 
@@ -198,6 +263,7 @@ void register_routes() {
   s_web.on("/", handle_form);
   s_web.on("/config", handle_form);
   s_web.on("/save", HTTP_POST, handle_save);
+  if (!s_setup) s_web.on("/unpair", HTTP_POST, handle_unpair);
   s_web.onNotFound(handle_not_found);
   s_web.begin();
 }
