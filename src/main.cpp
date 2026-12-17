@@ -10,6 +10,7 @@
 #include "board/backlight.h"
 #include "board/config_store.h"
 #include "board/crash_note.h"
+#include "board/device_id.h"
 #include "board/display.h"
 #include "board/light_sensor.h"
 #include "board/loop_wdt.h"
@@ -261,15 +262,17 @@ void refresh_boot_status() {
   BootStatus b;
   b.version = NS_FIRMWARE_VERSION;
   b.board = kBoardName;
-  b.panel = g_cfg.panel;
   b.wifi_ssid = g_cfg.wifi_ssid;
   b.wifi = net_wifi_connected();
   b.ip = b.wifi ? net_ip() : std::string();
   if (g_cfg.mqtt_host.empty() || !kHasMqtt) {
     // No MQTT (a paired screen, or NS_P2_ONLY): the server stage is the Homespeak link itself.
+    b.homespeak = true;
+    b.id = device_id();
     b.mqtt = voice_link_up();
     b.voice = -1;
   } else {
+    b.panel = g_cfg.panel;
     b.mqtt = net_mqtt_connected();
     b.voice = !voice_enabled() ? -1 : (voice_link_up() ? 1 : 0);
   }
@@ -497,25 +500,31 @@ void on_pair_message(std::string_view m) {
                      "Remove it on the Devices page, then pair again with the display turned on.");
         break;
       }
+      if (p.screen != device_id()) {
+        // The screen always connects as its device ID (board/device_id.h): a token for another name can't work.
+        pair_problem("otherid", "Approved under another ID",
+                     "Homespeak approved this screen as \"" + p.screen + "\", but its device ID is " + device_id() +
+                         " and can't be changed. Remove it on the Devices page and approve it again with that ID "
+                         "(give it a friendly name there instead).");
+        break;
+      }
       PairedServer paired;
       paired.url = homespeak_url(server.host, server.port);
       paired.token = p.token;
       paired.pin = p.pin;
-      paired.screen = p.screen;
       paired.name = server.name;
       if (!paired_valid(paired)) {
-        pair_problem("bad", "Pairing didn't finish", "Homespeak's answer was not usable (screen \"" + p.screen +
-                                                         "\"). Nothing was saved.");
+        pair_problem("bad", "Pairing didn't finish", "Homespeak's answer was not usable. Nothing was saved.");
         break;
       }
       pair_pause();
       config_save_paired(paired);
-      Serial.printf("[pair] paired as screen %s (device %s) with %s, pin %s; restarting\n", p.screen.c_str(),
+      Serial.printf("[pair] paired as %s (device %s) with %s, pin %s; restarting\n", p.screen.c_str(),
                     p.device.c_str(), paired.url.c_str(), p.pin.c_str());
       g_pair_view.code.clear();
       g_pair_view.problem = "ok";
       g_pair_title = "Paired";
-      g_pair_detail = "This screen is \"" + p.screen + "\" on " + server.name + ". Starting…";
+      g_pair_detail = "This screen (" + device_id() + ") is paired with " + server.name + ". Starting…";
       g_pair_restart_at = millis() + 2500;
       break;
     }
@@ -539,21 +548,7 @@ void on_pair_message(std::string_view m) {
   }
 }
 
-std::string mac_string() {
-  uint8_t mac[6];
-  esp_read_mac(mac, ESP_MAC_WIFI_STA);
-  char buf[18];
-  snprintf(buf, sizeof(buf), "%02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-  return buf;
-}
-
-void pairing_begin() {
-  uint8_t mac[6];
-  esp_read_mac(mac, ESP_MAC_WIFI_STA);
-  char name[24];
-  snprintf(name, sizeof(name), "nightstand-%02x%02x%02x", mac[3], mac[4], mac[5]);
-  pair_begin(g_cfg, pair_hello(NS_FIRMWARE_VERSION, mac_string(), name));
-}
+void pairing_begin() { pair_begin(g_cfg, pair_hello(NS_FIRMWARE_VERSION, device_id())); }
 
 void pairing_loop() {
   pair_loop(on_pair_message);
@@ -579,7 +574,8 @@ void pairing_loop() {
     ui_show_pair_problem(g_pair_title, g_pair_detail, done ? "" : "Try again", done ? nullptr : pair_try_again,
                          NS_FIRMWARE_VERSION);
   } else if (!g_pair_view.code.empty()) {
-    ui_show_pair_code(g_pair_view.code, short_pin_display(g_pair_view.pin16), server.name + " (" + server.host + ")", NS_FIRMWARE_VERSION);
+    ui_show_pair_code(g_pair_view.code, short_pin_display(g_pair_view.pin16), server.name + " (" + server.host + ")",
+                      device_id(), NS_FIRMWARE_VERSION);
   } else {
     ui_show_pair_search(g_pair_view.server, g_pair_view.ip, NS_FIRMWARE_VERSION);
   }
@@ -724,9 +720,9 @@ void setup() {
     }
   } else {
     if (link_plan(g_cfg) == LinkPlan::Paired) {
-      Serial.printf("[boot] paired: screen %s on %s\n", g_cfg.paired.screen.c_str(), g_cfg.paired.url.c_str());
+      Serial.printf("[boot] paired: %s on %s\n", device_id().c_str(), g_cfg.paired.url.c_str());
     } else {
-      Serial.printf("[boot] panel %s\n", g_cfg.panel.c_str());
+      Serial.printf("[boot] %s, panel %s\n", device_id().c_str(), g_cfg.panel.c_str());
     }
     net_set_lux_sensor_present(g_lux_present);
     net_begin(g_cfg, on_payload);

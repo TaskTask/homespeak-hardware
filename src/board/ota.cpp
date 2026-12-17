@@ -15,6 +15,7 @@
 #include <esp_system.h>
 #include <esp_timer.h>
 
+#include "board/device_id.h"
 #include "board/display.h"
 #include "board/net.h"
 #include "board/portal.h"
@@ -301,12 +302,13 @@ void ota_web_setup(WebServer& server) {
           s_in_progress = false;
         }
       });
-  // Unauthenticated, for scripts/ota_upload.py: which board this is, what runs, and whether it is still on trial.
+  // Unauthenticated, for scripts/ota_upload.py: which board this is (and its device ID), what runs, and whether it
+  // is still on trial.
   // uptime_s lets the script tell the board that comes back from the one it uploaded to.
   server.on("/info", HTTP_GET, [&server]() {
     std::string j = boot_report_json(s_report);
     j.pop_back();  // the closing brace
-    j += ",\"uptime_s\":" + std::to_string(millis() / 1000) + "}";
+    j += ",\"id\":\"" + device_id() + "\",\"uptime_s\":" + std::to_string(millis() / 1000) + "}";
     server.send(200, "application/json", j.c_str());
   });
   server.on("/screenshot", HTTP_GET, [&server]() {

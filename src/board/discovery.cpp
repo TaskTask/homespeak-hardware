@@ -11,6 +11,8 @@
 #include <mbedtls/base64.h>
 #include <mbedtls/sha256.h>
 
+#include "board/device_id.h"
+
 namespace {
 
 [[maybe_unused]] bool g_mdns_started = false;
@@ -33,11 +35,7 @@ bool discover_homespeak(HomespeakAdvert*, const std::string&) { return false; }
 #else
 bool discover_homespeak(HomespeakAdvert* out, const std::string& want_pin) {
   if (!g_mdns_started) {
-    uint8_t mac[6];
-    esp_read_mac(mac, ESP_MAC_WIFI_STA);
-    char name[32];
-    snprintf(name, sizeof(name), "nightstand-%02x%02x%02x", mac[3], mac[4], mac[5]);  // the Wi-Fi host name
-    if (!MDNS.begin(name)) {
+    if (!MDNS.begin(device_id().c_str())) {  // the Wi-Fi host name
       Serial.println("[pair] mDNS didn't start");
       return false;
     }

@@ -12,6 +12,7 @@
 #include <deque>
 #include <mutex>
 
+#include "board/device_id.h"
 #include "board/ota.h"
 #include "board/resolve.h"
 #include "board/restart.h"
@@ -341,11 +342,7 @@ void net_begin(const PanelConfig& cfg, void (*on_payload)(std::string_view)) {
   g_backlight_topic = "tele/" + cfg.panel + "/backlight";
   g_boot_topic = "tele/" + cfg.panel + "/boot";
   g_image_topic = image_topic(cfg);
-  uint8_t mac[6];
-  esp_read_mac(mac, ESP_MAC_WIFI_STA);
-  char id[32];
-  snprintf(id, sizeof(id), "nightstand-%02x%02x%02x", mac[3], mac[4], mac[5]);
-  g_client_id = id;
+  g_client_id = device_id();
 
 #if !defined(NS_P2_ONLY)
   g_mqtt.setBufferSize(kMqttBuffer);
@@ -354,7 +351,7 @@ void net_begin(const PanelConfig& cfg, void (*on_payload)(std::string_view)) {
   g_mqtt.setCallback(on_message);
 #endif
 
-  WiFi.setHostname(id);
+  WiFi.setHostname(device_id().c_str());
   configTzTime(cfg.tz.c_str(), "pool.ntp.org", "time.nist.gov");
   // Priority 0, the idle task's: PubSubClient waits for each byte of a message in a loop that only yield()s,
   // which gives way to equal or higher priorities. At priority 1 a doorbell frame (up to 60 KB) arriving

@@ -60,15 +60,25 @@ std::string short_pin_display(std::string_view pin) {
   return out;
 }
 
-std::string pair_hello(std::string_view fw, std::string_view hw, std::string_view name) {
+std::string device_id_from_mac(const uint8_t mac[6]) {
+  static const char kHex[] = "0123456789abcdef";
+  std::string id = "nightstand-";
+  for (int i = 3; i < 6; ++i) {
+    id += kHex[mac[i] >> 4];
+    id += kHex[mac[i] & 0xF];
+  }
+  return id;
+}
+
+std::string pair_hello(std::string_view fw, std::string_view device_id) {
   JsonDocument doc;
   doc["t"] = "hello";
   doc["proto"]["major"] = kVoiceProtoMajor;
   doc["proto"]["minor"] = kVoiceProtoMinor;
-  doc["hw"] = hw;
+  doc["hw"] = device_id;
   doc["kind"] = "display";
   doc["fw"] = fw;
-  doc["name"] = name.substr(0, 40);
+  doc["name"] = device_id.substr(0, 40);
   std::string out;
   serializeJson(doc, out);
   return out;
@@ -137,14 +147,12 @@ std::optional<VoiceLinkSettings> voice_link_settings(const PanelConfig& c) {
     }
     s.url = c.voice_url;
     s.token = c.voice_token;
-    s.screen = c.panel;
     return s;
   }
   if (plan == LinkPlan::Paired) {
     s.url = c.paired.url;
     s.token = c.paired.token;
     s.pin = c.paired.pin;
-    s.screen = c.paired.screen;
     s.paired = true;
     return s;
   }

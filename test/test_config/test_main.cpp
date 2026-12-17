@@ -45,7 +45,8 @@ static void test_requires_ssid_and_host() {
   TEST_ASSERT_TRUE(validate(c).has_value());
   c = good();
   c.mqtt_host = "";
-  TEST_ASSERT_TRUE(validate(c).has_value());
+  TEST_ASSERT_FALSE(validate(c).has_value());  // no MQTT: the panel name is unused and the screen pairs
+  TEST_ASSERT_FALSE(config_complete(c));
   c = good();
   c.mqtt_port = 0;
   TEST_ASSERT_TRUE(validate(c).has_value());
@@ -217,17 +218,21 @@ static void test_mqtt_host_and_panel_go_together() {
   TEST_ASSERT_TRUE(validate(c).has_value());  // host without a panel name
   c = wifi_only();
   c.panel = "nightstand_dev";
-  TEST_ASSERT_TRUE(validate(c).has_value());  // panel name without a host
+  // A panel name without a host is only MQTT's topic name, unused: left alone, so a screen set up that way keeps
+  // running after an update. It isn't an MQTT screen.
+  TEST_ASSERT_FALSE(validate(c).has_value());
+  TEST_ASSERT_FALSE(config_complete(c));
   c.mqtt_host = "broker";
   TEST_ASSERT_FALSE(validate(c).has_value());
   TEST_ASSERT_TRUE(config_complete(c));
 }
 
-static void test_wifi_only_rejects_voice_without_panel() {
+static void test_typed_voice_needs_no_panel() {
+  // The screen connects as its device ID, so a typed server and token need no panel name.
   PanelConfig c = wifi_only();
   c.voice_url = "ws://10.0.1.175:8765";
   c.voice_token = "0123456789abcdef0123";
-  TEST_ASSERT_TRUE(validate(c).has_value());
+  TEST_ASSERT_FALSE(validate(c).has_value());
   c.mqtt_host = "broker";
   c.panel = "nightstand_dev";
   TEST_ASSERT_FALSE(validate(c).has_value());
@@ -334,7 +339,7 @@ int main(int, char**) {
   RUN_TEST(test_wifi_and_admin_password_are_enough);
   RUN_TEST(test_wifi_only_still_needs_admin_password);
   RUN_TEST(test_mqtt_host_and_panel_go_together);
-  RUN_TEST(test_wifi_only_rejects_voice_without_panel);
+  RUN_TEST(test_typed_voice_needs_no_panel);
   RUN_TEST(test_setup_save_with_wifi_only);
   RUN_TEST(test_ota_health_without_mqtt);
   return UNITY_END();

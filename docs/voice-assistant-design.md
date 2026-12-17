@@ -779,8 +779,9 @@ than under it (the date and the tile row leave no room below), the timer chips a
 page, the mute mark sits left of the MQTT offline mark, and a small crossed-out mic at the top left is the
 "voice offline" mark. The settings page has the fields voice server (`wss://host:8766`, or `ws://host:8765` while the server allows
 plain), voice token and voice certificate pin; the
-screen connects with its panel name, so the voice server's `screen:` name must match it. Not yet run on a real
-screen.
+screen connected with its panel name, so the voice server's `screen:` name had to match it. Not yet run on a real
+screen. (Since 2026-12-17 the screen connects as its hardware device ID instead, `nightstand-xxxxxx`:
+[pairing.md](pairing.md#the-device-id).)
 
 **Full-screen answers** (after the first run on the spare screen, where a long answer was cut off in the old
 bottom bar): the overlay above. Nothing on the screen's side shortens an answer: each `reply` carries the whole

@@ -9,6 +9,7 @@
 #include <esp_random.h>
 
 #include "board/config_store.h"
+#include "board/device_id.h"
 #include "board/restart.h"
 #include "board/voice_link.h"
 #include "core/pairing.h"
@@ -87,9 +88,8 @@ String pairing_html(const PanelConfig& c) {
     return b;
   }
   if (plan == LinkPlan::Paired) {
-    b += "<p>Paired with <b>" + esc(c.paired.name) + "</b> at " + esc(c.paired.url) + " as screen <b>" +
-         esc(c.paired.screen) + "</b>.<br>Certificate pin <code>" + esc(short_pin_display(c.paired.pin)) +
-         "</code>&hellip;</p>";
+    b += "<p>Paired with <b>" + esc(c.paired.name) + "</b> at " + esc(c.paired.url) +
+         ".<br>Certificate pin <code>" + esc(short_pin_display(c.paired.pin)) + "</code>&hellip;</p>";
     b += "<form method=POST action=/unpair onsubmit=\"return confirm('Forget this pairing and pair again?')\">"
          "<button type=submit style=\"background:#a33\">Forget pairing and pair again</button></form>";
     return b;
@@ -118,6 +118,11 @@ String form_html(const String& error) {
       "summary{margin-top:1.2rem;cursor:pointer;font-weight:bold}"
       ".err{color:#c00}.hint{color:#888;font-size:.85rem}</style></head><body><h2>Nightstand setup</h2>";
   if (error.length()) b += "<p class=err>" + esc(error) + "</p>";
+  // The device ID comes from the hardware (board/device_id.h): shown, never a setting.
+  b += "<p>Device ID <b>" + esc(device_id()) + "</b><br><span class=hint>From this screen's hardware; it can't be "
+       "changed and survives a reset.";
+  if (kHasPairing) b += " Give the screen a friendly name on Homespeak's Devices page.";
+  b += "</span></p>";
   if (!s_setup && kHasPairing) b += pairing_html(c);
   b += "<form method=POST action=/save><datalist id=nets>" + s_scan_options + "</datalist>";
   if (!s_setup) b += "<h3>Wi-Fi and admin</h3>";
@@ -135,7 +140,7 @@ String form_html(const String& error) {
   b += "</p>";
   // Everything else is folded away under Advanced: a new screen needs only Wi-Fi and the admin password, then pairs.
   // Open when something there is already set, so a screen set up by hand sees its settings.
-  const bool advanced_set = !c.mqtt_host.empty() || !c.voice_url.empty() || !c.panel.empty();
+  const bool advanced_set = !c.mqtt_host.empty() || !c.voice_url.empty() || (kHasMqtt && !c.panel.empty());
   b += String("<details") + (advanced_set && !s_setup ? " open" : "") +
        "><summary>Advanced (optional)</summary>";
   if (kHasMqtt) {
@@ -144,13 +149,13 @@ String form_html(const String& error) {
     b += field("MQTT user", "muser", esc(c.mqtt_user));
     b += field("MQTT password", "mpass", "", "password", c.mqtt_pass.empty() ? "" : "placeholder=\"(unchanged)\"");
   }
-  b += field("Panel name", "panel", esc(c.panel), "text", "pattern=\"[A-Za-z0-9_-]{1,32}\"");
   if (kHasMqtt) {
-    b += "<p class=hint>Only for a screen run by the NSPanel add-on over MQTT (protocol 1.0): MQTT host and panel name "
-         "go together; leave both blank to pair with Homespeak. Topics: cmnd/&lt;panel&gt;/CustomSend and "
+    // Not the screen's identity (that is the device ID): the add-on's name for its MQTT topics.
+    b += field("NSPanel add-on panel name (MQTT topics)", "panel", esc(c.panel), "text",
+               "pattern=\"[A-Za-z0-9_-]{1,32}\"");
+    b += "<p class=hint>Only for a screen run by the NSPanel add-on over MQTT (protocol 1.0): it needs both MQTT host "
+         "and panel name; with no MQTT host the screen pairs with Homespeak instead. Topics: cmnd/&lt;panel&gt;/CustomSend and "
          "tele/&lt;panel&gt;/RESULT. Add the same name as a panel in the NSPanel add-on, with model custom.</p>";
-  } else {
-    b += "<p class=hint>Only with a typed voice server and token. A paired screen gets its name from Homespeak.</p>";
   }
   b += field("Time zone (POSIX)", "tz", esc(c.tz));
   b += field("Homespeak / voice server", "vurl", esc(c.voice_url), "text", "placeholder=\"wss://host:8766\"");
@@ -168,9 +173,9 @@ String form_html(const String& error) {
   b += "<p class=hint>A typed server always wins over the one found on the network. <b>Server only</b> (no token): "
        "the screen pairs with that server; with a pin it pairs only with that certificate, with none it shows the "
        "certificate's short pin to compare on Homespeak's Devices page. <b>Pin only</b>: the screen pairs only with a "
-       "Homespeak whose advert and certificate carry that pin. <b>Server and token</b> (from "
-       "<code>voice-server token &lt;panel name&gt;</code>, needs the panel name): no pairing; the screen connects "
-       "only to a certificate with this SHA-256 (from <code>voice-server tls</code>; colons are fine), blank meaning ";
+       "Homespeak whose advert and certificate carry that pin. <b>Server and token</b> (a "
+       "<code>DEVICE_TOKENS</code> token made for this screen's device ID, which it connects as): no pairing; the "
+       "screen connects only to a certificate with this SHA-256 (from <code>voice-server tls</code>; colons are fine), blank meaning ";
   b += kVoiceDefaultPin;
   b += ". Plain ws://host:8765 only works with a token, while the server still allows it.</p>";
   b += "</details>";

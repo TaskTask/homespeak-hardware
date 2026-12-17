@@ -41,9 +41,14 @@ bool pin_matches(std::string_view sha256_hex, std::string_view want);
 // "577f ea77 3c74 f5fa".
 std::string short_pin_display(std::string_view pin);
 
-// The pair link's hello: {"t":"hello","proto":{...},"hw":...,"kind":"display","fw":...,"name":...}.
-// hw is the hardware id (the MAC, "AA:BB:CC:DD:EE:FF"), name the suggested screen name.
-std::string pair_hello(std::string_view fw, std::string_view hw, std::string_view name);
+// The screen's device ID from its Wi-Fi MAC: "nightstand-" and the last three bytes in lower-case hex,
+// "nightstand-d1b804" (board/device_id.h). Never configured or stored.
+std::string device_id_from_mac(const uint8_t mac[6]);
+
+// The pair link's hello: {"t":"hello","proto":{...},"hw":<id>,"kind":"display","fw":...,"name":<id>}. The device ID
+// is both the hardware id and the suggested name: Homespeak connects the screen under that ID (pair.ok's screen must
+// be it) and keeps any friendly name on its Devices page.
+std::string pair_hello(std::string_view fw, std::string_view device_id);
 
 // A message from the server on the pair link.
 struct PairMessage {
@@ -54,7 +59,8 @@ struct PairMessage {
   uint32_t expires_s = 0;  // Code
   std::string token;       // Ok
   std::string device;      // Ok: the logical device
-  std::string screen;      // Ok: the name for /v1/screen?name= (empty if Homespeak gave no display slot)
+  std::string screen;      // Ok: the name for /v1/screen?name= (empty if Homespeak gave no display slot); the screen
+                           // accepts only its own device ID here
   std::string reason;      // Refused
 };
 // Unknown or malformed messages (and ping/pong) parse as Kind::None. A pair.code without a 6-digit code or a 16-hex
@@ -78,9 +84,9 @@ bool plan_runs_panel(const PanelConfig& c);
 
 // What the voice link connects with: the typed server and token, or the paired ones. Nullopt for no link (or a
 // typed URL that doesn't parse). pin is the full pin for wss:// (typed, the live server's when blank, or paired),
-// empty for ws://.
+// empty for ws://. Either way the screen connects as its device ID (/v1/screen?name=<device ID>).
 struct VoiceLinkSettings {
-  std::string url, token, pin, screen;
+  std::string url, token, pin;
   bool paired = false;
 };
 std::optional<VoiceLinkSettings> voice_link_settings(const PanelConfig& c);

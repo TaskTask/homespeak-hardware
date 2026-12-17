@@ -11,6 +11,7 @@
 #include <deque>
 #include <mutex>
 
+#include "board/device_id.h"
 #include "board/discovery.h"
 #include "board/resolve.h"
 #include "core/link_liveness.h"
@@ -294,7 +295,7 @@ void voice_begin(const PanelConfig& cfg, const char* fw, bool screen_p2) {
   g_tls = url->tls;
   g_pin = link->pin;
   g_paired = link->paired;
-  g_path = "/v1/screen?name=" + link->screen;
+  g_path = "/v1/screen?name=" + device_id();
   g_auth = "Authorization: Bearer " + link->token;
   g_fw = fw;
   if (screen_p2) {
@@ -303,7 +304,7 @@ void voice_begin(const PanelConfig& cfg, const char* fw, bool screen_p2) {
   }
   g_enabled = true;
   Serial.printf("[voice] server %s://%s:%u as %s%s%s\n", g_tls ? "wss" : "ws", g_host.c_str(), g_port,
-                link->screen.c_str(), g_tls ? (g_paired ? ", paired, certificate pin sha256 " : ", certificate pin sha256 ")
+                device_id().c_str(), g_tls ? (g_paired ? ", paired, certificate pin sha256 " : ", certificate pin sha256 ")
                                             : " (plain, not encrypted)",
                 g_tls ? g_pin.c_str() : "");
   // The TLS handshake (P-384 ECDSA) needs more stack than plain ws:// (6 KB): voice_dev used 3.8 KB, so 8 KB.

@@ -2,6 +2,7 @@
 
 #include <Preferences.h>
 
+#include "board/device_id.h"
 #include "core/pairing.h"
 
 namespace {
@@ -32,10 +33,13 @@ bool config_load(PanelConfig& c) {
   c.paired.url = get(p, "hs_url");
   c.paired.token = get(p, "hs_tok");
   c.paired.pin = get(p, "hs_pin");
-  c.paired.screen = get(p, "hs_scr");
   c.paired.name = get(p, "hs_name");
+  // Firmware before the device ID kept the screen name Homespeak gave it. The screen now always connects as its
+  // device ID, so a pairing made under any other name can't work: pair again.
+  const std::string old_screen = get(p, "hs_scr");
   p.end();
   if (!c.paired.token.empty() && !paired_valid(c.paired)) c.paired = PairedServer{};  // damaged: pair again
+  if (!old_screen.empty() && old_screen != device_id()) c.paired = PairedServer{};
   return !validate(c).has_value();
 }
 
@@ -65,7 +69,7 @@ void config_save_paired(const PairedServer& s) {
   p.putString("hs_url", s.url.c_str());
   p.putString("hs_tok", s.token.c_str());
   p.putString("hs_pin", s.pin.c_str());
-  p.putString("hs_scr", s.screen.c_str());
+  p.remove("hs_scr");  // see config_load
   p.putString("hs_name", s.name.c_str());
   p.end();
 }

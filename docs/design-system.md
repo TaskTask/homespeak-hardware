@@ -93,7 +93,9 @@ Shown from power-on until the add-on draws its first page. The row of stages: **
 **Voice** (only with a voice server set) and **Home Assistant** (waiting for the add-on). Done stages are filled
 amber with the line to the next one amber; the active one turns its arc; later ones are faint. Under them one line
 says what it is doing ("Joining Wi-Fi "HomeNet"...", "Connecting to the server...", "Waiting for Home Assistant
-to send a page..."), and the footer gives the panel name, IP address and board. `ui_set_boot_status(BootStatus)`
+to send a page..."), and the footer gives the panel name, IP address and board. A screen with no MQTT (paired with
+Homespeak) shows **Pages** for the last stage, "Waiting for Homespeak to send a page...", and its device ID in place
+of the panel name. `ui_set_boot_status(BootStatus)`
 feeds it once a second (`main.cpp`).
 
 ## Memory and flash

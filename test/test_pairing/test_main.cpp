@@ -21,7 +21,6 @@ PairedServer paired() {
   p.url = "wss://10.0.1.175:8766";
   p.token = "tok-0123456789abcdef";
   p.pin = kPin;
-  p.screen = "bedroom_left";
   p.name = "Homespeak";
   return p;
 }
@@ -54,10 +53,19 @@ static void test_pins() {
   TEST_ASSERT_EQUAL_STRING("", short_pin_display("nope").c_str());
 }
 
+static void test_device_id() {
+  // From the MAC only: the last three bytes, lower-case hex.
+  const uint8_t mac[6] = {0x80, 0xB5, 0x4E, 0xD1, 0xB8, 0x04};
+  TEST_ASSERT_EQUAL_STRING("nightstand-d1b804", device_id_from_mac(mac).c_str());
+  const uint8_t mac2[6] = {0xAA, 0xBB, 0xCC, 0x0D, 0xEE, 0xFF};
+  TEST_ASSERT_EQUAL_STRING("nightstand-0deeff", device_id_from_mac(mac2).c_str());
+}
+
 static void test_hello() {
-  const std::string h = pair_hello("v1.2", "AA:BB:CC:DD:EE:FF", "nightstand-ddeeff");
+  // The device ID is the hardware id and the suggested name.
+  const std::string h = pair_hello("v1.2", "nightstand-ddeeff");
   TEST_ASSERT_EQUAL_STRING(
-      "{\"t\":\"hello\",\"proto\":{\"major\":1,\"minor\":1},\"hw\":\"AA:BB:CC:DD:EE:FF\",\"kind\":\"display\","
+      "{\"t\":\"hello\",\"proto\":{\"major\":1,\"minor\":1},\"hw\":\"nightstand-ddeeff\",\"kind\":\"display\","
       "\"fw\":\"v1.2\",\"name\":\"nightstand-ddeeff\"}",
       h.c_str());
 }
@@ -123,7 +131,6 @@ static void test_link_plan() {
   auto link = voice_link_settings(c);
   TEST_ASSERT_TRUE(link.has_value());
   TEST_ASSERT_TRUE(link->paired);
-  TEST_ASSERT_EQUAL_STRING("bedroom_left", link->screen.c_str());
   TEST_ASSERT_EQUAL_STRING(kPin, link->pin.c_str());
   TEST_ASSERT_EQUAL_STRING("tok-0123456789abcdef", link->token.c_str());
 
@@ -136,7 +143,7 @@ static void test_link_plan() {
   TEST_ASSERT_EQUAL(static_cast<int>(LinkPlan::Typed), static_cast<int>(link_plan(c)));
   link = voice_link_settings(c);
   TEST_ASSERT_FALSE(link->paired);
-  TEST_ASSERT_EQUAL_STRING("typed_panel", link->screen.c_str());
+  TEST_ASSERT_EQUAL_STRING("0123456789abcdef0123", link->token.c_str());
   TEST_ASSERT_EQUAL_STRING("wss://10.0.0.9:8766", link->url.c_str());
 }
 
@@ -166,7 +173,7 @@ static void test_p2_only_has_no_mqtt() {
   TEST_ASSERT_FALSE(config_complete(c));
   TEST_ASSERT_EQUAL(static_cast<int>(LinkPlan::Discover), static_cast<int>(link_plan(c)));
   TEST_ASSERT_FALSE(plan_runs_panel(c));
-  // A typed server and token (and the panel name for /v1/screen) still run the panel, with no MQTT.
+  // A typed server and token still run the panel, with no MQTT (the screen connects as its device ID).
   c.voice_url = "wss://10.0.1.175:8766";
   c.voice_token = "0123456789abcdef0123";
   TEST_ASSERT_FALSE(validate(c).has_value());
@@ -179,13 +186,12 @@ static void test_p2_only_has_no_mqtt() {
 
 static void test_damaged_pairing() {
   PanelConfig c = wifi_only();
-  for (int k = 0; k < 5; ++k) {
+  for (int k = 0; k < 4; ++k) {
     PairedServer p = paired();
     if (k == 0) p.url = "ws://10.0.1.175:8765";  // never plain
     if (k == 1) p.token.clear();
     if (k == 2) p.pin = "577fea773c74f5fa";  // the short pin is not enough to connect
-    if (k == 3) p.screen = "bad name";
-    if (k == 4) p.pin = "577FEA773C74F5FA9EE89F43B9C62A610663E11D9745D66F7A3F0C8E9BB61578";  // stored lower case only
+    if (k == 3) p.pin = "577FEA773C74F5FA9EE89F43B9C62A610663E11D9745D66F7A3F0C8E9BB61578";  // stored lower case only
     TEST_ASSERT_FALSE_MESSAGE(paired_valid(p), std::to_string(k).c_str());
     c.paired = p;
     TEST_ASSERT_EQUAL(static_cast<int>(LinkPlan::Discover), static_cast<int>(link_plan(c)));
@@ -215,6 +221,7 @@ int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_advert);
   RUN_TEST(test_pins);
+  RUN_TEST(test_device_id);
   RUN_TEST(test_hello);
   RUN_TEST(test_messages);
   RUN_TEST(test_link_plan);

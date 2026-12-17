@@ -5,9 +5,14 @@
 @boot version=v1.4.0-12-g5642a85 board=sunton-4.3 panel=bedroom ssid=HomeNet wifi=0 mqtt=0
 @shot boot-wifi.ppm
 @boot version=v1.4.0-12-g5642a85 board=sunton-4.3 panel=bedroom ssid=HomeNet ip=192.0.2.24 wifi=1 mqtt=0 voice=0
+@wait 100
 @shot boot-server.ppm
 @boot version=v1.4.0-12-g5642a85 board=sunton-4.3 panel=bedroom ssid=HomeNet ip=192.0.2.24 wifi=1 mqtt=1 voice=1
+@wait 100
 @shot boot-home-assistant.ppm
+@boot version=v1.4.0-12-g5642a85 board=sunton-4.3 id=nightstand-a1b2c3 homespeak=1 ssid=HomeNet ip=192.0.2.24 wifi=1 mqtt=1
+@wait 100
+@shot boot-homespeak.ppm
 @setup nightstand-3F2A k7mq-x4tp-92hd
 @shot setup-portal.ppm
 @finish HomeNet
@@ -20,7 +25,7 @@
 @shot pair-search.ppm
 @pair-search Homespeak|192.0.2.24
 @shot pair-connecting.ppm
-@pair-code 482913|577f ea77 3c74 f5fa|Homespeak (192.0.2.10)
+@pair-code 482913|577f ea77 3c74 f5fa|Homespeak (192.0.2.10)|nightstand-a1b2c3
 @shot pair-code.ppm
 @pair-problem The request expired|Nobody approved it within 10 minutes.|Try again
 @shot pair-expired.ppm

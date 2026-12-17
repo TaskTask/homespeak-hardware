@@ -41,7 +41,8 @@ std::vector<StageDef> stage_defs(const BootStatus& b) {
     v.push_back({mdi::kMicrophone, "Voice",
                  b.voice > 0 ? StageState::Done : (b.wifi ? StageState::Active : StageState::Pending)});
   }
-  v.push_back({mdi::kHomeAssistant, "Home Assistant", b.mqtt ? StageState::Active : StageState::Pending});
+  v.push_back({mdi::kHomeAssistant, b.homespeak ? "Pages" : "Home Assistant",
+               b.mqtt ? StageState::Active : StageState::Pending});
   return v;
 }
 
@@ -50,7 +51,7 @@ std::string detail_text(const BootStatus& b) {
     return b.wifi_ssid.empty() ? std::string("Joining Wi-Fi…") : "Joining Wi-Fi “" + b.wifi_ssid + "”…";
   }
   if (!b.mqtt) return "Connecting to the server…";
-  return "Waiting for Home Assistant to send a page…";
+  return b.homespeak ? "Waiting for Homespeak to send a page…" : "Waiting for Home Assistant to send a page…";
 }
 
 std::string footer_text(const BootStatus& b) {
@@ -60,13 +61,22 @@ std::string footer_text(const BootStatus& b) {
     if (!s.empty()) s += "  ·  ";
     s += part;
   };
-  if (!b.panel.empty()) add("Panel " + b.panel);
+  if (!b.panel.empty()) {
+    add("Panel " + b.panel);
+  } else {
+    add(b.id);
+  }
   add(b.ip);
   add(b.board);
   return s;
 }
 
-void clear_cb(lv_event_t*) {
+lv_obj_t* g_boot_scr = nullptr;  // the screen g_stages and the labels belong to
+
+void clear_cb(lv_event_t* e) {
+  // A rebuild draws the new boot screen before the old one is deleted: only the current one's deletion clears.
+  if (lv_event_get_target(e) != g_boot_scr) return;
+  g_boot_scr = nullptr;
   g_stages.clear();
   g_links.clear();
   g_detail = nullptr;
@@ -191,6 +201,7 @@ namespace ui {
 void build_boot(lv_obj_t* scr) {
   lv_obj_set_style_bg_color(scr, theme_boot_bg(), 0);
   lv_obj_add_event_cb(scr, clear_cb, LV_EVENT_DELETE, nullptr);
+  g_boot_scr = scr;
   g_stages.clear();
   g_links.clear();
 
@@ -252,6 +263,7 @@ void build_boot(lv_obj_t* scr) {
 
 void ui_set_boot_status(const BootStatus& s) {
   const bool same = s.version == g_boot.version && s.board == g_boot.board && s.panel == g_boot.panel &&
+                    s.id == g_boot.id && s.homespeak == g_boot.homespeak &&
                     s.wifi_ssid == g_boot.wifi_ssid && s.ip == g_boot.ip && s.wifi == g_boot.wifi &&
                     s.mqtt == g_boot.mqtt && s.voice == g_boot.voice;
   if (same) return;
@@ -379,14 +391,14 @@ void ui_show_pair_search(const std::string& server, const std::string& ip, const
 }
 
 void ui_show_pair_code(const std::string& code, const std::string& pin, const std::string& server,
-                       const std::string& version) {
+                       const std::string& device_id, const std::string& version) {
   lv_obj_t* scr = fresh_screen();
   g_pair_button = nullptr;
   const int x = P(56), w = P(396);
   brand_corner(scr, x, P(40));
   lv_obj_t* title = ui_label(scr, ui_font_medium(P(34)), theme_text(), "Pair with Homespeak");
   lv_obj_set_pos(title, x, P(112));
-  int y = step(scr, x, P(178), w, "1", "On Homespeak's Devices page, find this screen's request", server);
+  int y = step(scr, x, P(178), w, "1", "On the Devices page of " + server + ", find the request from", device_id);
   step(scr, x, y + P(20), w, "2",
        "Approve it only if the code and the server pin there match the ones here", "");
 

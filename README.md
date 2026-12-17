@@ -42,7 +42,9 @@ A new screen needs only Wi-Fi and an admin password. It then finds Homespeak on 
 `_homespeak._tcp`), shows a 6-digit code and the server's certificate pin, and is approved on Homespeak's Devices
 page, which gives it its own token. The pin is checked on first contact and kept: a changed certificate stops the
 screen and asks for pairing again, never re-trusted silently. A server typed under Advanced still wins, and screens
-set up with MQTT or typed voice settings run as before. How it works, and a step-by-step "flash and pair a new
+set up with MQTT or typed voice settings run as before. Each screen's device ID comes from its hardware
+(`nightstand-` and the last six hex digits of its MAC, such as `nightstand-d1b804`): it is never configured, survives
+an erase, and is what the screen pairs and connects as; a friendly name is a label on Homespeak's Devices page. How it works, and a step-by-step "flash and pair a new
 screen" guide: [docs/pairing.md](docs/pairing.md).
 
 ## Doorbell page
@@ -116,13 +118,13 @@ boot report on `tele/<panel>/boot` says which happened. Details and the test pro
 - First setup runs a WPA2 SoftAP portal (`nightstand-XXXX`) whose random passphrase is new every boot and
   shown only on the screen (with a Wi-Fi QR code), so joining it proves you are at the device. The setup
   form never shows or reuses stored passwords (or a pairing); every password is entered again. Only the Wi-Fi
-  network and an admin password (8+ characters, kept in NVS) are asked for; MQTT, panel name, time zone and voice
+  network and an admin password (8+ characters, kept in NVS) are asked for; MQTT (with the add-on's panel name), time zone and voice
   are under Advanced and can be left for later on the LAN settings page.
 - Wi-Fi only: with Wi-Fi set but no MQTT host and no voice token, the board joins Wi-Fi, looks for Homespeak and
   pairs ([docs/pairing.md](docs/pairing.md)), and serves the settings page (digest auth, the admin password set
   in the portal). The portal asks for that password rather than showing one on screen, so the LAN page is
-  never open and no password is ever displayed. MQTT host and panel name go together; a typed voice token needs the
-  panel name. (The default CrowPanel build has no pairing and shows "Finish setup at http://<ip>/" as before.)
+  never open and no password is ever displayed. An MQTT host needs the add-on's panel name (its topic name, not the
+  screen's identity, which is the hardware device ID). (The default CrowPanel build has no pairing and shows "Finish setup at http://<ip>/" as before.)
 - Pairing: the screen sends nothing until the server's certificate matches the advert's pin (or a typed pin), and
   the pair link runs with that certificate as its only trust anchor. It shows the server's short pin beside the
   code, so whoever approves on Homespeak's Devices page can see that the screen found the right server. The token
@@ -132,7 +134,7 @@ boot report on `tele/<panel>/boot` says which happened. Details and the test pro
 - On the authenticated LAN form, a blank password field keeps the stored value only while the Wi-Fi SSID / MQTT host is unchanged, so a
   stored password is never sent to a new network or broker.
 - Voice (optional): the settings page takes a voice server URL (`wss://host:8766`), a voice token
-  (`voice-server token <panel name>` on the server) and the server certificate's pin (its SHA-256; blank = the
+  (made on the server for the screen's device ID, which it connects as) and the server certificate's pin (its SHA-256; blank = the
   live server's, `577fea77…bb61578`). Over wss:// the screen takes the certificate the server presents, keeps it
   only if its SHA-256 is the pin, and then uses it as the link's only trust anchor (mbedTLS), so the token and
   everything after it go only to that server, encrypted; a wrong pin never connects. Plain `ws://host:8765` still

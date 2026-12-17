@@ -21,6 +21,8 @@ void ui_set_offline(bool offline, bool banner = false);
 // The boot screen (the startup page, shown until the add-on draws a page): the stages it is through.
 struct BootStatus {
   std::string version, board, panel, wifi_ssid, ip;
+  std::string id;          // the device ID, shown in the footer when there is no MQTT panel name
+  bool homespeak = false;  // no MQTT: the server is Homespeak and the pages come from it (the "Pages" stage)
   bool wifi = false, mqtt = false;
   int voice = -1;  // -1 no voice server set, 0 link down, 1 up
 };
@@ -34,9 +36,10 @@ void ui_show_message(const std::string& title, const std::string& detail);
 // address); ip is the screen's address on the LAN for the settings page's Advanced section (empty while joining).
 void ui_show_pair_search(const std::string& server, const std::string& ip, const std::string& version);
 // The request is waiting for approval: the 6-digit code and the server's short certificate pin as shown
-// ("577f ea77 3c74 f5fa", core/pairing.h short_pin_display), both to compare with Homespeak's Devices page.
+// ("577f ea77 3c74 f5fa", core/pairing.h short_pin_display), both to compare with Homespeak's Devices page, and the
+// screen's device ID, which names the request there.
 void ui_show_pair_code(const std::string& code, const std::string& pin, const std::string& server,
-                       const std::string& version);
+                       const std::string& device_id, const std::string& version);
 // Something to read and one button (Try again, Pair again): a refused or expired request, a certificate that
 // doesn't match. on_button runs on the tap (from lv_timer_handler).
 void ui_show_pair_problem(const std::string& title, const std::string& detail, const std::string& button,

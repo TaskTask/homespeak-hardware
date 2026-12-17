@@ -9,7 +9,6 @@ struct PairedServer {
   std::string url;     // wss://<address>:<port> it paired over (refreshed from the advert while the pin matches)
   std::string token;   // the per-device token from pair.ok
   std::string pin;     // the full certificate pin from pair.ok: 64 lower-case hex digits
-  std::string screen;  // the screen name Homespeak gave it, for /v1/screen?name=
   std::string name;    // the server's name from its advert ("Homespeak"), for the screens
 };
 // True when every field a paired link needs is present and well-formed.
@@ -37,9 +36,11 @@ struct PanelConfig {
   std::string mqtt_user, mqtt_pass, panel;
   std::string tz = "PST8PDT,M3.2.0,M11.1.0";
   std::string admin_pass;  // digest-auth password for the LAN settings, OTA and screenshot pages
-  // Voice assistant (optional; nightstand-voice). Empty URL = no voice. The screen connects as `panel`.
+  // panel: the NSPanel add-on's panel name, only for MQTT (protocol 1.0): its topics are cmnd/<panel>/... It is not
+  // the screen's identity, which is its device ID (board/device_id.h) and never configured.
+  // Voice assistant / Homespeak (optional). Empty URL = no typed server. The screen connects as its device ID.
   std::string voice_url;    // wss://host:8766 of the voice server (ws://host:8765 while the server allows plain)
-  std::string voice_token;  // this screen's device token (voice-server token <panel>)
+  std::string voice_token;  // this screen's device token (a DEVICE_TOKENS entry named with its device ID)
   std::string voice_tile = "sound";  // the home tile right of the clock: "sound" (sleep sound) or "mute"
   std::string voice_pin;    // for wss://: the server certificate's SHA-256; blank = the live server's (kVoiceDefaultPin)
   PairedServer paired;      // set by pairing, not by the form
@@ -51,8 +52,8 @@ std::optional<std::string> voice_pin_for(const PanelConfig& c);
 
 // Returns an error message, or nullopt when the config is usable. Wi-Fi and the admin password are
 // always required; MQTT host and panel name may both be left blank (the screen then finds Homespeak and pairs,
-// core/pairing.h), but if either is set both are. A voice server with a token needs the panel name; a voice server
-// URL without a token (and without MQTT) is the server to pair with. The paired server is not checked here
+// core/pairing.h); an MQTT host needs the panel name (a panel name alone is ignored). A voice server URL without a token (and without MQTT) is the
+// server to pair with. The paired server is not checked here
 // (config_load drops a damaged one).
 std::optional<std::string> validate(const PanelConfig& c);
 

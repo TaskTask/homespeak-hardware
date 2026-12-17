@@ -16,9 +16,8 @@ std::optional<std::string> validate(const PanelConfig& c) {
   if (c.wifi_pass.size() > 63) return "Wi-Fi password is longer than 63 characters";
   if (c.admin_pass.size() < 8) return "Admin password must be at least 8 characters";
   if (kHasMqtt) {
-    if (c.mqtt_host.empty() && !c.panel.empty() && c.voice_token.empty()) {
-      return "MQTT host is required with a panel name";
-    }
+    // A panel name without MQTT is left alone (it is only MQTT's topic name, unused then): a screen set up that way
+    // before the device ID existed keeps running after an update.
     if (!c.mqtt_host.empty() && c.panel.empty()) return "Panel name is required with an MQTT host";
     if (c.mqtt_port == 0) return "MQTT port must be 1-65535";
     if (!c.mqtt_user.empty() && c.mqtt_pass.empty()) return "MQTT password is required with an MQTT user";
@@ -42,7 +41,6 @@ std::optional<std::string> validate(const PanelConfig& c) {
         return "Voice certificate pin must be the server certificate's SHA-256 (64 hex digits, colons allowed)";
       }
     } else {
-      if (c.panel.empty()) return "Voice needs the panel name set first";
       if (url->tls && !voice_pin_for(c)) {
         return "Voice certificate pin must be the server certificate's SHA-256 (64 hex digits, colons allowed)";
       }
@@ -60,12 +58,7 @@ std::optional<std::string> validate(const PanelConfig& c) {
 
 bool paired_valid(const PairedServer& p) {
   const auto url = parse_voice_url(p.url);
-  if (!url || !url->tls || p.token.empty() || p.token.size() > 128 || p.screen.empty() || p.screen.size() > 64) {
-    return false;
-  }
-  for (char ch : p.screen) {
-    if (!valid_panel_char(ch)) return false;
-  }
+  if (!url || !url->tls || p.token.empty() || p.token.size() > 128) return false;
   const auto pin = normalize_voice_pin(p.pin);
   return pin && *pin == p.pin;
 }

@@ -168,6 +168,8 @@ bool run_line(Run& r, const std::string& line, int depth) {
       if (k == "version") b.version = g_version = v;
       if (k == "board") b.board = v;
       if (k == "panel") b.panel = v;
+      if (k == "id") b.id = v;
+      if (k == "homespeak") b.homespeak = v == "1";
       if (k == "ssid") b.wifi_ssid = v;
       if (k == "ip") b.ip = v;
     }
@@ -198,8 +200,9 @@ bool run_line(Run& r, const std::string& line, int depth) {
   }
   if (line.rfind("@pair-code ", 0) == 0) {
     const std::string rest = line.substr(11);
-    const size_t a = rest.find('|'), b = rest.find('|', a + 1);
-    ui_show_pair_code(rest.substr(0, a), rest.substr(a + 1, b - a - 1), rest.substr(b + 1), g_version);
+    const size_t a = rest.find('|'), b = rest.find('|', a + 1), c = rest.find('|', b + 1);
+    ui_show_pair_code(rest.substr(0, a), rest.substr(a + 1, b - a - 1), rest.substr(b + 1, c - b - 1),
+                      c == std::string::npos ? "" : rest.substr(c + 1), g_version);
     step(5);
     return true;
   }
