@@ -152,24 +152,30 @@ POWER_BUDGET_A = {"screen board (ESP32-S3, 4.3 in backlight full)": 0.5, "ReSpea
 # base screws for the voice body (SIDE = -1 layout): the plain plinth's, with those in the speaker's and the board's
 # way moved
 BASE_SCREWS = [(48.2, -17.0), (48.2, 48.0), (-48.3, 2.0), (-48.3, 30.0), (-8.0, -14.0), (-23.0, 50.5), (27.0, 51.5)]
-KEEP_R = hw.INSERT_HOLE_D / 2 + hw.INSERT_WALL + 0.5
-KEEP_Z1 = pl.BASE_T + hw.INSERT_HOLE_L + hw.TIP_RELIEF_L + 1.0
+# the column round each seat is sized for the 5 x 6 insert whatever NS_PLINTH_INSERT says (a 4.2 x 4 seat just has a
+# smaller hole in the same column: a shorter column would float free of the walls)
+KEEP_R = max(hw.PLINTH_INSERT_HOLE_D, hw.INSERT_HOLE_D) / 2 + hw.INSERT_WALL + 0.5
+KEEP_Z1 = pl.BASE_T + max(hw.PLINTH_INSERT_HOLE_L, hw.INSERT_HOLE_L) + hw.TIP_RELIEF_L + 1.0
 PILLARS = [(27.0, 51.5)]              # inserts away from a wall: their boss runs up to the speaker room's ceiling
 PORT_KEEP = (-47.0, -27.0, 44.0, 14.5)          # x0, x1, y0, z1: solid round the rear socket's pocket and pilots
 
 
-_PLAIN = (pl.P_H, pl.BALLAST, list(pl.BASE_SCREWS), pl.SENS_X)
+_PLAIN = (pl.P_H, pl.BALLAST, list(pl.BASE_SCREWS), pl.SENS_X, pl.LEAD_IN, pl.ACCESS_HOLES)
+# the medium plinth of the parts family (docs/parts-family.md): the joint's slot lead-in and the base's access holes
+LEAD_IN = 0.6
+ACCESS_HOLES = True
 
 
-def _set(h, ballast, screws, sens_x):
+def _set(h, ballast, screws, sens_x, lead_in=0.0, access=False):
     pl.set_height(h)
     pl.BALLAST, pl.BASE_SCREWS = ballast, list(screws)
     pl.SENS_X = sens_x
     pl.SENS_WIN_X = sens_x + pl.SENS_ELEM_DX
+    pl.LEAD_IN, pl.ACCESS_HOLES = lead_in, access
 
 
 def _saved():
-    return (pl.P_H, pl.BALLAST, pl.BASE_SCREWS, pl.SENS_X)
+    return (pl.P_H, pl.BALLAST, pl.BASE_SCREWS, pl.SENS_X, pl.LEAD_IN, pl.ACCESS_HOLES)
 
 
 @contextlib.contextmanager
@@ -189,7 +195,7 @@ def voice():
     assert pl.SIDE == -1, "the voice layout is drawn for the slab's channel on the left"
     assert pl.REAR_EXIT == "port", "the voice plinth needs the rear USB-C socket"
     saved = _saved()
-    _set(P_H, False, BASE_SCREWS, SENS_X)
+    _set(P_H, False, BASE_SCREWS, SENS_X, LEAD_IN, ACCESS_HOLES)
     try:
         yield
     finally:
@@ -537,7 +543,7 @@ def tpu_parts():
 
 
 # --- export ---
-PRINT_NAMES = {"plinth": "nightstand_voice_plinth", "base": "nightstand_voice_plinth_base"}
+PRINT_NAMES = {"plinth": "nightstand_plinth_medium", "base": "nightstand_plinth_medium_base"}
 
 
 def print_parts():
@@ -562,7 +568,7 @@ def standins():
         out["port"] = pl.port_box()
         ins = None
         for x, y in BASE_SCREWS:
-            i_ = _zcyl(x, y, hw_.INSERT_OD, pl.BASE_T, pl.BASE_T + hw_.INSERT_LEN)
+            i_ = _zcyl(x, y, hw_.PLINTH_INSERT_OD, pl.BASE_T, pl.BASE_T + hw_.PLINTH_INSERT_LEN)
             ins = i_ if ins is None else ins.union(i_)
         out["inserts"] = ins
         bs = None

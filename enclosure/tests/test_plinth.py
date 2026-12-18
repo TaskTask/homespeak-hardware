@@ -92,7 +92,7 @@ def test_base_screws(asm):
         assert inside(base, cq.Vector(x + c / 2 + 0.3, y, pl.BASE_T - 0.3))
         assert not inside(base, cq.Vector(x, y, pl.BASE_T - 0.3))
         # insert hole (4.6 x 6.5 for a 5 mm OD x 6 insert), then the tip relief, then solid
-        assert abs(pl.BS_INSERT_D - (hw.INSERT_OD - 0.4)) < 1e-9 and abs(pl.BS_INSERT_L - (hw.INSERT_LEN + 0.5)) < 1e-9
+        assert abs(pl.BS_INSERT_D - (hw.PLINTH_INSERT_OD - 0.4)) < 1e-9 and abs(pl.BS_INSERT_L - (hw.PLINTH_INSERT_LEN + 0.5)) < 1e-9
         assert not inside(body, cq.Vector(x + pl.BS_INSERT_D / 2 - 0.1, y, pl.BASE_T + pl.BS_INSERT_L - 0.2))
         assert inside(body, cq.Vector(x + pl.BS_INSERT_D / 2 - 0.1, y, pl.BASE_T + pl.BS_INSERT_L + 0.2))
         z_relief = pl.BASE_T + pl.BS_INSERT_L + hw.TIP_RELIEF_L
@@ -128,7 +128,7 @@ def test_base_screw_length():
     # M3 x BS_L button head: the head seats at BS_CBORE_H. The screw passes the base, runs through the whole insert
     # (full thread engagement) and stops >= 0.5 mm short of the end of the tip relief (never bottoms out).
     tip = pl.BS_CBORE_H + pl.BS_L
-    insert_end = pl.BASE_T + hw.INSERT_LEN                   # insert pressed flush with the body's rebate face
+    insert_end = pl.BASE_T + hw.PLINTH_INSERT_LEN               # insert pressed flush with the body's rebate face
     hole_end = pl.BASE_T + pl.BS_INSERT_L + hw.TIP_RELIEF_L
     assert tip >= insert_end + 0.5, (tip, insert_end)
     assert tip <= hole_end - 0.5, (tip, hole_end)

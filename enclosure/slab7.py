@@ -87,10 +87,11 @@ PY0, PY1 = GCY - PH2, GCY + PH2       # pocket (cavity) bottom / top
 PX0, PX1 = GX - PW2, GX + PW2
 OX0, OX1 = GX - OW / 2, GX + OW / 2
 # foot: the strip of the old slab's bottom edge that sinks into the plinth top's cut, y slab.OY0 .. OYB, z slab.Z_F ..
-# Z_BO, across the plinth's width and FOOT_OVER past each side (the cut runs out through the plinth's sides). The
+# Z_BO. It is the joint's seat band (joint.py): since the parts family (2026-12-17) it runs the whole flat bottom edge,
+# corner to corner, as the 4.3-inch slab's bottom edge does, so it fills the cut on every plinth up to
+# joint.PLINTH_W_MAX wide (it was the 108 plinth's width + 2 each side, which left gaps on the 116 full plinth). The
 # lower front edge is chamfered 45 degrees so it prints without support (bezel face down).
-FOOT_OVER = 2.0
-FOOT_X0, FOOT_X1 = GX - 108.0 / 2 - FOOT_OVER, GX + 108.0 / 2 + FOOT_OVER     # plinth.P_W = 108 (tested)
+FOOT_X0, FOOT_X1 = OX0 + CORNER_R, OX1 - CORNER_R          # 183.1 long
 FOOT_R = 1.5
 
 # --- opening: the visible area less OPEN_MARGIN a side (the lip hides the black border; the active area is ~0.35

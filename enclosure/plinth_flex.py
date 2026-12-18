@@ -1,5 +1,7 @@
-"""Fit study (not a print design yet): the voice plinth with a Seeed reSpeaker Flex XVF3800 Linear-4 in place of the
-ReSpeaker Lite (2026-12-17). Part data and sources are in respeaker_flex.py. Desk frame as in plinth.py (X right
+"""The full plinth of the parts family (docs/parts-family.md): the medium (voice) plinth with a Seeed reSpeaker Flex
+XVF3800 Linear-4 + XIAO in place of the ReSpeaker Lite (fit study 2026-12-17, full plinth from phase 2). NOT TO BE
+PRINTED until the Flex's photo-estimated sizes (respeaker_flex.py, marked [PHOTO] / estimate) are measured on the
+real board and the echo bench test passes. Part data and sources are in respeaker_flex.py. Desk frame as in plinth.py (X right
 seen from the front, Y back, Z up). Built on plinth.py and plinth_voice.py; the plain and the Lite voice plinth are
 untouched (this module only changes plinth.py's globals inside flex()).
 
@@ -12,7 +14,9 @@ What it shows, and what had to change from the Lite voice plinth (plinth_voice.p
 - Mic strip: 4 mics 33 apart behind 4 x d2.0 holes in the front face, at Z 29 (the Lite's were at 20.2), above the
   light sensor. A 0.6 TPU gasket with 4 holes between strip and wall; two printed pins through its M3 holes. It goes
   in from below (body upside down) along a band open to the rebate, so it must go in before the light sensor; the
-  sensor sits 2.6 further back than before so its guides stay out of that band.
+  sensor sits 2.6 further back than before so its guides stay out of that band. The pins engage the strip's holes
+  only 0.6 (PIN_IN), so the strip slides in over its own parts; a relief behind its FPC connector lets that pass, and
+  two keeper fingers on the base press the strip against the gasket when the base goes on.
 - Core board: XIAO end at the left wall (its USB-C in a port there, Z 31), FPC edge forward, jack / XMOS USB-C edge
   in pockets in the back wall. Four M3 screws up into heat-set inserts in bosses hanging from the top.
 - FPC: from the strip's connector (bottom edge, centre) down the band, back through a channel under the slot, up in
@@ -50,6 +54,17 @@ STRIP_CLR = 0.4
 BAND_Y1 = Y_STRIP + fx.STRIP_T + fx.STRIP_FPC[2] + STRIP_CLR     # -28.5: back of the strip's insertion band
 MIC_HOLE_D = 2.0
 PIN_D = 3.0
+# How the strip goes in and stays (2026-12-17, the full plinth's build): body upside down, gasket on the front wall
+# over the pins, the strip slides along the band (Z) STRIP_SLIDE behind the pins' tips, then forward onto them. The
+# pins only locate it (they reach PIN_IN into its 3.3 holes); two keeper fingers standing on the base come up behind
+# it as the base goes on and hold it against the gasket, as the base holds the light sensor. No screws.
+PIN_IN = 0.6                                 # pin engagement in the strip's holes
+PIN_TIP = Y_FRONT_IN + GASKET_T + PIN_IN     # -31.8
+STRIP_SLIDE = PIN_IN + 0.2                   # the strip's offset back from its seat while it slides in
+SLIDE_RELIEF_CLR = 0.2
+KEEPER_W = 6.0                               # finger width (X), centred on the strip's holes (bare PCB there)
+KEEPER_SQUEEZE = 0.1                         # finger front face past the strip's back face (into the gasket)
+KEEPER_CLR = 0.2                             # finger -> band's back wall
 
 # --- core board, flat over the speaker, parts up; core frame turned 180 about Z ---
 CORE_XC = -18.55                             # XIAO end at the left wall: its USB-C mouth 0.2 inside it
@@ -80,19 +95,22 @@ _box, _zcyl = pl._box, pl._zcyl
 
 @contextlib.contextmanager
 def flex():
-    """Switch plinth.py to the Flex study: width, height, no ballast, base screws, sensor corner and depth."""
+    """Switch plinth.py to the full plinth: width, height, no ballast, base screws, sensor corner and depth."""
     assert pl.SIDE == -1 and pl.REAR_EXIT == "port"
-    saved = (pl.P_W, pl.P_H, pl.BALLAST, pl.BASE_SCREWS, pl.SENS_X, pl.SENS_WIN_X, pl.SENS_GAP)
+    saved = (pl.P_W, pl.P_H, pl.BALLAST, pl.BASE_SCREWS, pl.SENS_X, pl.SENS_WIN_X, pl.SENS_GAP, pl.LEAD_IN,
+             pl.ACCESS_HOLES)
     pl.P_W = P_W
     pl.set_height(P_H)
     pl.BALLAST, pl.BASE_SCREWS = False, list(BASE_SCREWS)
     pl.SENS_X, pl.SENS_WIN_X, pl.SENS_GAP = SENS_X, SENS_X + pl.SENS_ELEM_DX, SENS_GAP
+    pl.LEAD_IN, pl.ACCESS_HOLES = v.LEAD_IN, v.ACCESS_HOLES
     try:
         yield
     finally:
         pl.P_W = saved[0]
         pl.set_height(saved[1])
-        pl.BALLAST, pl.BASE_SCREWS, pl.SENS_X, pl.SENS_WIN_X, pl.SENS_GAP = saved[2:]
+        (pl.BALLAST, pl.BASE_SCREWS, pl.SENS_X, pl.SENS_WIN_X, pl.SENS_GAP, pl.LEAD_IN,
+         pl.ACCESS_HOLES) = saved[2:]
 
 
 # --- placing the boards ---
@@ -174,8 +192,8 @@ def bosses():
     for hx, hy in fx.CORE_HOLES:
         x, y, _ = core_pt(hx, hy, 0)
         b = _zcyl(x, y, BOSS_D, z0, Z_CEIL + 0.01)
-        b = b.cut(_zcyl(x, y, hw.INSERT_HOLE_D, z0 - 0.01, z0 + hw.INSERT_HOLE_L))
-        b = b.cut(_zcyl(x, y, hw.TIP_RELIEF_D, z0, z0 + hw.INSERT_HOLE_L + hw.TIP_RELIEF_L))
+        b = b.cut(_zcyl(x, y, hw.PLINTH_INSERT_HOLE_D, z0 - 0.01, z0 + hw.PLINTH_INSERT_HOLE_L))
+        b = b.cut(_zcyl(x, y, hw.TIP_RELIEF_D, z0, z0 + hw.PLINTH_INSERT_HOLE_L + hw.TIP_RELIEF_L))
         out = b if out is None else out.union(b)
     return out
 
@@ -189,12 +207,33 @@ def port_cut(face, yc, zc, w, h, depth, r=1.5):
             .edges("|Y").fillet(r))
 
 
+def slide_relief():
+    """Room behind the strip's FPC connector along the band while the strip slides in, offset STRIP_SLIDE back."""
+    (fx0, fx1), _, fh = fx.STRIP_FPC
+    xs = sorted((-fx0, -fx1))
+    c = SLIDE_RELIEF_CLR
+    y1 = Y_STRIP + STRIP_SLIDE + fx.STRIP_T + fh + c
+    return _box(xs[0] - 0.5, xs[1] + 0.5, BAND_Y1 - 0.01, y1, pl.Z_CAV, STRIP_ZC + fx.STRIP_W / 2 + 1.0)
+
+
+def keepers():
+    """The two keeper fingers on the base (desk frame): behind the strip at its holes, from the base's top face up to
+    0.5 under the strip's top edge."""
+    out = None
+    y0 = Y_STRIP + fx.STRIP_T - KEEPER_SQUEEZE
+    for x in fx.STRIP_HOLES_X:
+        k = _box(x - KEEPER_W / 2, x + KEEPER_W / 2, y0, BAND_Y1 - KEEPER_CLR, pl.BASE_T - 0.01,
+                 STRIP_ZC + fx.STRIP_W / 2 - 0.5)
+        out = k if out is None else out.union(k)
+    return out
+
+
 def xiao_mouth():
     return core_pt(*fx.xiao_usb_centre())
 
 
 def body():
-    """The Flex study body (call inside flex())."""
+    """The full plinth body (call inside flex())."""
     p = pl.body().cut(cavity())
     # the strip's band runs through the front rim: notch it (the base's tab fills it)
     r = pl.rebate()
@@ -203,7 +242,10 @@ def body():
     for x, z in mic_xz():
         p = p.cut(v._ycyl(x, z, MIC_HOLE_D, pl.P_D0 - 1, Y_FRONT_IN + 1))
     for x in fx.STRIP_HOLES_X:
-        p = p.union(v._ycyl(x, STRIP_ZC, PIN_D, Y_FRONT_IN - 0.01, Y_STRIP + fx.STRIP_T))
+        p = p.union(v._ycyl(x, STRIP_ZC, PIN_D, Y_FRONT_IN - 0.01, PIN_TIP))
+    # the strip slides in STRIP_SLIDE behind its seat: room behind its FPC connector (the only part that then reaches
+    # past the band)
+    p = p.cut(slide_relief())
     p = p.union(bosses())
     # the XIAO's USB-C through the left wall
     _, yc, zc = xiao_mouth()
@@ -224,7 +266,7 @@ def body():
 
 
 def base():
-    """The Flex study base (call inside flex()): the plain base, the speaker's recess and grille moved, and a tab
+    """The full plinth base (call inside flex()): the plain base, the speaker's recess and grille moved, and a tab
     that fills the front rim's notch."""
     b = pl.base()
     b = b.cut(spk_box(v.SPK_CLR, v.SPK_FLOOR, pl.BASE_T + 1))
@@ -235,7 +277,8 @@ def base():
     b = b.cut(g)
     r = pl.rebate()
     c = pl.BASE_CLR
-    return b.union(_box(-X_IN + c, X_IN - c, Y_FRONT_IN + c, r[2] + c + 0.5, 0, pl.BASE_T))
+    b = b.union(_box(-X_IN + c, X_IN - c, Y_FRONT_IN + c, r[2] + c + 0.5, 0, pl.BASE_T))
+    return b.union(keepers())
 
 
 def mute_switch():
@@ -305,7 +348,7 @@ def standins():
         out["feet"] = v.tpu_feet_desk()
         ins = scr = None
         for x, y in BASE_SCREWS:
-            i_ = _zcyl(x, y, hw.INSERT_OD, pl.BASE_T, pl.BASE_T + hw.INSERT_LEN)
+            i_ = _zcyl(x, y, hw.PLINTH_INSERT_OD, pl.BASE_T, pl.BASE_T + hw.PLINTH_INSERT_LEN)
             s_ = _zcyl(x, y, hw.BH_HEAD_D, pl.BS_CBORE_H - hw.BH_HEAD_H, pl.BS_CBORE_H).union(
                 _zcyl(x, y, 3.0, pl.BS_CBORE_H, pl.BS_CBORE_H + pl.BS_L))
             ins = i_ if ins is None else ins.union(i_)
@@ -313,7 +356,7 @@ def standins():
         z0 = CORE_Z0 + fx.CORE_T
         for hx, hy in fx.CORE_HOLES:            # board inserts, and M3 x 8 button heads up through the board
             x, y, _ = core_pt(hx, hy, 0)
-            ins = ins.union(_zcyl(x, y, hw.INSERT_OD, z0, z0 + hw.INSERT_LEN))
+            ins = ins.union(_zcyl(x, y, hw.PLINTH_INSERT_OD, z0, z0 + hw.PLINTH_INSERT_LEN))
             scr = scr.union(_zcyl(x, y, hw.BH_HEAD_D, CORE_Z0 - hw.BH_HEAD_H, CORE_Z0)).union(
                 _zcyl(x, y, 3.0, CORE_Z0, CORE_Z0 + 8.0))
         out["inserts"], out["screws"] = ins, scr

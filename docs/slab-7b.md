@@ -31,8 +31,9 @@ The plinth isn't changed. Its slot, the cable passage, the tongue screws and the
 4.3-inch one did:
 
 1. **Foot.** The plinth's top is cut for the 4.3-inch slab's bottom edge (14.9 thick). The 7-inch slab keeps that
-   strip at its bottom edge as a foot, the plinth's width plus 2 mm each side, and the foot drops into the cut and
-   fills it. Its lower front edge is a 45° chamfer so the bezel prints without support.
+   strip at its bottom edge as a foot along its whole flat bottom edge (183.1, corner to corner; it was the 108
+   plinth's width plus 2 mm each side until 2026-12-17), so it drops into the cut and fills it on every plinth of the
+   [parts family](parts-family.md), up to 122 wide. Its lower front edge is a 45° chamfer so the bezel prints without support.
 2. **Step.** The 7B needs a deeper slab (27.2). The back face stays where the 4.3-inch slab's was, so the extra 12.3
    goes forward. Forward of the old front face, the bottom steps up 3.0 mm and clears the plinth top by 0.6.
 3. **Tongue.** The same tongue as the 4.3-inch back cover: same size and place, same two M3 inserts, same cable

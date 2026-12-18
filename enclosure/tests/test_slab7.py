@@ -99,8 +99,10 @@ def test_foot_fills_the_plinth_cut(parts, desk):
 
 
 def test_foot_spans_the_plinth():
-    assert s7.FOOT_X1 - s7.GX == pytest.approx(pl.P_W / 2 + s7.FOOT_OVER)
-    assert s7.GX - s7.FOOT_X0 == pytest.approx(pl.P_W / 2 + s7.FOOT_OVER)
+    """The foot (the joint's seat band) runs the flat bottom edge and covers every family plinth with 2 to spare."""
+    import joint as j
+    assert s7.FOOT_X0 == pytest.approx(s7.OX0 + s7.CORNER_R) and s7.FOOT_X1 == pytest.approx(s7.OX1 - s7.CORNER_R)
+    assert min(s7.FOOT_X1 - s7.GX, s7.GX - s7.FOOT_X0) >= j.PLINTH_W_MAX / 2 + 2.0
 
 
 def test_tongue_fits_slot(desk):

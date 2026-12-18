@@ -64,10 +64,10 @@ REBATE_R = P_R - RIM
 # base screws: M3x10 button head (ISO 7380) up through the base into M3 x 5 mm OD heat-set inserts in the body. The
 # head sits in a flat counterbore (stacked bridges above it, so it prints without supports); the screw passes 2 mm of
 # base, the whole 6 mm insert, and 2 mm into the tip relief beyond it (1 mm short of the relief's end).
-BS_L = 10.0
+BS_L = hw.screw_len(BASE_T - hw.BH_CBORE_H, hw.PLINTH_INSERT_LEN)   # M3 x 10 for 5 x 6 inserts, M3 x 8 for 4.2 x 4
 BS_CLR_D = hw.M3_CLR_D
 BS_CBORE_D, BS_CBORE_H = hw.BH_CBORE_D, hw.BH_CBORE_H
-BS_INSERT_D, BS_INSERT_L = hw.INSERT_HOLE_D, hw.INSERT_HOLE_L
+BS_INSERT_D, BS_INSERT_L = hw.PLINTH_INSERT_HOLE_D, hw.PLINTH_INSERT_HOLE_L   # NS_PLINTH_INSERT
 BASE_SCREWS = [(SIDE * x, y) for x, y in
                [(-48.2, -27.0), (-48.2, 48.0), (48.3, 2.0), (48.3, 30.0), (0.0, -14.0), (8.0, 48.0)]]
 # the side screws sit too near the rebate's edge for a counterbore: the base grows a round lug round each (and the rim
@@ -159,6 +159,12 @@ W_FRONT = (*_mx(-44.0, -32.0), -30.0, -6.0, 12.0)  # clear of the base insert, t
 BALLAST = True                        # cut the ballast pockets (the voice variant turns them off: the plinth is stable
                                       # without ballast, 2026-12-10, and the room goes to the speaker and voice board)
 FEET = [(-38.0, -24.0), (38.0, -24.0), (-38.0, 47.0), (38.0, 47.0)]
+# Joint additions (parts family, 2026-12-17; joint.py). Both are off for the printed small plinth, whose body and base
+# STLs stay byte-identical to the prints; the medium and full plinths turn them on, and the small plinth's optional
+# new base (nightstand_plinth_base_access.stl) is built with ACCESS_HOLES on.
+LEAD_IN = 0.0                         # 45-degree chamfer on the slot mouth's front edge and ends (0.6 on new plinths)
+ACCESS_HOLES = False                  # a hole through the base on each tongue-screw axis: the screws and a 2 mm hex
+ACCESS_D = 7.0                        # key pass with the base on (button head 5.7: 0.65 a side)
 FOOT_D, FOOT_H = 10.0, 1.0
 
 
@@ -365,6 +371,8 @@ def body():
     p = p.cut(_board_box(s.CHAN_X0 - PASS_CLR, s.CHAN_X1 + PASS_CLR, s.TONGUE_Y0 - 60.0, s.TONGUE_Y0 + 0.5,
                          s.TONGUE_Z0 - c, s.TONGUE_Z1 + c))
     gx = groove_x()
+    if LEAD_IN > 0:
+        p = p.cut(lead_in_cut())
     # tongue screws: clearance hole below the slot floor, counterbore down into the rebate
     for start, d in _screw_axes():
         p = p.cut(_cyl_axis(SCREW_CLR_D / 2, 60, start, d))
@@ -431,6 +439,49 @@ def body():
     return p
 
 
+def screw_lines():
+    """(counterbore floor, unit direction down the screw, away from the tongue) per tongue screw, desk frame."""
+    return [(start + d * (SCREW_L - BITE), d) for start, d in _screw_axes()]
+
+
+def access_cut():
+    """ACCESS_D holes along both tongue-screw axes, from the counterbore down out through the base (cut from the base
+    only: in the body the counterbore already runs on into the rebate)."""
+    c = None
+    for cb, d in screw_lines():
+        h = _cyl_axis(ACCESS_D / 2, 80, cb, d)
+        c = h if c is None else c.union(h)
+    return c
+
+
+def access_xy():
+    """Where each access hole's axis meets the desk (Z = 0)."""
+    return [(cb.x + d.x * (-cb.z / d.z), cb.y + d.y * (-cb.z / d.z)) for cb, d in screw_lines()]
+
+
+def lead_in_cut():
+    """LEAD_IN x 45 degrees off the slot mouth's edges where it meets the seat cut's floor: the front edge (the back
+    one runs flush on into the seat cut's back wall) and both ends. Built in the board frame, then placed."""
+    c, L = SLOT_CLR, LEAD_IN
+    y = s.OY0 - c                                         # the seat cut's floor
+    x0, x1 = s.TONGUE_X0 - c, s.TONGUE_X1 + c
+    z0, z1 = s.TONGUE_Z0 - c, s.TONGUE_Z1 + c
+
+    # front edge: triangle in (y, z) at z = z0, along x
+    front = (cq.Workplane("YZ").workplane(offset=x0 - L).polyline([(y + 0.01, z0 + 0.01), (y + 0.01, z0 - L),
+                                                                     (y - L, z0 + 0.01)]).close()
+             .extrude(x1 - x0 + 2 * L))
+    # ends: triangle in (x, y) at x = x0 and x = x1, along z
+    ends = None
+    for xe, sgn in ((x0, -1), (x1, 1)):
+        e = (cq.Workplane("XY").workplane(offset=z0 - L).polyline([(xe - sgn * 0.01, y + 0.01),
+                                                                    (xe + sgn * L, y + 0.01),
+                                                                    (xe - sgn * 0.01, y - L)]).close()
+             .extrude(z1 - z0 + 2 * L))
+        ends = e if ends is None else ends.union(e)
+    return to_desk(front.union(ends))
+
+
 def base():
     pl = _rebate_box(BASE_CLR, 0, BASE_T).faces("<Z").edges().chamfer(BED_CH)
     # tab that fills the rim notch under the sensor's parts room, flush with the underside and the front wall
@@ -451,6 +502,8 @@ def base():
         pl = pl.cut(base_screw_hole(x, y))
     for x, y in feet():
         pl = pl.cut(_zcyl(x, y, FOOT_D, -1, FOOT_H))
+    if ACCESS_HOLES:
+        pl = pl.cut(access_cut())
     return pl
 
 

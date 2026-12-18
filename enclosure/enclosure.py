@@ -6,7 +6,10 @@ also writes the other covers' plinth bodies as nightstand_plinth_sensor-<cover>.
 parts inside it for render_voice.py.
 The default export also writes the 7-inch slab (slab7.py, for the Waveshare ESP32-S3-Touch-LCD-7B) next to the 4.3-inch
 one: nightstand_7b_bezel.stl and nightstand_7b_back.stl. The plinth is the same for both slabs.
---7b writes only the 7-inch slab's STLs, plus the stand-ins render_7b.py needs (out/7b/standins/)."""
+--7b writes only the 7-inch slab's STLs, plus the stand-ins render_7b.py needs (out/7b/standins/).
+--family writes every print file of the parts family (family.py, docs/parts-family.md) to out/family/: the small,
+medium and full plinths, the 4.3 and 7B enclosures, the TPU parts. NS_PLINTH_INSERT=4.2x4 builds the plinths' base
+screw seats (and the full plinth's board seats) for 4.2-OD x 4-long M3 inserts instead of 5 x 6 (base screws M3 x 8)."""
 import os
 import sys
 
@@ -221,6 +224,11 @@ if __name__ == "__main__":
         import plinth_voice as pv
         args = [x for x in sys.argv[1:] if not x.startswith("--")]
         pv.export(args[0] if args else os.path.join("out", "voice"))
+        sys.exit(0)
+    if "--family" in sys.argv:
+        import family
+        args = [x for x in sys.argv[1:] if not x.startswith("--")]
+        print("\n".join(family.export(args[0] if args else os.path.join("out", "family"))))
         sys.exit(0)
     if "--7b" in sys.argv:
         args = [x for x in sys.argv[1:] if not x.startswith("--")]

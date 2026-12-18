@@ -471,6 +471,7 @@ def test_underside_closed_voice(vx):
     body, base = asm["plinth"], asm["base"]
     z = 1.2                                                     # above the foot recesses, in the speaker floor
     grille = v.grille_xy()
+    acc = pl.access_cut().val()                                 # the joint's driver access holes: meant to be open
     bad = []
     for i in range(35):
         x = -pl.P_W / 2 + 1.0 + i * (pl.P_W - 2.0) / 34
@@ -479,6 +480,9 @@ def test_underside_closed_voice(vx):
             if any(math.hypot(x - sx, y - sy) < pl.BS_CBORE_D / 2 + 0.3 for sx, sy in pl.BASE_SCREWS):
                 continue
             if any(math.hypot(x - gx, y - gy) < v.GRILLE_HOLE / 2 + 0.2 for gx, gy in grille):
+                continue
+            if any(math.hypot(x - ax, y - ay) < pl.ACCESS_D / 2 + 0.8 for ax, ay in pl.access_xy()) or \
+                    acc.isInside(pl.cq.Vector(x, y, z)):
                 continue
             cx, cy = abs(x) - (pl.P_W / 2 - pl.P_R), min(y - pl.P_D0 - pl.P_R, pl.P_D1 - pl.P_R - y)
             if cx > 0 and cy < 0 and math.hypot(cx, cy) > pl.P_R - 1.0:

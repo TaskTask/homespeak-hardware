@@ -1,10 +1,25 @@
 # reSpeaker Flex XVF3800 Linear-4 for the voice plinth: check and test fit
 
-Status: research and a CAD fit study, 2026-12-17. Nothing is ordered and no device was touched. The study is
+Status: research and a CAD fit study, 2026-12-17; since then the **full plinth** of the
+[parts family](parts-family.md). The Flex is ordered (delivery date unknown); no device was touched. CAD is
 `enclosure/plinth_flex.py` (board data and sources in `enclosure/respeaker_flex.py`, checks in
-`enclosure/tests/test_flex.py`, pictures from `enclosure/render_flex.py`). It is on the branch
-`rgregg/respeaker-xvf3800-plinth-fit`, not on main. The plain plinth and the ReSpeaker Lite voice plinth are
-unchanged.
+`enclosure/tests/test_flex.py` and `test_family.py`, pictures from `enclosure/render_flex.py` and
+`render_parts.py`). Print files: `nightstand_plinth_full.stl`, `nightstand_plinth_full_base.stl`,
+`nightstand_plinth_full_strip_gasket_tpu.stl` (plus the medium plinth's TPU feet and speaker gasket).
+**Not to be printed until the Flex's photo-estimated sizes are measured and the echo bench test passes**
+(the list is in [parts-family.md](parts-family.md), "Measure when the Flex arrives").
+
+**Built since the study (phase 2 of the parts family):**
+- **Strip mount:** the two printed pins now go only 0.6 into the strip's M3 holes, so the strip slides down the band
+  over its own parts; a relief behind its FPC connector lets the connector pass; and two **keeper fingers on the
+  base** (6 wide, centred on the strip's M3 holes) press the strip 0.1 into its TPU gasket when the base goes on.
+  Tests check the slide-in path, the press and that the fingers clear the body. The fingers are 6 × 2.3 and stand 30 tall on the base:
+  springy on purpose, but slender to print (the base is 34 tall with them). Print the base with a brim and check the
+  fingers came out straight.
+- **Joint:** the base has the two Ø7 access holes on the tongue-screw axes and the slot a 0.6 × 45° lead-in.
+- The 7B's foot now runs its whole flat bottom edge, so it fills the full plinth's 116-wide seat cut.
+
+The text below is the study as written.
 
 ## Recommendation
 

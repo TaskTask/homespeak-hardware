@@ -6,6 +6,8 @@ on a render of the real print files, numbered where it goes. The design notes be
 [`docs/plinth-two-piece.md`](../plinth-two-piece.md).
 For the voice plinth (ReSpeaker Lite and speaker), see [`docs/voice-plinth.md`](../voice-plinth.md).
 For the 7-inch slab (Waveshare ESP32-S3-Touch-LCD-7B) on this same plinth, see [`docs/slab-7b.md`](../slab-7b.md).
+This is the small plinth of the [parts family](../parts-family.md) (small, medium and full plinths, the 4.3-inch and
+7B enclosures, all on one joint); its parts diagrams show every screw and insert of each part.
 
 ![Assembled nightstand screen on its plinth](img/hero.png)
 
@@ -33,6 +35,7 @@ bridges land on whole layers.
 | `nightstand_back.stl` | Back | Rounded to match the bezel. Includes the tongue. |
 | `nightstand_plinth.stl` | Top | Louvred slots over the light sensor. Alternatives: `nightstand_plinth_sensor-skin.stl` (a thin skin, light filament only) or `nightstand_plinth_sensor-open.stl` (an open window). |
 | `nightstand_plinth_base.stl` | Underside | A tab at the front fills the sensor notch. |
+| `nightstand_plinth_base_access.stl` (optional) | Underside | The same base with two Ø7 holes on the tongue-screw axes, so the two joint screws go in and out with a 2 mm hex key from below with the base on ([parts-family.md](../parts-family.md)). Otherwise identical; print it only if you want that. |
 
 ## Hardware
 
@@ -61,14 +64,14 @@ key, a small Phillips or 1.3 mm hex for the M2s, flush cutters.
 
 ### Sensor lead (P4 → VEML7700)
 
-| Board P4 | Sensor pad |
-|---|---|
-| 3.3V | VIN |
-| GND | GND |
-| IO17 | SCL |
-| IO18 | SDA |
+| Wire | Board P4 | Sensor pad |
+|---|---|---|
+| black | GND | GND |
+| red | 3.3V | VIN |
+| blue | IO17 | SCL |
+| yellow | IO18 | SDA |
 
-Go by pin position, not wire colour. If SDA and SCL end up swapped, it's a one-line firmware change.
+These are the pigtail's colours as wired. If SDA and SCL end up swapped, it's a one-line firmware change.
 
 ### Power (rear USB-C socket → P1)
 
@@ -141,7 +144,8 @@ tongue.
 2. Two M3 × 12 button heads, from inside, through the counterbores in the slot floor into the tongue inserts.
 
 Feed the cable ends down the passage and seat the tongue in the slot. Turn the whole thing over onto a towel and
-drive the two tongue screws. Snug them; PLA creeps if they're overtightened. Upside down, left and right are
+drive the two tongue screws. (With the optional access-hole base, you can instead do this step last, base on: the
+screws and a 2 mm hex key go in through the base's two Ø7 holes.) Snug them; PLA creeps if they're overtightened. Upside down, left and right are
 swapped compared with looking at the front.
 
 ### 5. Rear USB-C socket
@@ -206,7 +210,8 @@ spot; the cover reads lower than an open hole, so scale the auto-brightness thre
 Give the top of the screen a firm tap toward the back. It shouldn't rock onto its rear feet; if it does, pack the
 ballast tighter or switch to lead.
 
-To take the screen off later: base off first (6 screws), then the 2 tongue screws.
+To take the screen off later: base off first (6 screws), then the 2 tongue screws. With the access-hole base, just
+the 2 tongue screws, through the holes.
 
 ## Still worth measuring
 

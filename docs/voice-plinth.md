@@ -1,7 +1,11 @@
-# Voice plinth
+# Voice plinth (the medium plinth)
 
 Status: second design (2026-12-10), with the mics on the front face, a mute switch on the back and the soft parts
-printed in TPU. Not yet printed. CAD is in
+printed in TPU. Not yet printed. Since 2026-12-17 it is the **medium plinth** of the
+[parts family](parts-family.md): its print files are `nightstand_plinth_medium.stl` and
+`nightstand_plinth_medium_base.stl` (they were `nightstand_voice_plinth*.stl`), the base has the joint's two Ø7
+access holes so the tongue screws are driven from below with the base on, and the slot mouth has a 0.6 × 45° lead-in.
+Its parts diagram is [parts-family/img/parts_medium.png](parts-family/img/parts_medium.png). CAD is in
 `enclosure/plinth_voice.py`, and the board and speaker data with their sources is in `enclosure/respeaker.py`. The
 checks are in `enclosure/tests/test_voice.py` and run with `python enclosure.py --check`. Build the STLs with
 `python enclosure.py --voice` (writes to `out/voice/`). Build the pictures on this page with
