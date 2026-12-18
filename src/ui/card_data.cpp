@@ -1,7 +1,8 @@
 // cardData: the lab wall screen's read-only data pages (docs/lab-wall-screen.md). A header strip
 // (title, page dots, problem badge, clock) over up to four sections: stat tiles, status lists, a
 // trend, gauges and the problems list. The add-on formats every value and picks every level; this
-// only lays out (core/data_layout.h) and draws. Nothing is touchable but the badge and the swipe.
+// only lays out (core/data_layout.h) and draws. Nothing is touchable but the badge, the swipe and, on a page
+// opened from a button (not in the carousel), its back tile.
 //
 // A section is redrawn on its own when the add-on sends it again (sectionUpd / trendUpd); only a
 // new header rebuilds the page.
@@ -518,7 +519,8 @@ void set_clock() {
   lv_label_set_text(g.ampm, ampm.c_str());
 }
 
-void badge_cb(lv_event_t* e) {
+// The badge and the back tile: a press sends their target.
+void target_cb(lv_event_t* e) {
   const char* target = static_cast<const char*>(lv_event_get_user_data(e));
   if (target != nullptr && *target != '\0') send(ev_button(target, "button"));
 }
@@ -556,7 +558,7 @@ void build_header(lv_obj_t* root, const DataPage& d) {
   if (!d.problems_target.empty()) {
     lv_obj_add_flag(badge, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_ext_click_area(badge, P(10));
-    lv_obj_add_event_cb(badge, badge_cb, LV_EVENT_CLICKED, const_cast<char*>(keep(d.problems_target)));
+    lv_obj_add_event_cb(badge, target_cb, LV_EVENT_CLICKED, const_cast<char*>(keep(d.problems_target)));
   }
   g.time = ui_label(right, ui_font_medium(P(28)), theme_text(), "");
   g.ampm = ui_label(right, ui_font(P(16)), theme_text_dim(), "");
@@ -564,11 +566,24 @@ void build_header(lv_obj_t* root, const DataPage& d) {
   set_clock();
   lv_obj_update_layout(right);
 
+  // A page opened from a button (not in the carousel) has a back tile at the left, sized to the header
+  // strip, and the title moves over for it. Its touch reaches the panel's top-left corner.
+  int title_x = P(20);
+  if (d.back_tile()) {
+    const int w = P(56), h = P(40);
+    lv_obj_t* back = make_button(root, P(16), mid - h / 2, w, h, target_cb, keep(d.prev.entity));
+    lv_obj_set_style_radius(back, P(radius::kTile), 0);
+    lv_obj_set_ext_click_area(back, P(12));
+    lv_obj_center(ui_icon(back, P(26), d.prev.icon ? d.prev.icon : mdi::kChevronLeft, rgb565_to_lv(d.prev.color)));
+    title_x = P(16) + w + P(14);
+  }
+
   // Title on the left, cut short of the page dots or the badge.
   const int dots_w = d.pages > 1 ? (d.pages - 1) * P(18) + P(8) : 0;
-  const int title_w = std::min(kDisplayWidth / 2 - dots_w / 2 - P(32), static_cast<int>(lv_obj_get_x(right)) - P(36));
+  const int title_w = std::min(kDisplayWidth / 2 - dots_w / 2 - P(12) - title_x,
+                               static_cast<int>(lv_obj_get_x(right)) - P(16) - title_x);
   lv_obj_t* t = label_clip(root, ui_font_medium(P(26)), theme_text(), d.title, std::max(P(80), title_w));
-  lv_obj_align(t, LV_ALIGN_TOP_LEFT, P(20), mid - P(16));
+  lv_obj_align(t, LV_ALIGN_TOP_LEFT, title_x, mid - P(16));
 
   for (int k = 0; k < d.pages && d.pages > 1 && k < 12; ++k) {
     lv_obj_t* dot = surface(root, kDisplayWidth / 2 - dots_w / 2 + k * P(18), mid - P(4), P(8), P(8),

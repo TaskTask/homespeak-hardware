@@ -140,6 +140,9 @@ struct DataPage {
   int problems = 0, problem_level = 0;
   std::string problems_target;  // navigate.<card> holding the problems list
   std::vector<DataSection> sections;
+  // A page opened from a button, not in the carousel: it has a way back and no next page. Its way back
+  // shows as a tile in the header (carousel pages are swiped and show none).
+  bool back_tile() const { return !prev.entity.empty() && next.entity.empty(); }
 };
 
 // cardDoorbell: who is at the door. The add-on shows it when the doorbell rings, on panels that announce
