@@ -167,6 +167,7 @@ either way:
   noise suppressor handles even without AEC; the eval set includes wake words over ocean noise to measure it.
 - Barge-in over TTS needs AEC. If AEC is weak, the realtime brain runs with barge-in off and the screen's tap
   still interrupts.
+
 For the reSpeaker Flex XVF3800 the test is written and ready to run: [flex-bench-test.md](flex-bench-test.md).
 
 ### Wake word
