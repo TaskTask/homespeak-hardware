@@ -37,3 +37,10 @@ entityUpd~Front door~delete~~~~~~delete~~~~~~30
 @shot doorbell.ppm
 @reset
 @include tools/render/lab-wall.txt
+# A data page opened from a button (hidden from the carousel): no page dots, a back tile to home.
+@reset
+time~9:41 PM
+pageType~cardData
+entityUpd~Server closet~button~navigate.home~~65535~~~delete~~~~~~top-bottom~0~0~0~0~~1~stats
+sectionUpd~0~stats~~~2~2~sensor.server_closet_power_power~~Closet power~444~W~~0~0~sensor.apcups_load~~UPS load~30~%~9 min runtime~0~0
+@shot data-opened.ppm

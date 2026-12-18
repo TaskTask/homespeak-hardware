@@ -350,6 +350,23 @@ static void test_data_header() {
   TEST_ASSERT_TRUE(d.sections[1].items.empty());
 }
 
+// A page opened from a button (not in the carousel) has only a way back: it shows a back tile. Carousel
+// pages, with a next page, are swiped and show none.
+static void test_data_back_tile_only_off_the_carousel() {
+  PanelState st;
+  data_page(st);
+  TEST_ASSERT_FALSE(st.data().back_tile());  // first carousel page: next only
+  st.apply(parse_command("entityUpd~Servers~button~navigate.cams~~65535~~~button~navigate.net~~65535~~~"
+                         "top-bottom~1~3~0~0~~1~stats"));
+  TEST_ASSERT_FALSE(st.data().back_tile());  // both ways: in the carousel
+  st.apply(parse_command("entityUpd~Opened~button~navigate.home~\xEE\x81\x9D~65535~~~delete~~~~~~"
+                         "full~0~0~0~0~~1~stats"));
+  const DataPage& d = st.data();
+  TEST_ASSERT_TRUE(d.back_tile());
+  TEST_ASSERT_EQUAL_STRING("navigate.home", d.prev.entity.c_str());
+  TEST_ASSERT_TRUE(d.prev.icon != 0);
+}
+
 static void test_data_sections_and_trends() {
   PanelState st;
   data_page(st);
@@ -451,6 +468,7 @@ int main(int, char**) {
   RUN_TEST(test_notify);
   RUN_TEST(test_entityupd_under_popup_updates_card);
   RUN_TEST(test_data_header);
+  RUN_TEST(test_data_back_tile_only_off_the_carousel);
   RUN_TEST(test_data_sections_and_trends);
   RUN_TEST(test_data_gauge_alerts_trend_items);
   RUN_TEST(test_data_header_keeps_items_and_new_page_clears);

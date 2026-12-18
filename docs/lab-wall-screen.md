@@ -78,7 +78,10 @@ its points change), at most once a second, and everything again on a new page vi
 on `entityUpd` and redraws one section in place on `sectionUpd`/`trendUpd`; a section whose tiles need another
 height (the first items, a sparkline appearing) lays the page out again. The longest message on the three pages
 above is about 650 bytes, well inside the 8 KB MQTT buffer. The badge sends the usual
-`event,buttonPress2,navigate.<card>,button`, and a swipe presses the prev/next nav buttons.
+`event,buttonPress2,navigate.<card>,button`, and a swipe presses the prev/next nav buttons. A page opened from a
+button (hidden from the carousel) comes with a prev nav button and no next: it draws that one as a back tile at
+the header's left, with its icon (a chevron when it has none), and the title moves over for it. Carousel pages
+show no nav tiles (`test/snapshots/*/data-opened.png`).
 
 Sparklines and trends: the add-on asks HA's websocket for `recorder/statistics_during_period` (5-minute means,
 for sensors with a `state_class`), falling back to `history/history_during_period`, on first use and then every
@@ -107,4 +110,5 @@ screen at each `@shot` line. See [tools/render/README.md](../tools/render/README
 ## Not built (by choice)
 
 Night mode and wake on a critical problem (the screen is always on); page rotation; camera pictures (cameras are
-status and numbers only); taps on tiles (the page is read-only apart from the badge and the swipe).
+status and numbers only); taps on tiles (the page is read-only apart from the badge, the swipe and
+a hidden page's back tile).
