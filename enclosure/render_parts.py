@@ -353,8 +353,11 @@ def display_7b():
     items.append(("6 x", "M3 x 16 button head, back cover -> bezel inserts", scr, STEEL, None))
     ti = merge([insert((x, s.TONGUE_Y0 - 14, s.INSERT_Z + EK), (0, 1, 0)) for x in s.INSERT_X])
     items.append(("2 x", "M3 heat-set insert 5 OD x 6, in the tongue's end face (joint J1)", ti, BRASS, None))
-    items.append(("4 x", "foam pad, 1 mm closed-cell (EVA) tape, 12 x 10, under the clamp fingers",
-                  mv(mesh(st["foam"]), (0, 0, 14)), TPU, None))
+    items.append(("4 x", "VHB pad, 0.5 mm (3M 4905), 20 x 6, on the bezel's ledge under the glass",
+                  mv(mesh(st["tape"]), (0, 0, 14)), WHITE, None))
+    bscr = merge([screw((x, y, s7.BACKUP_SEAT + ES), (0, 0, -1), s7.BACKUP_L) for x, y in s7.backups()])
+    items.append(("4 x", "M3 x 16 button head, backup only: back cover standoffs -> the panel's M3 points", bscr,
+                  "#8fa0b3", None))
     items.append(("1 x", "PH2.0 lead on the power header (J9), out through the tongue's channel",
                   mv(mesh(st["lead_power"]), (0, 0, 22)), WIRE_R, None))
     items.append(("1 x", "PH2.0 lead on the I2C header (H1), to the light sensor", mv(mesh(st["lead_i2c"]), (0, 0, 22)),

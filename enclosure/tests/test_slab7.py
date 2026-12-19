@@ -59,8 +59,8 @@ def test_no_overlap_on_the_plinth(desk):
 
 def test_board_and_leads_clear_the_slab(parts, stand):
     for (np_, p), (ns, x) in itertools.product(parts.items(), stand.items()):
-        if ns == "foam":
-            continue                                    # the foam is squeezed by the fingers (checked below)
+        if ns == "tape":
+            continue                                    # the tape pads sit on the ledge (checked below)
         assert vol(p, x) < 0.01, (np_, ns)
 
 
@@ -113,33 +113,86 @@ def test_tongue_fits_slot(desk):
         assert not inside(p, pl.to_desk_pt((x, y, s.TONGUE_Z1 + pl.SLOT_CLR / 2)))
 
 
-def test_glass_held_by_lip_and_fingers(parts, stand):
-    bz, bk = parts["bezel"], parts["back"]
+def test_glass_flush_on_the_ledge(parts, stand):
+    bz = parts["bezel"]
+    # flush: the glass's front face is the bezel's front face, and nothing of the bezel is in front of the glass
+    assert s7.Z_F == s7.Z_GLASS
+    assert vol(bz, stand["glass"]) < 0.01
+    assert vol(bz, s7._box(s7.OX0, s7.OX1, s7.OYB - 5, s7.OY1, s7.Z_F - 5, s7.Z_F)) < 0.01
+    # the pocket: GLASS_CLR a side round the glass, corners following the glass's radius
+    assert 0.2 <= s7.GLASS_CLR <= 0.25
+    assert s7.POCKET_R == pytest.approx(d.GLASS_R + s7.GLASS_CLR)
+    zp = s7.Z_GLASS + 0.5
+    for x, y in ((s7.PX0 - 0.1, s7.GCY), (s7.PX1 + 0.1, s7.GCY), (s7.GX, s7.PY0 - 0.1), (s7.GX, s7.PY1 + 0.1)):
+        assert inside(bz, (x, y, zp)), (x, y)
+    for x, y in ((s7.PX0 + 0.1, s7.GCY), (s7.PX1 - 0.1, s7.GCY), (s7.GX, s7.PY0 + 0.1), (s7.GX, s7.PY1 - 0.1)):
+        assert not inside(bz, (x, y, zp)), (x, y)
+    # at 45 degrees into a corner the pocket follows the glass's arc (within 0.05 of the gap)
+    rc = s7.POCKET_R
+    cx, cy = s7.PX1 - rc, s7.PY1 - rc
+    k = math.sqrt(0.5)
+    assert not inside(bz, (cx + k * (rc - 0.05), cy + k * (rc - 0.05), zp))
+    assert inside(bz, (cx + k * (rc + 0.05), cy + k * (rc + 0.05), zp))
+    # the ledge: GLASS_T + TAPE_T behind the front face, under the glass's overhang on all four sides, >= 3.5 wide
+    # (>= 2 at the flex notch), and the bracket passes through its opening
+    assert s7.Z_LEDGE - s7.Z_F == pytest.approx(d.GLASS_T + s7.TAPE_T)
+    zl = s7.Z_LEDGE + 0.3
     gx0, gx1 = s7.GX - d.GLASS_W / 2, s7.GX + d.GLASS_W / 2
     gy0, gy1 = s7.GCY - d.GLASS_H / 2, s7.GCY + d.GLASS_H / 2
-    zf = s7.Z_GLASS - 0.3                               # in the lip, just in front of the glass
-    # the lip covers the black border all round (inside the glass edge, outside the opening)
-    for x, y in ((gx0 + 2, s7.GCY), (gx1 - 2, s7.GCY), (s7.GX, gy0 + 2), (s7.GX, gy1 - 2)):
-        assert inside(bz, (x, y, zf)), (x, y)
-    # the opening shows the whole active area (1024 x 600 at ~0.1506 mm: 154.21 x 85.92, centred in the visible area)
-    aw, ah = 154.21, 85.92
-    for sx, sy in itertools.product((-1, 1), (-1, 1)):
-        pt = (s7.OPEN_CX + sx * (aw / 2 - 0.05), s7.OPEN_CY + sy * (ah / 2 - 0.05), zf)
-        assert not inside(bz, pt), pt
-    # and the opening edge lies on the black border (inside the visible area by OPEN_MARGIN)
-    assert s7.OPEN_W < d.VIS_W and s7.OPEN_H < d.VIS_H
-    # fingers: over the glass overhang (outside the panel, inside the glass), tips squeezing the foam
-    for fx0, fx1, fy0, fy1 in s7.fingers():
-        x, y = (fx0 + fx1) / 2, (fy0 + fy1) / 2
-        assert not (d.PANEL_X[0] < x - s7.GX < d.PANEL_X[1]) and abs(x - s7.GX) < d.GLASS_W / 2
-        assert inside(bk, (x, y, s7.Z_FINGER + 0.2))
-        assert not inside(bk, (x, y, s7.Z_FINGER - 0.2))
-        assert inside(stand["foam"], (x, y, s7.Z_GLASS_BACK + 0.3))
-    assert s7.Z_FINGER - s7.Z_GLASS_BACK == pytest.approx(s7.FOAM_T - s7.FOAM_SQUEEZE)
-    # clear of the panel's sides by >= 0.5, and >= 8 mm of glass under each
-    for fx0, fx1, _, _ in s7.fingers():
-        assert fx0 - s7.GX >= d.PANEL_X[1] + 0.5 or fx1 - s7.GX <= d.PANEL_X[0] - 0.5
-        assert fx1 - fx0 >= 8.0
+    px0, py0, _ = s7.to_board(d.PANEL_X[0], d.PANEL_Y[0])
+    px1, py1, _ = s7.to_board(d.PANEL_X[1], d.PANEL_Y[1])
+    for name, w in (("L", px0 - s7.PANEL_CLR - gx0), ("R", gx1 - px1 - s7.PANEL_CLR),
+                    ("B", py0 - s7.PANEL_CLR - gy0), ("T", gy1 - py1 - s7.PANEL_CLR)):
+        assert w >= 3.5, (name, w)
+    for x, y in ((gx0 + 1, s7.GCY), (gx1 - 1, s7.GCY), (s7.GX - 40, gy0 + 1), (s7.GX, gy1 - 1)):
+        assert inside(bz, (x, y, zl)), (x, y)
+    fy = s7.to_board(0, d.FLEX_Y[0] - s7.FLEX_CLR)[1]
+    assert fy - gy0 >= 2.0
+    assert vol(bz, stand["panel"]) < 0.01 and vol(bz, stand["flex"]) < 0.01
+    # four tape pads on the side ledges, wholly over the ledge and under the glass
+    for x0, x1, y0, y1 in s7.pads():
+        for x, y in ((x0, y0), (x1, y1)):
+            assert inside(bz, (x, y, s7.Z_LEDGE + 0.2)) and inside(stand["glass"], (x, y, s7.Z_GLASS_BACK - 0.2))
+            assert not inside(bz, (x, y, s7.Z_LEDGE - 0.2))
+    assert len(s7.pads()) == 4
+
+
+def test_backup_standoffs(parts, stand):
+    bk = parts["back"]
+    for (x, y), (bx, by) in zip(s7.backups(), d.PANEL_M3):
+        # on the bracket's M3 point, clear of the bracket by BACKUP_GAP (the tape holds the glass on its own)
+        assert inside(stand["panel"], (x + 2.5, y, s7.Z_PANEL - 0.2))
+        assert inside(bk, (x + 2.5, y, s7.Z_BACKUP_TIP + 0.2))
+        assert not inside(bk, (x + 2.5, y, s7.Z_BACKUP_TIP - 0.1))
+        # a through hole and the head's counterbore; the screw's tip goes into the M3 point but not past M3_TIP_MIN
+        for z in (s7.Z_BACKUP_TIP + 0.5, s7.Z_BI - 0.5, s7.Z_BO - 0.5):
+            assert not inside(bk, (x, y, z))
+        assert inside(bk, (x + hw.BH_CBORE_D / 2 + 0.3, y, s7.Z_BI - 0.5))
+        tip = s7.BACKUP_SEAT - s7.BACKUP_L - s7.Z_GLASS
+        assert d.M3_TIP_MIN <= tip <= d.PANEL_Z - 1.0
+        assert s7.BACKUP_L in hw.SCREW_LENGTHS
+        # clear of the PCB, the header row and the leads
+        assert not (d.PCB_X0 - s7.BACKUP_D / 2 < bx < d.PCB_X1 + s7.BACKUP_D / 2
+                    and d.PCB_Y0 - s7.BACKUP_D / 2 < by < d.PCB_Y1 + s7.BACKUP_D / 2)
+    standoffs = None
+    for x, y in s7.backups():
+        c = s7._cyl(x, y, s7.BACKUP_D, s7.Z_BACKUP_TIP, s7.Z_BI)
+        standoffs = c if standoffs is None else standoffs.union(c)
+    for name in ("pcb", "lead_power", "lead_i2c", "flex"):
+        assert vol(standoffs, stand[name]) < 0.01, name
+
+
+def test_fit_frame():
+    f = s7.fit_frame()
+    assert f.solids().size() == 1 and f.val().isValid()
+    bb = f.val().BoundingBox()
+    assert bb.zmin == pytest.approx(s7.Z_F) and bb.zmax == pytest.approx(s7.Z_LEDGE + s7.FIT_BASE)
+    # the same pocket and ledge as the bezel
+    zp, zl = s7.Z_GLASS + 0.5, s7.Z_LEDGE + 0.3
+    assert inside(f, (s7.PX1 + 0.1, s7.GCY, zp)) and not inside(f, (s7.PX1 - 0.1, s7.GCY, zp))
+    assert inside(f, (s7.GX + d.GLASS_W / 2 - 1, s7.GCY, zl))
+    assert not inside(f, (s7.GX, s7.GCY, zl))
+    assert f.val().Volume() < 15000
 
 
 def test_back_plate_clears_the_board(parts):
@@ -176,7 +229,7 @@ def test_screws_and_inserts(parts):
         edge = min(x - s7.OX0, s7.OX1 - x, y - s7.OYB, s7.OY1 - y)
         assert edge - hw.BH_CBORE_D / 2 >= 1.2
         assert s7.FRAME - edge - hw.BH_CBORE_D / 2 >= 1.2
-        assert edge - hw.INSERT_HOLE_D / 2 >= s7.LIP_T + 0.8
+        assert edge - hw.INSERT_HOLE_D / 2 >= hw.INSERT_WALL
 
 
 def test_antenna_keepout(parts):
@@ -191,10 +244,12 @@ def test_antenna_keepout(parts):
     # the back plate is thinned over the antenna, to ANT_PLATE
     assert not inside(bk, (cx, cy, s7.Z_BO - s7.ANT_PLATE - 0.2))
     assert inside(bk, (cx, cy, s7.Z_BO - s7.ANT_PLATE + 0.2))
-    # the fingers and the tongue inserts are far from it too
-    for fx0, fx1, fy0, fy1 in s7.fingers():
-        fx, fy = (fx0 + fx1) / 2, (fy0 + fy1) / 2
-        assert math.hypot(fx - cx, fy - cy) >= s7.ANT_KEEP
+    # the backup standoffs are the board's own M3 points: the nearest is about 11 from the antenna's end, with no screw
+    # in it unless the tape lets go
+    for x, y in s7.backups():
+        dx = max(ax[0] - x, 0, x - ax[1])
+        dy = max(ay[0] - y, 0, y - ay[1])
+        assert math.hypot(dx, dy) >= 10.0, (x, y)
 
 
 def test_cable_channel_open(parts):
@@ -222,7 +277,7 @@ def test_stability_on_the_plinth(desk):
     front = min(y for _, y in pl.feet()) - pl.FOOT_D / 2
     restoring = m / 1000.0 * 9.81 * (pivot - com.y)
     # 2 N at the picture's centre, backward
-    tap_z = pl.to_desk_pt((s7.GX, s7.OPEN_CY, s7.Z_F)).z
+    tap_z = pl.to_desk_pt((s7.GX, s7.PIC_CY, s7.Z_F)).z
     assert restoring > 2.0 * tap_z, (m, com.y, tap_z)
     # 1.5 N at the very top edge (the 4.3-inch slab took 1.43 N there)
     top_z = pl.to_desk_pt((s7.GX, s7.OY1, s7.Z_F)).z
@@ -253,7 +308,7 @@ def test_uart1_service_opening(parts):
         assert not inside(bk, (x, y, s7.Z_BO - 0.5)) and not inside(bk, (x, y, s7.Z_BI + 0.5))
     lane = s7._box(s7.to_board(d.USB_X[1], 0)[0], x1, y - 5, y + 5, s7.Z_PANEL, s7.Z_BI - 0.01)
     assert vol(bk, lane) < 0.01
-    # well away from the antenna, the fingers and the screws
+    # well away from the antenna and the screws
     ax, ay = s7.to_board(sum(d.ANT_X) / 2, 0)[0], s7.to_board(0, sum(d.ANT_Y) / 2)[1]
     assert math.hypot((x0 + x1) / 2 - ax, y - ay) > 30
     for sx_, sy_ in s7.SCREWS:

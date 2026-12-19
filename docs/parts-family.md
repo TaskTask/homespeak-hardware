@@ -22,7 +22,7 @@ upgraded on their own.
 
 | Files | When |
 |---|---|
-| `nightstand_7b_bezel.stl`, `nightstand_7b_back.stl` | When the 7B board arrives and its sizes are checked ([slab-7b.md](slab-7b.md), "Measure when the board arrives") |
+| `nightstand_7b_fitcheck.stl`, then `nightstand_7b_bezel.stl`, `nightstand_7b_back.stl` | Now: the board is measured (2026-12-18). Print the fit-check frame first and drop the glass in ([slab-7b.md](slab-7b.md), "Fit check first") |
 | `nightstand_plinth_medium.stl`, `nightstand_plinth_medium_base.stl`, `voice_tpu_feet.stl`, `voice_tpu_seal_rings.stl`, `voice_tpu_speaker_gasket.stl` | When the XIAO (due Dec 21–28) is on the Lite and its header height is measured ([voice-plinth.md](voice-plinth.md)) |
 
 **Don't print:**
@@ -49,7 +49,7 @@ NS_PLINTH_INSERT=4.2x4 python enclosure.py --family out/family-4.2   # plinth se
 | **Medium plinth** | Light sensor + ReSpeaker Lite with XIAO ESP32-S3 + Seeed 4 Ω 5 W speaker, firing down | 108 × 93 × 39.2 | Designed, not printed | `plinth_voice.py` | `nightstand_plinth_medium.stl`, `nightstand_plinth_medium_base.stl`, TPU `voice_tpu_*.stl` | [parts_medium](parts-family/img/parts_medium.png) |
 | **Full plinth** | Light sensor + reSpeaker Flex XVF3800 Linear-4 with XIAO + the same speaker | 116 × 93 × 40 | Designed, **don't print yet** | `plinth_flex.py` | `nightstand_plinth_full.stl`, `nightstand_plinth_full_base.stl`, TPU `nightstand_plinth_full_strip_gasket_tpu.stl` + the medium's TPU feet and speaker gasket | [parts_full](parts-family/img/parts_full.png) |
 | **4.3-inch enclosure** (Sunton ESP32-8048S043C) | Bezel + back cover with the tongue | 150.7 × 90.4 × 14.9 | **Printed** | `slab.py` | `nightstand_bezel.stl`, `nightstand_back.stl` | [parts_43](parts-family/img/parts_43.png) |
-| **7-inch enclosure** (Waveshare ESP32-S3-Touch-LCD-7B) | Bezel + back cover with the tongue and a full-width foot | 211.1 × 131.9 × 27.2 | Designed, not printed; the board hasn't arrived | `slab7.py` | `nightstand_7b_bezel.stl`, `nightstand_7b_back.stl` | [parts_7b](parts-family/img/parts_7b.png) |
+| **7-inch enclosure** (Waveshare ESP32-S3-Touch-LCD-7B) | Bezel + back cover with the tongue and a full-width foot; the glass flush with the front | 211.1 × 131.8 × 25.0 | Redesigned to the measured board (flush glass, 2026-12-18), not printed | `slab7.py` | `nightstand_7b_bezel.stl`, `nightstand_7b_back.stl`, `nightstand_7b_fitcheck.stl` | [parts_7b](parts-family/img/parts_7b.png) |
 
 The joint's numbers are in `enclosure/joint.py`; `enclosure/family.py` names the parts, switches between the plinths
 and writes every print file. The checks are in `enclosure/tests/test_family.py` (and each part's own tests).
@@ -57,8 +57,8 @@ and writes every print file. The checks are in `enclosure/tests/test_family.py` 
 Notes:
 - **"The 5-inch screen" is the Sunton 4.3** (Ryan, 2026-12-17).
 - **No CrowPanel 7.0 enclosure** (Ryan, 2026-12-17). A new screen would get its own enclosure on the same joint.
-- **The 7B enclosure overlaps the cover glass's black border:** a 0.8 mm lip sits in front of the glass and the
-  opening is 0.2 inside the visible area each side ([slab-7b.md](slab-7b.md)).
+- **The 7B's glass sits flush with the enclosure's front** (Ryan, 2026-12-18): nothing overlaps it. It sits on a
+  ledge behind its overhang on four VHB pads, with 0.25 of gap round it ([slab-7b.md](slab-7b.md)).
 
 ## Parts diagrams
 
@@ -235,7 +235,7 @@ The assembly guide now uses these colours.
 | M3 × 12 | the joint |
 | M3 × 10 (M3 × 8 with 4.2 × 4 seats) | plinth bases |
 | M3 × 8 | the full plinth's core board |
-| M3 × 16 | 7B back cover |
+| M3 × 16 | 7B back cover (and the 7B's four backup screws, only if its tape lets go) |
 | M3 × 10, self-tapping | 4.3 back cover |
 | M2 × 8, self-tapping | the rear USB-C plate |
 
@@ -278,7 +278,7 @@ the boards and speaker inside, steel shot in the small plinth's pockets):
 | | Small (30, ballast) | Medium (39.2) | Full (40) |
 |---|---|---|---|
 | 4.3-inch | 2.1 N (printed, in use) | 1.2 N | 1.1 N |
-| 7B | 3.0 N | 2.2 N | 2.1 N |
+| 7B | 3.1 N | 2.2 N | 2.2 N |
 
 The medium and full plinths have no ballast: Ryan's small plinth stood fine without its ballast (2026-12-10), and they
 carry the speaker and boards instead. The test asks 2 N of the small plinth and 1 N of the others. A firm tap on a

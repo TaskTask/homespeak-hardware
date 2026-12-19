@@ -7,14 +7,17 @@ for comes straight from slab.py: the tongue (size, the two M3 inserts, the cable
 is not changed.
 
 Layout, seen from the back (as board7b.py):
-- Bezel: a solid frame FRAME wide round the cover glass, with a GLASS_LIP_T lip in front of the glass's black border
-  (the opening is the visible area less OPEN_MARGIN a side) and a close-fit pocket for the glass behind it. The glass
-  goes in face down; the LCD panel and the PCB on its back stand up out of the pocket. Six M3 heat-set inserts in the
+- Bezel: a solid frame FRAME wide round the cover glass. The glass sits FLUSH with the bezel's front face (nothing
+  overlaps it, Ryan's call 2026-12-18): a pocket the glass's outline plus GLASS_CLR a side, with the glass's corner
+  radius, GLASS_T + TAPE_T deep, and behind it a ledge under the glass's overhang (the 5-15 mm the glass sticks out past
+  the LCD's bracket on each side). The 7B goes in from the FRONT: the bracket and the PCB pass through the ledge's
+  opening and the glass lands on four pads of thin VHB tape on the ledge, which hold it. The ledge runs solid back to
+  the split face so the bezel prints face up (front face on top, no overhang anywhere). Six M3 heat-set inserts in the
   frame (two per side, one top, one bottom) take the back cover's screws.
-- Back cover: back plate + walls, with a lap joint to the bezel at Z_SPLIT. Four clamp fingers reach forward past the
-  LCD panel's sides and press the glass's overhang (the 12-15 mm the glass sticks out past the panel at each side)
-  into the bezel lip through a strip of foam tape: the glass is held from behind with no screw on the board, and the
-  foam takes up the glass's thickness tolerance. The tongue hangs below it, the same as slab.py's.
+- Back cover: back plate + walls, butted to the bezel at Z_SPLIT (no lap, so the bezel's back face is flat on the bed;
+  the six screws locate it). Four standoffs reach forward to the bracket's four M3 points (board7b.PANEL_M3) and stop
+  BACKUP_GAP short of them: they do nothing with the tape alone, and if the tape ever lets go, four M3 x 16 screws
+  through them pull the glass back onto the ledge. The tongue hangs below it, the same as slab.py's.
 - The back face stays at slab.Z_BO, so the slab's back sits where the 4.3-inch one did and the plinth joint doesn't
   move. The 7B is deeper (board7b.DEPTH), so the extra goes forward. Forward of slab.Z_F the bottom face steps up by
   STEP, just enough to clear the plinth top (the plinth top is cut only for the old slab's thickness); behind slab.Z_F
@@ -40,23 +43,29 @@ T = math.radians(b.TILT)
 Z_BO = s.Z_BO                         # back face: where the 4.3-inch slab's was (7.0)
 BACK_T = 2.0
 Z_BI = Z_BO - BACK_T                  # back plate inner face (5.0)
-COMP_CLR = 0.5                        # tallest part on the PCB -> back plate
-GLASS_LIP_T = 0.8                     # lip in front of the glass's border, as on the 4.3-inch bezel
-Z_GLASS = Z_BI - COMP_CLR - d.DEPTH   # glass front face (-12.5 for DEPTH 17)
+COMP_CLR = 0.5                        # tallest part on the PCB (the wires over the header plugs) -> back plate
+Z_GLASS = Z_BI - COMP_CLR - d.DEPTH   # glass front face (-18.0)
 Z_GLASS_BACK = Z_GLASS + d.GLASS_T
 Z_PANEL = Z_GLASS + d.PANEL_Z         # panel back
-Z_F = Z_GLASS - GLASS_LIP_T           # bezel front face (-13.3)
-SLAB_T = Z_BO - Z_F
-# bezel / back cover split, and the lap joint (as slab.py): the bezel's outer LIP_T continues to Z_SPLIT + LIP_H. -3.0
-# leaves room for each insert (6.5) and its tip relief (2.5) in the bezel frame with >= 1 mm in front of it.
+Z_F = Z_GLASS                         # bezel front face: the glass is flush with it
+SLAB_T = Z_BO - Z_F                   # 25.0
+# the glass's pads: thin VHB tape (3M 4905, clear, 0.5) between the glass's overhang and the ledge
+TAPE_T = 0.5
+Z_LEDGE = Z_GLASS_BACK + TAPE_T       # ledge face (the pocket is GLASS_T + TAPE_T deep)
+TAPE_W, TAPE_H, TAPE_DY = 6.0, 20.0, 30.0   # 4 pads on the side ledges, +- TAPE_DY from the glass centre
+# bezel / back cover split (a butt joint). -3.0 leaves room for each insert (6.5) and its tip relief (2.5) in the bezel
+# frame with >= 1 mm in front of it.
 Z_SPLIT = -3.0
-LIP_T, LIP_H, LIP_CLR = s.LIP_T, s.LIP_H, s.LIP_CLR
-Z_LAP = Z_SPLIT + LIP_H
 
 # --- outline ---
-GLASS_CLR = 0.25                      # glass in its pocket, each side
-PW2 = d.GLASS_W / 2 + GLASS_CLR       # pocket half sizes (96.73 x 55.63)
+GLASS_CLR = 0.25                      # glass in its pocket, each side: the visible gap round the glass
+PW2 = d.GLASS_W / 2 + GLASS_CLR       # pocket half sizes (96.73 x 55.59)
 PH2 = d.GLASS_H / 2 + GLASS_CLR
+POCKET_R = d.GLASS_R + GLASS_CLR      # the pocket's corners follow the glass's
+# the ledge's opening: the bracket plus PANEL_CLR a side, and a notch for the flex cables that wrap round the bracket's
+# bottom edge (they stand below it, between the glass and the bracket's back)
+PANEL_CLR = 0.5
+FLEX_CLR = 1.0
 # frame round the pocket: wide enough for a screw head's counterbore (6.2) in the back cover with HEAD_WALL of plastic
 # each side, over the insert in the bezel (which then has 2.1 of plastic each side)
 HEAD_WALL = 1.3
@@ -94,11 +103,8 @@ OX0, OX1 = GX - OW / 2, GX + OW / 2
 FOOT_X0, FOOT_X1 = OX0 + CORNER_R, OX1 - CORNER_R          # 183.1 long
 FOOT_R = 1.5
 
-# --- opening: the visible area less OPEN_MARGIN a side (the lip hides the black border; the active area is ~0.35
-# inside the visible area, so the picture isn't clipped) ---
-OPEN_MARGIN, OPEN_BEVEL, OPEN_R = 0.2, 0.6, 0.9
-OPEN_W, OPEN_H = d.VIS_W - 2 * OPEN_MARGIN, d.VIS_H - 2 * OPEN_MARGIN
-OPEN_CX, OPEN_CY = GX, GCY + d.VIS_DY
+# --- the picture (the visible area's centre), for the stability checks ---
+PIC_CX, PIC_CY = GX, GCY + d.VIS_DY
 
 # --- back cover screws: M3 x 16 button head from the back into heat-set inserts in the bezel frame ---
 SCREW_L = 16.0
@@ -109,31 +115,37 @@ SCREWS = [(PX0 - INS_C, GCY - SIDE_SCREW_DY), (PX0 - INS_C, GCY + SIDE_SCREW_DY)
           (GX, PY1 + INS_C), (GX, PY0 - INS_C)]
 HEAD_SEAT = Z_BO - hw.BH_CBORE_H      # head counterbore floor
 
-# --- clamp fingers on the back cover, pressing the glass overhang through foam tape ---
-FOAM_T, FOAM_SQUEEZE = 1.0, 0.4       # 1 mm foam tape (EVA / closed-cell), squeezed 0.4
-FINGER_PANEL_CLR, FINGER_EDGE_IN = 1.0, 0.6
-FINGER_DY = 36.0                      # +- from the glass centre, toward the ends of the side overhangs
-FINGER_H = 12.0                       # along y
-Z_FINGER = Z_GLASS_BACK + FOAM_T - FOAM_SQUEEZE        # finger tip (the foam's back face)
-
-
-def finger_x(side):
-    """x span (from the glass centre) of the fingers on one side (-1 left, +1 right, seen from the back): over the
-    glass's overhang, between the panel's edge and the glass's edge. The panel is off centre, so the sides differ."""
-    if side > 0:
-        return (d.PANEL_X[1] + FINGER_PANEL_CLR, d.GLASS_W / 2 - FINGER_EDGE_IN)
-    return (-d.GLASS_W / 2 + FINGER_EDGE_IN, d.PANEL_X[0] - FINGER_PANEL_CLR)
-
-
-def fingers():
-    """(x0, x1, y0, y1) of each finger, in this (old board) frame."""
+# --- the VHB pads: two on each side ledge, centred on the glass's overhang past the ledge's opening ---
+def pads():
+    """(x0, x1, y0, y1) of each tape pad, in this (old board) frame."""
     out = []
     for sx in (-1, 1):
-        fx0, fx1 = finger_x(sx)
+        edge = d.GLASS_W / 2
+        inner = (d.PANEL_X[1] if sx > 0 else -d.PANEL_X[0]) + PANEL_CLR
+        xc = GX + sx * (edge + inner) / 2
         for sy in (-1, 1):
-            fy = GCY + sy * FINGER_DY
-            out.append((GX + fx0, GX + fx1, fy - FINGER_H / 2, fy + FINGER_H / 2))
+            yc = GCY + sy * TAPE_DY
+            out.append((xc - TAPE_W / 2, xc + TAPE_W / 2, yc - TAPE_H / 2, yc + TAPE_H / 2))
     return out
+
+
+# --- backup: standoffs on the back cover to the bracket's M3 points ---
+BACKUP_D = 7.0                        # standoff diameter
+BACKUP_GAP = 0.3                      # standoff tip -> the bracket's back (glass on its tape)
+BACKUP_L = 16.0                       # M3 x 16 button head, head on the standoff (the back plate is counterbored)
+Z_BACKUP_TIP = Z_PANEL + BACKUP_GAP
+BACKUP_SEAT = Z_BI                    # the head's seat: the counterbore goes through the 2 mm back plate
+
+
+def backups():
+    """(x, y) of the four standoffs (the bracket's M3 points), in this (old board) frame."""
+    return [to_board(x, y)[:2] for x, y in d.PANEL_M3]
+
+
+# --- fit-check frame: the bezel's front, the pocket and the ledge only, to drop the glass into before the full print ---
+FIT_WALL = 3.0                        # frame wall round the pocket
+FIT_BASE = 1.0                        # ledge thickness behind the pocket
+FIT_TAB = (12.0, 5.0)                 # a tab on the top (antenna) edge, so the glass goes in the right way round
 
 
 # --- antenna: the back plate is thinned over the ESP32's antenna, and no screw or insert comes near it ---
@@ -183,7 +195,17 @@ def _foot(z0, z1):
 
 
 def _pocket(z0, z1):
-    return _rrect(PX0, PX1, PY0, PY1, z0, z1, 0.5)
+    return _rrect(PX0, PX1, PY0, PY1, z0, z1, POCKET_R)
+
+
+def _ledge_opening(z0, z1):
+    """The ledge's opening: the bracket plus PANEL_CLR a side, with the flex notch at the bottom."""
+    x0, y0, _ = to_board(d.PANEL_X[0] - PANEL_CLR, d.PANEL_Y[0] - PANEL_CLR)
+    x1, y1, _ = to_board(d.PANEL_X[1] + PANEL_CLR, d.PANEL_Y[1] + PANEL_CLR)
+    o = _rrect(x0, x1, y0, y1, z0, z1, 1.0)
+    fx0, fy0, _ = to_board(d.FLEX_X[0] - FLEX_CLR, d.FLEX_Y[0] - FLEX_CLR)
+    fx1, _, _ = to_board(d.FLEX_X[1] + FLEX_CLR, 0)
+    return o.union(_box(fx0, fx1, fy0, y0 + 2.0, z0, z1))
 
 
 def _channel(z0, z1):
@@ -191,47 +213,36 @@ def _channel(z0, z1):
 
 
 def bezel():
-    outer = _outline(Z_F, Z_SPLIT)
-    outer = s._soft_edge(outer, "<Z", FRONT_R)
-    lip = _outline(Z_SPLIT, Z_LAP)
+    sh = _outline(Z_F, Z_SPLIT)
+    sh = s._soft_edge(sh, "<Z", FRONT_R)
     if SEAM_CH:
-        lip = lip.faces(">Z").edges().chamfer(SEAM_CH)
-    lip = lip.cut(_outline(Z_SPLIT - 1, Z_LAP + 1, inset=LIP_T))
-    sh = outer.union(lip)
-    # foot, the bezel's share of it (z slab.Z_F .. Z_LAP), its lower front edge chamfered 45 degrees
-    foot = _foot(s.Z_F, Z_LAP)
+        sh = sh.faces(">Z").edges().chamfer(SEAM_CH)
+    # foot, the bezel's share of it (z slab.Z_F .. Z_SPLIT), its lower front edge chamfered 45 degrees
+    foot = _foot(s.Z_F, Z_SPLIT)
     ch = (cq.Workplane("YZ").polyline([(s.OY0 - 1, s.Z_F - 1), (OYB, s.Z_F - 1), (OYB, s.Z_F), (s.OY0, s.Z_F + STEP),
                                        (s.OY0 - 1, s.Z_F + STEP)]).close()
           .extrude(OW + 10).translate((OX0 - 5, 0, 0)))
     sh = sh.union(foot.cut(ch))
-    # the cavity: glass pocket from the glass front back through the split
-    sh = sh.cut(_pocket(Z_GLASS, Z_LAP + 1))
-    # opening through the lip, bevelled at the front
-    win = (cq.Workplane("XY").workplane(offset=Z_F - 1).center(OPEN_CX, OPEN_CY)
-           .rect(OPEN_W, OPEN_H).extrude(GLASS_LIP_T + 2).edges("|Z").fillet(OPEN_R))
-    sh = sh.cut(win)
-    sh = sh.faces("<Z").edges(cq.selectors.BoxSelector(
-        (OPEN_CX - OPEN_W / 2 - 0.1, OPEN_CY - OPEN_H / 2 - 0.1, Z_F - 0.1),
-        (OPEN_CX + OPEN_W / 2 + 0.1, OPEN_CY + OPEN_H / 2 + 0.1, Z_F + 0.1))).chamfer(OPEN_BEVEL)
+    # the glass pocket from the front face back to the ledge, then the ledge's opening on through the split
+    sh = sh.cut(_pocket(Z_F - 1, Z_LEDGE))
+    sh = sh.cut(_ledge_opening(Z_LEDGE - 0.01, Z_SPLIT + 1))
     # heat-set inserts for the back cover screws, from the split face, with a tip relief beyond
     for x, y in SCREWS:
         sh = sh.cut(_cyl(x, y, hw.INSERT_HOLE_D, Z_SPLIT - hw.INSERT_HOLE_L, Z_SPLIT + 0.01))
         sh = sh.cut(_cyl(x, y, hw.TIP_RELIEF_D, Z_SPLIT - hw.INSERT_HOLE_L - hw.TIP_RELIEF_L, Z_SPLIT))
     # cable channel notch through the bottom wall and the foot, open through the lip so the leads lay in from the back
     # (the back cover's wall closes it from behind, as on slab.py)
-    sh = sh.cut(_channel(s.CHAN_Z0, Z_LAP + 1.0))
+    sh = sh.cut(_channel(s.CHAN_Z0, Z_SPLIT + 1.0))
     return sh
 
 
 def back():
-    full = _outline(Z_LAP, Z_BO)
-    full = s._soft_edge(full, ">Z", BACK_R)
+    sh = _outline(Z_SPLIT, Z_BO)
+    sh = s._soft_edge(sh, ">Z", BACK_R)
     if SEAM_CH:
-        full = full.faces("<Z").edges().chamfer(SEAM_CH)
-    low = _outline(Z_SPLIT, Z_LAP + 0.01, inset=LIP_T + LIP_CLR)
-    sh = full.union(low)
-    # the back cover's share of the foot (z Z_LAP .. Z_BO)
-    sh = sh.union(_foot(Z_LAP, Z_BO))
+        sh = sh.faces("<Z").edges().chamfer(SEAM_CH)
+    # the back cover's share of the foot (z Z_SPLIT .. Z_BO)
+    sh = sh.union(_foot(Z_SPLIT, Z_BO))
     sh = sh.cut(_pocket(Z_SPLIT - 1, Z_BI))
     # thin the back plate over the antenna (from inside)
     ax0, ax1 = to_board(d.ANT_X[0], 0)[0] - ANT_MARGIN, to_board(d.ANT_X[1], 0)[0] + ANT_MARGIN
@@ -241,9 +252,11 @@ def back():
         sx0, sx1 = to_board(SERVICE_X[0], 0)[0], to_board(SERVICE_X[1], 0)[0]
         sy = to_board(0, sum(d.USB_Y["UART1"]) / 2)[1]
         sh = sh.cut(_rrect(sx0, sx1, sy - SERVICE_H / 2, sy + SERVICE_H / 2, Z_BI - 1.0, Z_BO + 1.0, SERVICE_R))
-    # clamp fingers: from the back plate forward to the foam on the glass overhang
-    for fx0, fx1, fy0, fy1 in fingers():
-        sh = sh.union(_box(fx0, fx1, fy0, fy1, Z_FINGER, Z_BI + 0.01).edges("|Z").fillet(1.0))
+    # backup standoffs to the bracket's M3 points, with a clearance hole and the head's counterbore through the plate
+    for x, y in backups():
+        sh = sh.union(_cyl(x, y, BACKUP_D, Z_BACKUP_TIP, Z_BI + 0.01))
+        sh = sh.cut(_cyl(x, y, hw.M3_CLR_D, Z_BACKUP_TIP - 0.1, Z_BO + 0.1))
+        sh = sh.cut(_cyl(x, y, hw.BH_CBORE_D, BACKUP_SEAT, Z_BO + 0.1))
     # screws: clearance holes through the wall, button heads in counterbores in the back face
     for x, y in SCREWS:
         sh = sh.cut(_cyl(x, y, hw.M3_CLR_D, Z_SPLIT - 0.1, Z_BO + 0.1))
@@ -252,7 +265,7 @@ def back():
     # the lap joint
     t = _box(s.TONGUE_X0, s.TONGUE_X1, s.TONGUE_Y0, s.TONGUE_Y1 - s.TONGUE_GAP, s.TONGUE_Z0, s.TONGUE_Z1)
     t = t.edges("|Y").fillet(1.0)
-    t = t.union(_box(s.TONGUE_X0, s.TONGUE_X1, s.TONGUE_Y1 - s.TONGUE_GAP - 0.01, s.TONGUE_Y1 + 0.5, Z_LAP + 0.01,
+    t = t.union(_box(s.TONGUE_X0, s.TONGUE_X1, s.TONGUE_Y1 - s.TONGUE_GAP - 0.01, s.TONGUE_Y1 + 0.5, Z_SPLIT + 0.01,
                      s.TONGUE_Z1))
     sh = sh.union(t)
     sh = sh.cut(_box(s.CHAN_X0, s.CHAN_X1, s.TONGUE_Y0 - 1, PY0 + 0.5, s.CHAN_Z0, s.CHAN_Z1))
@@ -272,7 +285,7 @@ def back():
 
 def glass():
     x0, y0, z0 = to_board(-d.GLASS_W / 2, -d.GLASS_H / 2, 0)
-    return _box(x0, x0 + d.GLASS_W, y0, y0 + d.GLASS_H, z0, z0 + d.GLASS_T)
+    return _rrect(x0, x0 + d.GLASS_W, y0, y0 + d.GLASS_H, z0, z0 + d.GLASS_T, d.GLASS_R)
 
 
 def panel():
@@ -298,10 +311,10 @@ def pcb():
     return blk.union(_box(hx0, hx1, hy0, hy1, Z_GLASS + d.PCB_Z_BACK, Z_GLASS + d.HDR_Z))
 
 
-def foam():
+def tape():
     out = None
-    for fx0, fx1, fy0, fy1 in fingers():
-        f = _box(fx0, fx1, fy0, fy1, Z_GLASS_BACK, Z_FINGER)
+    for x0, x1, y0, y1 in pads():
+        f = _box(x0, x1, y0, y1, Z_GLASS_BACK, Z_LEDGE)
         out = f if out is None else out.union(f)
     return out
 
@@ -336,10 +349,22 @@ def lead(name):
     return plug.union(turn).union(down).union(along).union(drop)
 
 
+def fit_frame(bz=None):
+    """The fit check: the bezel's front cut down to the pocket and FIT_BASE of ledge behind it, FIT_WALL round the
+    pocket, plus a tab on the top edge. Same orientation and pocket as the bezel (it prints face up too)."""
+    bz = bezel() if bz is None else bz
+    band = _rrect(PX0 - FIT_WALL, PX1 + FIT_WALL, PY0 - FIT_WALL, PY1 + FIT_WALL, Z_F - 1, Z_LEDGE + FIT_BASE,
+                  POCKET_R + FIT_WALL)
+    f = bz.intersect(band)
+    tw, th = FIT_TAB
+    tab = _box(GX - tw / 2, GX + tw / 2, PY1 + FIT_WALL - 1.0, PY1 + FIT_WALL + th, Z_F, Z_LEDGE + FIT_BASE)
+    return f.union(tab.edges("|Z").fillet(1.5))
+
+
 def build():
     return {"bezel": bezel(), "back": back()}
 
 
 def standins():
-    return {"glass": glass(), "panel": panel(), "pcb": pcb(), "flex": flex(), "foam": foam(),
+    return {"glass": glass(), "panel": panel(), "pcb": pcb(), "flex": flex(), "tape": tape(),
             "lead_power": lead("J9 POWER"), "lead_i2c": lead("H1 I2C")}

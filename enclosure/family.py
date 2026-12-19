@@ -149,7 +149,7 @@ def tip_push(display, kind, plinth_parts=None, display_parts=None):
             tap_z = pl.to_desk_pt((s.b.CX, s.b.CY, s.Z_F)).z
         else:
             items.append((d.MASS_G, pl.to_desk_pt(s7.to_board(0, 0, 8.0))))
-            tap_z = pl.to_desk_pt((s7.GX, s7.OPEN_CY, s7.Z_F)).z
+            tap_z = pl.to_desk_pt((s7.GX, s7.PIC_CY, s7.Z_F)).z
         items += [(g, p) for (_, g), p in zip(INSIDE_G[kind], _inside_points(kind))]
         if pl.BALLAST:
             for x0, x1, y0, y1, z1 in (pl.W_POCKET, pl.W_FRONT):

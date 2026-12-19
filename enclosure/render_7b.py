@@ -1,6 +1,6 @@
 """Render the 7-inch slab's images (docs/slab-7b/img) from its STLs.
 
-Shaded pyvista renders of the print STLs (moved back from print orientation into place), with the board, foam, leads,
+Shaded pyvista renders of the print STLs (moved back from print orientation into place), with the board, tape, leads,
 screws and inserts placed where they go; numbered callouts are projected from 3D points and drawn onto a copy of each
 render. Section views are capped (closed meshes clipped by a plane).
 
@@ -67,7 +67,7 @@ os.makedirs(RAW, exist_ok=True)
 W, H = 1600, 1100
 
 BLACK = "#3a3d42"; BACKC = "#55595f"; BODY = "#8a8f96"; BASE = "#6f8fae"; BRASS = "#d4a63a"; STEEL = "#c9ced4"
-PCBC = "#2a5fa8"; GLASS = "#15181c"; METAL = "#b8bcc2"; FOAM = "#e9e3d0"; RED = "#c1121f"; YEL = "#e8c547"
+PCBC = "#2a5fa8"; GLASS = "#15181c"; METAL = "#b8bcc2"; TAPE = "#e9e3d0"; RED = "#c1121f"; YEL = "#e8c547"
 WHITE = "#f0f0f0"
 
 
@@ -76,9 +76,10 @@ def load(path):
 
 
 def bezel_mesh():
-    """The bezel's print STL back in place (it prints face down: z_print = z - Z_F)."""
+    """The bezel's print STL back in place (printed face up, its back face down: (x, y, z) -> (x, -y, Z_SPLIT - z))."""
     m = load(os.path.join(SRC, "nightstand_7b_bezel.stl"))
-    m.points = m.points + np.array([0, 0, s7.Z_F])
+    q = m.points.copy()
+    m.points = np.c_[q[:, 0], -q[:, 1], s7.Z_SPLIT - q[:, 2]]
     return m
 
 
@@ -204,31 +205,35 @@ def hdr_pt(name):
 
 
 # ---------------- parts diagram: everything in the slab, exploded backward ----------------
-EX = {"display": 45.0, "foam": 80.0, "leads": 45.0, "back": 135.0, "screws": 190.0, "inserts": 22.0}
+EX = {"display": 45.0, "tape": 25.0, "leads": 45.0, "back": 135.0, "screws": 190.0, "inserts": 22.0}
 p = new()
 part(p, bezel_mesh(), BLACK)
 for m, c in board_parts():
     m = m.copy(); m.points = m.points + np.array([0, 0, EX["display"]]); part(p, m, c, edges=c != GLASS)
 for m, c in lead_meshes():
     m = m.copy(); m.points = m.points + np.array([0, 0, EX["leads"]]); part(p, m, c, edges=False)
-fm = stand("foam"); fm.points = fm.points + np.array([0, 0, EX["foam"]]); part(p, fm, FOAM)
+tp = stand("tape"); tp.points = tp.points + np.array([0, 0, EX["tape"]]); part(p, tp, TAPE)
 bk = back_mesh(); bk.points = bk.points + np.array([0, 0, EX["back"]]); part(p, bk, BACKC)
 for x, y in s7.SCREWS:
     part(p, insert((x, y, s7.Z_SPLIT + EX["inserts"]), (0, 0, -1)), BRASS)
     part(p, screw((x, y, s7.HEAD_SEAT + EX["screws"]), (0, 0, -1), s7.SCREW_L), STEEL)
+for x, y in s7.backups():
+    part(p, screw((x, y, s7.BACKUP_SEAT + EX["screws"]), (0, 0, -1), s7.BACKUP_L), "#8fa0b3")
 ti = []
 for x in s.INSERT_X:
     top = (x, s.TONGUE_Y0 - 14.0, s.INSERT_Z + EX["back"])
     part(p, insert(top, (0, 1, 0)), BRASS); ti.append(top)
-fx0, fx1, fy0, fy1 = s7.fingers()[3]
+pd = s7.pads()[3]
+bu = s7.backups()[2]
 P = {"bezel": (s7.OX0 + 4, GCY - 30, s7.Z_SPLIT), "ins": (s7.SCREWS[3][0], s7.SCREWS[3][1], s7.Z_SPLIT + EX["inserts"] + 1),
+     "tape": ((pd[0] + pd[1]) / 2, (pd[2] + pd[3]) / 2, s7.Z_LEDGE + EX["tape"]),
      "disp": (GX - 96, GCY - 40, s7.Z_GLASS + EX["display"]),
-     "foam": ((fx0 + fx1) / 2, (fy0 + fy1) / 2, s7.Z_FINGER + EX["foam"]),
      "pwr": tuple(np.array(hdr_pt("J9 POWER")) + [0, 0, EX["leads"]]),
      "i2c": tuple(np.array(hdr_pt("H1 I2C")) + [0, 0, EX["leads"]]),
      "back": (GX + 40, s7.OY1, s7.Z_BO + EX["back"]),
      "tins": (ti[1][0], ti[1][1] - 3, ti[1][2]),
-     "scr": (s7.SCREWS[3][0], s7.SCREWS[3][1], s7.Z_BO + EX["screws"])}
+     "scr": (s7.SCREWS[3][0], s7.SCREWS[3][1], s7.Z_BO + EX["screws"]),
+     "bscr": (bu[0], bu[1], s7.Z_BO + EX["screws"])}
 res["parts"] = finish(p, "parts", P, {"pos": [(GX + 300, GCY - 470, 190), (GX, GCY - 10, 95), (0, 0, 1)],
                                       "zoom": 1.15})
 
@@ -238,29 +243,45 @@ part(p, bezel_mesh(), BLACK)
 for x, y in s7.SCREWS:
     part(p, insert((x, y, s7.Z_SPLIT + 12), (0, 0, -1)), BRASS)
 xc = (s.CHAN_X0 + s.CHAN_X1) / 2
+fnx = s7.to_board(sum(d.FLEX_X) / 2, 0)[0]
+fny = s7.to_board(0, d.FLEX_Y[0])[1]
 P = {"i1": (s7.SCREWS[0][0], s7.SCREWS[0][1], s7.Z_SPLIT + 13), "i2": (s7.SCREWS[3][0], s7.SCREWS[3][1], s7.Z_SPLIT + 13),
      "i3": (s7.SCREWS[4][0], s7.SCREWS[4][1], s7.Z_SPLIT + 13), "i4": (s7.SCREWS[5][0], s7.SCREWS[5][1], s7.Z_SPLIT + 13),
-     "lip": (GX - 60, s7.PY1 - 1, s7.Z_GLASS), "notch": (xc, s7.PY0 - 3, s7.Z_LAP),
-     "foot": (GX - 40, s.OY0 + 1, s7.Z_LAP)}
+     "ledge": (s7.GX - 90, GCY + 10, s7.Z_LEDGE), "fnotch": (fnx, fny, s7.Z_LEDGE + 2),
+     "notch": (xc, s7.PY0 - 3, s7.Z_SPLIT), "foot": (GX - 40, s.OY0 + 1, s7.Z_SPLIT)}
 res["step1"] = finish(p, "step1", P, {"pos": BACK_CAM, "zoom": 1.25})
 
-# ---------------- step 2: the 7B in the bezel, foam on the glass overhang, leads plugged in ----------------
+# ---------------- step 2: from the front: tape on the ledge, the 7B going in glass up ----------------
+DROP = -110.0
+LIFT = 95.0
+FRONT_CAM = [(GX - 120, GCY - 260, -420), (GX, GCY + 30, s7.Z_F - 40), (0, 1, 0)]
+p = new()
+part(p, bezel_mesh(), BLACK)
+part(p, stand("tape"), TAPE)
+for m, c in board_parts():
+    m = m.copy(); m.points = m.points + np.array([0, LIFT, DROP]); part(p, m, c, edges=c != GLASS)
+pl_ = s7.pads()
+P = {"tape": ((pl_[2][0] + pl_[2][1]) / 2, (pl_[2][2] + pl_[2][3]) / 2, s7.Z_LEDGE),
+     "tape2": ((pl_[3][0] + pl_[3][1]) / 2, (pl_[3][2] + pl_[3][3]) / 2, s7.Z_LEDGE),
+     "ledge": (s7.PX0 + 4, GCY + 10, s7.Z_LEDGE), "pocket": (s7.PX0 + 0.3, GCY - 52, s7.Z_F),
+     "fnotch": (fnx, fny + 1, s7.Z_LEDGE), "board": (GX + 40, GCY + 20 + LIFT, s7.Z_GLASS + DROP)}
+res["step2"] = finish(p, "step2", P, {"pos": FRONT_CAM, "zoom": 0.85})
+
+# ---------------- step 3: from behind, the 7B in the bezel, leads plugged in and laid to the notch ----------------
 p = new()
 part(p, bezel_mesh(), BLACK)
 for m, c in board_parts():
     part(p, m, c, edges=c != GLASS)
-part(p, stand("foam"), FOAM)
 for m, c in lead_meshes():
     part(p, m, c, edges=False)
-fl = s7.fingers()
-P = {"glass": (GX - 90, GCY + 20, s7.Z_GLASS_BACK), "f1": ((fl[0][0] + fl[0][1]) / 2, (fl[0][2] + fl[0][3]) / 2, s7.Z_FINGER),
-     "f2": ((fl[2][0] + fl[2][1]) / 2, (fl[2][2] + fl[2][3]) / 2, s7.Z_FINGER),
-     "pwr": hdr_pt("J9 POWER"), "i2c": hdr_pt("H1 I2C"),
-     "run": (GX - 10, s7.to_board(0, d.PCB_Y0)[1] - 5, s.CHAN_Z1), "notch": (xc, s7.PY0 - 3, s7.Z_LAP),
-     "ant": (s7.to_board(sum(d.ANT_X) / 2, 0)[0], s7.to_board(0, sum(d.ANT_Y) / 2)[1], s7.Z_GLASS + d.PARTS_Z)}
-res["step2"] = finish(p, "step2", P, {"pos": BACK_CAM, "zoom": 1.25})
+m3 = [(x, y, s7.Z_PANEL) for x, y in s7.backups()]
+P = {"glass": (GX - 92, GCY + 20, s7.Z_GLASS_BACK), "pwr": hdr_pt("J9 POWER"), "i2c": hdr_pt("H1 I2C"),
+     "run": (GX - 10, s7.to_board(0, d.PCB_Y0)[1] - 5, s.CHAN_Z1), "notch": (xc, s7.PY0 - 3, s7.Z_SPLIT),
+     "ant": (s7.to_board(sum(d.ANT_X) / 2, 0)[0], s7.to_board(0, sum(d.ANT_Y) / 2)[1], s7.Z_GLASS + d.PARTS_Z),
+     "m3a": m3[1], "m3b": m3[3]}
+res["step3"] = finish(p, "step3", P, {"pos": BACK_CAM, "zoom": 1.25})
 
-# ---------------- step 3: back cover, outside, screws and tongue inserts ----------------
+# ---------------- step 4: back cover, outside, screws and tongue inserts ----------------
 p = new()
 part(p, back_mesh(), BACKC)
 for x, y in s7.SCREWS:
@@ -270,20 +291,20 @@ for x in s.INSERT_X:
     top = (x, s.TONGUE_Y0 - 12.0, s.INSERT_Z)
     part(p, insert(top, (0, 1, 0)), BRASS); ti.append(top)
 ax = s7.to_board(sum(d.ANT_X) / 2, 0)[0]; ay = s7.to_board(0, sum(d.ANT_Y) / 2)[1]
+bus = s7.backups()
 P = {"s1": (s7.SCREWS[1][0], s7.SCREWS[1][1], s7.Z_BO + 22), "s2": (s7.SCREWS[3][0], s7.SCREWS[3][1], s7.Z_BO + 22),
      "s3": (s7.SCREWS[4][0], s7.SCREWS[4][1], s7.Z_BO + 22), "s4": (s7.SCREWS[5][0], s7.SCREWS[5][1], s7.Z_BO + 22),
      "t1": (ti[0][0], ti[0][1] - 3, ti[0][2]), "t2": (ti[1][0], ti[1][1] - 3, ti[1][2]),
      "tongue": (GX - 20, s.TONGUE_Y0 + 2, s.TONGUE_Z1),
-     "svc": (s7.to_board(sum(s7.SERVICE_X) / 2, 0)[0], s7.to_board(0, sum(d.USB_Y["UART1"]) / 2)[1], s7.Z_BO)}
-res["step3"] = finish(p, "step3", P, {"pos": BACK_CAM, "zoom": 1.1})
+     "svc": (s7.to_board(sum(s7.SERVICE_X) / 2, 0)[0], s7.to_board(0, sum(d.USB_Y["UART1"]) / 2)[1], s7.Z_BO),
+     "b1": (bus[0][0], bus[0][1], s7.Z_BO), "b2": (bus[3][0], bus[3][1], s7.Z_BO)}
+res["step4"] = finish(p, "step4", P, {"pos": BACK_CAM, "zoom": 1.1})
 
-# ---------------- step 3b: back cover, inside (the fingers) ----------------
+# ---------------- back cover, inside: the backup standoffs ----------------
 p = new()
 part(p, back_mesh(), BACKC)
-P = {"fing": ((fl[1][0] + fl[1][1]) / 2, (fl[1][2] + fl[1][3]) / 2, s7.Z_FINGER),
-     "fing2": ((fl[3][0] + fl[3][1]) / 2, (fl[3][2] + fl[3][3]) / 2, s7.Z_FINGER),
-     "chan": (xc, s7.PY0 - 2, s.CHAN_Z0), "lap": (GX + 40, s7.OY1 - s7.LIP_T - 1, s7.Z_SPLIT),
-     "antin": (ax, ay, s7.Z_BI)}
+P = {"sd": (bus[1][0], bus[1][1], s7.Z_BACKUP_TIP), "sd2": (bus[3][0], bus[3][1], s7.Z_BACKUP_TIP),
+     "chan": (xc, s7.PY0 - 2, s.CHAN_Z0), "antin": (ax, ay, s7.Z_BI)}
 res["inside"] = finish(p, "inside", P, {"pos": [(GX - 150, GCY - 230, -300), (GX, GCY - 5, 0), (0, 1, 0)],
                                         "zoom": 1.25})
 
@@ -315,40 +336,53 @@ P = {"foot": foot, "step": step, "tongue": to_desk_pt((GX, s.TONGUE_Y0 + 2, s.IN
      "glass": to_desk_pt((GX, s7.GCY + 30, s7.Z_GLASS)), "pcb": to_desk_pt((GX, s7.GCY + 20, s7.Z_GLASS + d.PARTS_Z))}
 res["joint"] = finish(p, "joint", P, {"pos": [(400, 0, 75), (0, 0, 75), (0, 0, 1)], "parallel": 95})
 
-# ---------------- section through a finger: lip, glass, foam, finger ----------------
-fx0, fx1, fy0, fy1 = fl[3]
+# ---------------- section through the right-hand top tape pad and backup standoff ----------------
+bx, by = s7.backups()[2]
+pd = s7.pads()[3]
 p = new()
-cut_n, cut_o = (0, 1, 0), (0, (fy0 + fy1) / 2, 0)
-for m, c in ((bezel_mesh(), BLACK), (back_mesh(), BACKC), (stand("foam"), FOAM)):
+cut_n, cut_o = (0, 1, 0), (0, by, 0)
+for m, c in ((bezel_mesh(), BLACK), (back_mesh(), BACKC), (stand("tape"), TAPE)):
     part(p, clip(m, cut_n, cut_o), c)
 for m, c in board_parts():
     part(p, clip(m, cut_n, cut_o), c, edges=False)
-sx, sy = s7.SCREWS[3]
-part(p, clip(insert((sx, sy, s7.Z_SPLIT), (0, 0, -1)), cut_n, (0, sy, 0)), BRASS)
-P = {"lip": (s7.PX1 - 4, cut_o[1], s7.Z_F + 0.3), "glass": (GX + 92, cut_o[1], s7.Z_GLASS + 0.5),
-     "foam": ((fx0 + fx1) / 2, cut_o[1], s7.Z_GLASS_BACK + 0.4), "fing": ((fx0 + fx1) / 2, cut_o[1], 0.0),
-     "frame": (s7.OX1 - 3, cut_o[1], s7.Z_F + 5)}
-res["finger"] = finish(p, "finger", P, {"pos": [(GX + 75, cut_o[1] - 400, -5), (GX + 75, cut_o[1], -5), (0, 0, 1)],
-                                        "parallel": 30})
+part(p, clip(screw((bx, by, s7.BACKUP_SEAT), (0, 0, -1), s7.BACKUP_L), cut_n, cut_o), STEEL)
+P = {"frame": (s7.OX1 - 3, by, s7.Z_F + 6), "glass": (GX + 80, by, s7.Z_GLASS), "tape": ((pd[0] + pd[1]) / 2, by,
+     s7.Z_GLASS_BACK + 0.25), "ledge": (s7.PX1 - 6, by, s7.Z_LEDGE + 4), "brk": (GX + 78, by, s7.Z_GLASS + 5.8),
+     "sd": (bx - s7.BACKUP_D / 2, by, (s7.Z_BACKUP_TIP + s7.Z_BI) / 2), "back": (GX + 95, by, s7.Z_BO)}
+res["ledge"] = finish(p, "ledge", P, {"pos": [(GX + 78, by - 400, -6), (GX + 78, by, -6), (0, 0, 1)],
+                                      "parallel": 24})
+
+# ---------------- the fit-check frame, as printed (face up: its front on top) ----------------
+p = new()
+ztop = s7.Z_LEDGE + s7.FIT_BASE
+part(p, load(os.path.join(SRC, "nightstand_7b_fitcheck.stl")), BLACK)
+fy = -s7.to_board(0, d.FLEX_Y[0])[1]
+P = {"pocket": (s7.PX1, -s7.GCY + 20, ztop - s7.Z_F), "ledge": (s7.GX + 92, -s7.GCY, ztop - s7.Z_LEDGE),
+     "tab": (s7.GX, -(s7.PY1 + s7.FIT_WALL + 3), ztop - s7.Z_F), "fnotch": (s7.to_board(sum(d.FLEX_X) / 2, 0)[0], fy, 0.5)}
+res["fitcheck"] = finish(p, "fitcheck", P, {"pos": [(GX - 60, -GCY + 300, 260), (GX, -GCY, 0), (0, 0, 1)],
+                                            "zoom": 1.3})
 
 # ---------------- annotated images ----------------
 # (render, [(point id, label offset, starts a new number)]); numbers follow the keys in docs/slab-7b.md
 CALLOUTS = {
-    "parts": [("bezel", (-40, 40), 1), ("ins", (50, -30), 1), ("disp", (-60, 10), 1), ("foam", (50, -20), 1),
+    "parts": [("bezel", (-40, 40), 1), ("ins", (50, -30), 1), ("tape", (50, -20), 1), ("disp", (-60, 10), 1),
               ("pwr", (-20, -60), 1), ("i2c", (-70, -20), 1), ("back", (0, -50), 1), ("tins", (-50, 20), 1),
-              ("scr", (50, -30), 1)],
+              ("scr", (50, -30), 1), ("bscr", (-50, -30), 1)],
     "step1": [("i1", (-40, -40), 1), ("i2", (40, -40), 0), ("i3", (0, -50), 0), ("i4", (0, 50), 0),
-              ("lip", (-40, -40), 1), ("notch", (50, 40), 1), ("foot", (-40, 40), 1)],
-    "step2": [("glass", (-50, -30), 1), ("f1", (-40, 40), 1), ("f2", (40, 40), 0), ("pwr", (-50, -40), 1),
-              ("i2c", (-50, 30), 1), ("run", (0, 50), 1), ("notch", (50, 40), 1), ("ant", (40, -50), 1)],
-    "step3": [("s1", (-40, -40), 1), ("s2", (40, -40), 0), ("s3", (0, -50), 0), ("s4", (40, 40), 0),
-              ("t1", (-40, 20), 1), ("t2", (40, 20), 0), ("tongue", (-60, 30), 1), ("svc", (50, -30), 1)],
-    "inside": [("fing", (40, -40), 1), ("fing2", (40, 40), 0), ("chan", (50, 40), 1), ("lap", (0, -50), 1),
-               ("antin", (-40, -50), 1)],
+              ("ledge", (-40, -40), 1), ("fnotch", (40, 40), 1), ("notch", (50, 40), 1), ("foot", (-40, 40), 1)],
+    "step2": [("tape", (-50, -30), 1), ("tape2", (-50, 30), 0), ("ledge", (0, -50), 1), ("pocket", (-50, 30), 1),
+              ("fnotch", (40, 40), 1), ("board", (50, -40), 1)],
+    "step3": [("glass", (-50, -30), 1), ("pwr", (-50, -40), 1), ("i2c", (-50, 30), 1), ("run", (0, 50), 1),
+              ("notch", (50, 40), 1), ("ant", (40, -50), 1), ("m3a", (-40, -40), 1), ("m3b", (40, 40), 0)],
+    "step4": [("s1", (-40, -40), 1), ("s2", (40, -40), 0), ("s3", (0, -50), 0), ("s4", (40, 40), 0),
+              ("t1", (-40, 20), 1), ("t2", (40, 20), 0), ("tongue", (-60, 30), 1), ("svc", (50, -30), 1),
+              ("b1", (-40, -40), 1), ("b2", (40, 40), 0)],
+    "inside": [("sd", (-40, 40), 1), ("sd2", (40, -40), 0), ("chan", (50, 40), 1), ("antin", (-40, -50), 1)],
     "joint": [("foot", (60, 20), 1), ("step", (-60, -30), 1), ("tongue", (50, 30), 1), ("glass", (-50, -30), 1),
               ("pcb", (50, -30), 1)],
-    "finger": [("lip", (40, 50), 1), ("glass", (-60, 50), 1), ("foam", (-70, -10), 1), ("fing", (-50, -40), 1),
-               ("frame", (40, -40), 1)],
+    "fitcheck": [("pocket", (-50, 30), 1), ("ledge", (-50, -40), 1), ("tab", (-40, -40), 1), ("fnotch", (40, 40), 1)],
+    "ledge": [("frame", (40, -50), 1), ("glass", (-40, -50), 1), ("tape", (-40, 50), 1), ("ledge", (40, 50), 1),
+              ("brk", (-50, 40), 1), ("sd", (-50, -40), 1), ("back", (40, -40), 1)],
 }
 REDC = (193, 18, 31)
 FONT = ImageFont.truetype(os.path.join(REPO, "assets", "roboto_medium.ttf"), 28)

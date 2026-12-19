@@ -61,6 +61,12 @@ down and check that the glass fits the pocket all round, lies flat on the lip, a
 opening (rows 6, 7, 10). The full bezel is about 100 g and 4 to 6 hours, and its depth depends on row 1, so print it
 only once the numbers are in and the model is updated.
 
+## Results (2026-12-18)
+
+A 22.5 (wires bent tight), B 1.12, C L 11.69 / R 15.31 / T 8.3 / B 4.87, D height 110.68. Ryan also decided the glass
+sits flush with the front, so E (the black border) no longer matters. The rest stays at the drawing's values; the slab
+is redesigned to these numbers in [slab-7b.md](slab-7b.md).
+
 <sub>Regenerate the sketch, the HTML and the PDF (from the repo root): `python3 docs/slab-7b/measure_sketch.py
 docs/slab-7b/measure-sketch.svg && python3 docs/slab-7b/measure_html.py .`, then print
 `docs/slab-7b/slab-7b-measure.html` to PDF (headless Chrome: `--headless --no-pdf-header-footer --print-to-pdf=...`).</sub>
