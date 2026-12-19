@@ -29,7 +29,7 @@ is in [docs/slab-7b.md](docs/slab-7b.md).
 | Board | Panel | Build | Flash over USB |
 |---|---|---|---|
 | Sunton ESP32-8048S043C | 4.3" 800x480 | `pio run -e nightstand` | `pio run -e nightstand -t upload` |
-| Waveshare ESP32-S3-Touch-LCD-7B (Touch) | 7" 1024x600 | `pio run -e nightstand-7b` | `pio run -e nightstand-7b -t upload` (the "USB" USB-C port, [boards.md](docs/boards.md#usb-ports-flashing-and-logs)) |
+| Waveshare ESP32-S3-Touch-LCD-7B (Touch) | 7" 1024x600 | `pio run -e nightstand-7b` | `pio run -e nightstand-7b -t upload` (the "UART1" USB-C port, its UART switch on UART1: [boards.md](docs/boards.md#usb-ports-flashing-and-logs)) |
 | Elecrow CrowPanel 7.0, basic (4 MB flash; the lab wall screen) | 7" 800x480 | `pio run -e crowpanel-7` | `pio run -e crowpanel-7 -t upload` |
 
 The pages are laid out once and scale to either panel. Pins, backlight, light-sensor wiring, 5 V power, memory
