@@ -5,6 +5,7 @@
 #include <SD_MMC.h>
 #include <SPI.h>
 
+#include "idf.h"
 #include "raw.h"
 
 // Sunton ESP32-8048S043C TF slot (to be confirmed by this probe): CS 10, MOSI 11, SCK 12, MISO 13.
@@ -65,6 +66,7 @@ static void probe_sdmmc() {
 static void run() {
   Serial.println("\n[sd] ===== nightstand SD probe (read-only) =====");
   Serial.printf("[sd] PSRAM %u KB free, heap %u KB free\n", ESP.getFreePsram() / 1024, ESP.getFreeHeap() / 1024);
+  idf_probe(kCs, kMosi, kSck, kMiso);
   probe_spi(20000000);
   probe_spi(40000000);
   probe_sdmmc();
