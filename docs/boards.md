@@ -25,6 +25,18 @@ MQTT, so rollback ([ota-rollback.md](ota-rollback.md)) would keep it. Firmware f
 image, so check the first update to it by hand. The boot log names the board
 (`[boot] nightstand-screen <version> (waveshare-7b) ...`).
 
+## Sunton ESP32-8048S043C: the SD card slot
+
+The 4.3" has a microSD slot wired for SPI: **CS GPIO 10, MOSI 11, SCK 12, MISO 13**, free of the panel, touch,
+light sensor and backlight. 10, 11 and 13 carry the slot's pull-ups; 12 floats. The protocol 2 firmware uses it for
+the photo cache (`src/board/sd_card.*`, `core/card_cache.*`, [plan](plans/2026-12-18-sd-cache.md)): a FAT card
+(FAT32; exFAT is not built into this framework's FatFs) mounted in its own task at 20 MHz, retried after 30 s,
+2 min, 10 min and then every 10 min, never formatted. Photos live under `/nscache/photos/`, sealed, named by id.
+A card that stops answering may need the board unplugged: an EN reset (USB flashing) does not cut the card's power.
+`tools/sd_probe` (read-only) and `tools/sd_format` (one-off FAT32, only a card that does not mount) are the bench
+tools; flash either to app0 over USB and flash the firmware back. The 7B's slot has its CS on the IO expander and
+the CrowPanel 7.0 has none: neither uses a card yet.
+
 ## Waveshare ESP32-S3-Touch-LCD-7B
 
 Sources (all Waveshare's own):

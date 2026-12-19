@@ -490,6 +490,10 @@ field carries its slot and fid: the Servers page is 320 B of layout (once) and 5
 | 6 | `[6, kind, slot, fields]` | A popup's content: kind 1 light, 2 shutter (`fields` are 1.0's `entityUpdateDetail` fields after the entity, text or integers; shown only if the screen opened that slot's popup), 3 notify (`slot` unused, `fields` are all of 1.0's notify fields; opens the popup). Sent again while it is open to update it. |
 | 7 | `[7, seq, chunk, of, bytes]` | A doorbell JPEG, or a photo on the photo page, in chunks of 8 KB or less, `chunk` 0..`of`-1 in order. A missing chunk drops that frame. The screen answers each drawn frame with `frameAck` (a photo once it is on the panel, after its transition). |
 | 8 | `[8]` | Release: the server no longer drives this screen on protocol 2 (its `protocol: 2` was turned off). The screen goes back to 1.0 at once and announces on MQTT. Any later server message takes it again. |
+| 9 | `[9, set, [[id, size], ...]]` | **cachePlan** (SD card cache, only to a screen whose caps say `cache`; [plan](plans/2026-12-18-sd-cache.md)): the items of `set` (1 photos) the screen should hold. `id` is 16 bytes, the first half of the SHA-256 of the item's bytes. The screen deletes held items not in it and answers `cacheState`. |
+| 10 | `[10, id, offset, bytes]` | **cachePut**: a chunk (4 KB or less) of item `id`, written to `<id>.tmp`; renamed into place once all of it is there and its hash matches `id`. Answered by `cacheAck`. |
+| 11 | `[11, seq, id]` | **frameFromCache**: show held item `id` as photo frame `seq` (opened with the key, then as a `frame`). Answered by `frameAck` once it is on the panel, or `cacheMiss`. |
+| 12 | `[12, key]` | **cacheKey**: the 32-byte AES-256-GCM key the photo items are sealed with (`"NSC1" | nonce 12 | ciphertext | tag 16`, additional data `"NSC1"`). Sent after every hello; kept in RAM only, forgotten when the link drops. |
 
 `changes` is `[[slot, fid, value], ...]`. **Layout bodies** (`nav` is `[prev, next]`, each `[]` or
 `[slot, icon, colour]`):
@@ -526,7 +530,7 @@ A change to a data item or section redraws that section in place. Any other chan
 
 | Kind | Message | Notes |
 |---|---|---|
-| 32 | `[32, [2, 0], fw, board, width, height, caps, [hash, ...]]` | On every link up, right after the voice JSON hello. `caps` as 1.0's startup (`cardData+touch+doorbell+lux+voice`), plus `photo` (the photo page; not in 1.0's caps). The hashes are the cached layouts, most recently used first (at most 32). |
+| 32 | `[32, [2, 0], fw, board, width, height, caps, [hash, ...]]` | On every link up, right after the voice JSON hello. `caps` as 1.0's startup (`cardData+touch+doorbell+lux+voice`), plus `photo` (the photo page; not in 1.0's caps) and `cache` (the SD card cache: the Sunton 4.3" with protocol 2, card or not). The hashes are the cached layouts, most recently used first (at most 32). |
 | 33 | `[33, hash]` | Send this layout. Answer with the `layout`, then the page's `state`. |
 | 34 | `[34, page, seq]` | Applied through `seq`: at once after a `state`; after deltas, 100 ms after the last one or at most every 500 ms. |
 | 35 | `[35, page]` | Send the page's `state` again: a gap, a refused message, or the 1.0 `renderCurrentPage`. |
@@ -534,6 +538,9 @@ A change to a data item or section redraws that section in place. Any other chan
 | 37 | `[37, page, slot]` | Open the slot's popup (1.0 `pageOpenDetail`). Answer with `popup`. |
 | 38 | `[38, page]` | The sleep timeout passed on the page (1.0 `sleepReached`). |
 | 39 | `[39, seq]` | Doorbell frame `seq` drawn, or photo `seq` on the panel. |
+| 41 | `[41, set, status, free MB, [id, ...]]` | **cacheState**: the card's status (0 ready, 1 no card or it does not answer, 2 no FAT filesystem, 3 failed), free space under the 1 GB cap, and the plan's items it lacks (as many as fit). Sent after `hello` on every link up, after each `cachePlan`, and whenever the card is mounted, pulled or fails. |
+| 42 | `[42, id, offset]` | **cacheAck**: item `id` is on the card up to `offset` (its size: complete and checked; less: send from there; 0: start again, or not planned). Held back while the voice overlay or the doorbell has the screen, so the transfer pauses. |
+| 43 | `[43, seq, id]` | **cacheMiss**: `frameFromCache` named an item the screen does not hold or cannot open; the server sends that photo live. |
 
 `sensor` (40) is reserved: lux and backlight still go to MQTT as today until phase 3.
 
