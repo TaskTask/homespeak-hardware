@@ -150,6 +150,18 @@ void on_event(WStype_t type, uint8_t* payload, size_t len) {
         if (++g_refusals >= kRefusalsToReport && !g_token_refused.exchange(true)) {
           g_ws.setReconnectInterval(60000);  // it won't change by itself; don't hammer the server
         }
+      } else if (payload != nullptr && len > 0) {
+        // Any other refusal of the upgrade (e.g. HTTP 404: Homespeak knows the token but not this screen) was silent:
+        // the first 7B retried every 6 s for hours with nothing in its log (2026-12-19). Log it, at most once a minute.
+        static bool logged_once = false;
+        static uint32_t last_ms = 0;
+        const uint32_t now = millis();
+        if (!logged_once || now - last_ms >= 60000) {
+          Serial.printf("[voice] link refused or failed: %.*s\n", static_cast<int>(len),
+                        reinterpret_cast<const char*>(payload));
+          logged_once = true;
+          last_ms = now;
+        }
       }
       g_up = false;
       {
