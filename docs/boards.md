@@ -209,6 +209,25 @@ written from documents and not yet seen on hardware:
    350 mA) and check the rail under a Wi-Fi burst (no brown-out resets in the log).
 10. **OTA:** one OTA of a new `nightstand-7b` build, and the rollback check ([ota-rollback.md](ota-rollback.md)).
 
+### First board: `nightstand-a884fc` (2026-12-18/19)
+
+Bring-up of the first 7B, on Homespeak protocol 2 (`nightstand-7b-p2only`). What was seen against the checklist
+above:
+
+| | Result |
+|---|---|
+| Module | ESP32-S3 (QFN56) rev v0.2, embedded PSRAM 8 MB, 40 MHz crystal, flash 0x46/0x4018 16 MB; MAC 28:84:85:a8:84:fc |
+| Factory image | backed up before the first flash (see [USB ports](#usb-ports-flashing-and-logs)) |
+| First flash | 1cda129 over UART1: erase, then bootloader + partitions + app; boots `ota:"valid"`, `app_rollback:true`, bootloader v5.5.2 (real rollback for later OTAs) |
+| Boot log (1) | `[exio] IO expander 0x24 ready`; GT911 at 0x5D, resolution 1024x600; I2C bus 0x24 0x5D; no VEML7700 fitted, so the backlight follows Homespeak's brightness settings; `[mem] display up: psram free 2772760 of 5242880, internal free 210028` |
+| Picture (2), pages (6) | home clock, Lights, Window (shade buttons), Climate and the front-door doorbell camera all drawn from Homespeak; `/screenshot` returns 1024x600 BMPs; colours right. The layout is the 800x480 one scaled up, so everything is large (layout options for Ryan, item 137). Not yet watched for an hour for drift/tearing |
+| Touch (4) | GT911 answers with the panel's 1024x600 resolution; corner taps still to check in person (`GET /touch`) |
+| Backlight (3) | not yet checked by eye; with no light sensor, Homespeak's screen and sleep brightness set the level |
+| Wi-Fi | IoTDevices, 192.168.42.79, RSSI -40 dBm at the desk |
+| Setup screens (7) | the setup portal screen came up with its network name, passphrase and QR code; Ryan joined it from a phone |
+| Pairing | the screen paired, but Homespeak refused the link with 404 "unknown screen" until it had a device record ("Office 7-inch screen", display only): approval onto a screen-only row made no device. The firmware logged nothing while refused; it now logs the reason (b426e7f) |
+| Not done | BOOT wipe (8), J9 power and current (9), OTA and rollback check (10) |
+
 ## Elecrow CrowPanel 7.0 (basic)
 
 The lab wall screen: the basic CrowPanel 7.0 (DIS08070H, ESP32-S3-WROOM-1-**N4R8**: 4 MB flash, 8 MB octal PSRAM;
