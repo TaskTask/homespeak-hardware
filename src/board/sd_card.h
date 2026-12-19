@@ -1,0 +1,28 @@
+#pragma once
+// The SD card under the photo cache (core/card_cache.h, docs/plans/2026-12-18-sd-cache.md). Sunton 4.3" only: its
+// TF slot is SPI on GPIO 10 CS, 11 MOSI, 12 SCK, 13 MISO, free of the panel, touch and light sensor. (The 7B's slot
+// has its CS on the IO expander, and the CrowPanel 7.0 has none: neither has the cache yet.)
+//
+// Mounting runs in its own low-priority task, never in setup() or the main loop, so a missing, slow or broken card
+// can't hold up boot, the panel or the link, and nothing about the card can restart the board. A card that is not
+// there or does not mount is tried again after 30 s, 2 min, 10 min and then every 10 min, so a card pushed in later
+// is found without a reboot. (On 2026-12-18 the spare's card answered only after a power cycle; a retry also sends
+// the card's reset command, which covers a card that is merely confused, but not one that needs its power cut.)
+// The firmware never formats a card: one with no FAT filesystem is reported as unsupported and left alone.
+#include <cstdint>
+
+#include "core/card_cache.h"
+
+#if !defined(NS_BOARD_WAVESHARE_7B) && !defined(NS_BOARD_CROWPANEL_7)
+inline constexpr bool kHasSdCard = true;
+#else
+inline constexpr bool kHasSdCard = false;
+#endif
+
+// Starts the mount task (does nothing on a board without a slot).
+void sd_card_begin();
+// Call every pass of the main loop: attaches the cache to a card that just mounted, and detaches it (and unmounts,
+// so the task tries again) after the cache had a read or write fail. True when the cache's status changed.
+bool sd_card_loop(CardCache* cache);
+// The card's state for the status page and the log.
+const char* sd_card_state();

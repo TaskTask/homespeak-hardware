@@ -8,6 +8,7 @@
 #include <new>
 
 #include "board/backlight.h"
+#include "board/card_seal.h"
 #include "board/config_store.h"
 #include "board/crash_note.h"
 #include "board/device_id.h"
@@ -19,6 +20,7 @@
 #include "board/ota.h"
 #include "board/portal.h"
 #include "board/restart.h"
+#include "board/sd_card.h"
 #include "board/touch_gt911.h"
 #include "board/voice_link.h"
 #include "core/brightness.h"
@@ -99,6 +101,16 @@ uint32_t g_frames = 0;
 VoiceState g_voice;
 // Screen protocol 2 on the voice link (core/p2.h), when the voice link is configured. In PSRAM, with its buffers.
 P2Session* g_p2 = nullptr;
+// The SD card photo cache (board/sd_card.h): the Sunton 4.3" only, and only with protocol 2.
+CardCache g_card_cache;
+uint8_t* g_card_buf = nullptr;  // CardCache::kMaxItemBytes in PSRAM, on the first photo from the card
+struct CardFrame {
+  bool due = false;
+  uint32_t seq = 0;
+  CardId id;
+  uint32_t since = 0;
+  size_t jpeg_len = 0;  // opened in g_card_buf, waiting for the photo page (0: not read yet)
+} g_card_frame;
 
 // A synthetic touch from POST /tap (admin auth), for testing the panel from the bench.
 uint32_t g_fake_until = 0;
@@ -164,6 +176,7 @@ DeviceInfo device_info() {
   device.lux = g_lux_present;
   device.voice = voice_enabled();
   device.p2 = g_p2 != nullptr;
+  device.cache = kHasSdCard && g_p2 != nullptr;
   return device;
 }
 
@@ -190,6 +203,14 @@ void on_p2_message(const uint8_t* p, size_t n) {
   }
   if ((r & P2Session::kTimeoutChanged) && g_state.has_timeout()) g_sleep.set_timeout_s(g_state.timeout_s());
   if (r & P2Session::kReleased) g_handshake.restart();  // announce on MQTT: 1.0 takes the screen back
+  if (r & P2Session::kCardFrame) {
+    // A newer one replaces one still waiting (that one was never drawn, so it is never acked).
+    if (g_p2->take_card_frame(&g_card_frame.seq, &g_card_frame.id)) {
+      g_card_frame.due = true;
+      g_card_frame.since = millis();
+      g_card_frame.jpeg_len = 0;
+    }
+  }
 }
 
 uint32_t awake_ms() {
@@ -446,6 +467,49 @@ void doorbell_frames() {
   }
   // Not logged: one per frame.
   if (!(p2_active() && g_p2->send_event(ev_frame_ack(f.seq)))) net_publish_event(ev_frame_ack(f.seq));
+}
+
+// A photo Homespeak asked to show from the card (frameFromCache): read, check, open and draw it like a live frame
+// (acked by photo_acks once it is on the panel). Anything that stops it is a cacheMiss, and Homespeak sends the
+// photo live instead. While the photo page is mid-transition the photo waits, up to kCardWaitMs.
+void card_frames(uint32_t now) {
+  constexpr uint32_t kCardWaitMs = 3000;
+  if (!g_card_frame.due || g_p2 == nullptr) return;
+  const auto miss = [](const char* why) {
+    g_card_frame.due = false;
+    g_card_frame.jpeg_len = 0;
+    Serial.printf("[card] photo %lu not from the card (%s): asked for it live\n",
+                  static_cast<unsigned long>(g_card_frame.seq), why);
+    g_p2->send_card_miss(g_card_frame.seq, g_card_frame.id);
+  };
+  if (g_card_frame.jpeg_len == 0) {
+    uint8_t key[32];
+    if (!g_p2->card_key(key)) return miss("no key on this link");
+    if (g_card_buf == nullptr) g_card_buf = static_cast<uint8_t*>(psram_alloc(CardCache::kMaxItemBytes));
+    if (g_card_buf == nullptr) return miss("no memory");
+    const uint32_t t0 = millis();
+    size_t len = 0;
+    if (!g_card_cache.read(g_card_frame.id, g_card_buf, CardCache::kMaxItemBytes, &len)) {
+      if (sd_card_loop(&g_card_cache)) g_p2->card_changed();
+      return miss("not readable");
+    }
+    const uint32_t t1 = millis();
+    if (!card_open(key, g_card_buf, len, &g_card_frame.jpeg_len)) {
+      g_card_frame.jpeg_len = 0;
+      return miss("does not open with this key");
+    }
+    Serial.printf("[card] photo %lu: %u bytes read in %lu ms, opened in %lu ms\n",
+                  static_cast<unsigned long>(g_card_frame.seq), static_cast<unsigned>(len),
+                  static_cast<unsigned long>(t1 - t0), static_cast<unsigned long>(millis() - t1));
+  }
+  const uint32_t t2 = millis();
+  if (g_state.page() == "cardPhoto" && ui_photo_frame(g_card_buf, g_card_frame.jpeg_len, g_card_frame.seq, now)) {
+    g_card_frame.due = false;
+    g_card_frame.jpeg_len = 0;
+    Serial.printf("[photo] from the card, decoded in %lu ms\n", static_cast<unsigned long>(millis() - t2));
+    return;
+  }
+  if (now - g_card_frame.since > kCardWaitMs) miss("the photo page could not take it");
 }
 
 // The photo now on the photo page: ack it so the server sends the next.
@@ -793,6 +857,10 @@ void setup() {
       psram_free(g_p2);
       g_p2 = nullptr;
     }
+    if (g_p2 != nullptr && kHasSdCard) {
+      g_p2->set_card(&g_card_cache);
+      sd_card_begin();  // its own task: a card that is missing or slow never holds up the panel or the link
+    }
     if (g_p2 != nullptr) g_p2->set_device(device_info());
     if (voice_enabled()) voice_ui_init(&g_voice, send_voice, g_cfg.voice_tile == "mute");
     g_ui_active = true;
@@ -847,6 +915,9 @@ void loop() {
     if (g_p2 != nullptr) {
       voice_poll_binary(on_p2_message);
       g_p2->loop(now);
+      if (sd_card_loop(&g_card_cache)) g_p2->card_changed();
+      // Card downloads wait while voice or the doorbell has the screen (their acks are held back).
+      g_p2->set_card_busy(voice_ui_wants_screen(now) || voice_ui_covers_screen() || g_state.page() == "cardDoorbell");
       if (g_p2->take_fallback(now)) g_handshake.restart();  // announce on MQTT: 1.0 takes the screen back
     }
     if (net_mqtt_connected() && !p2_active()) {
@@ -888,6 +959,7 @@ void loop() {
       ui_photo_hold(voice_ui_covers_screen());
       ui_render(now);
       doorbell_frames();
+      card_frames(now);
       photo_acks();
       voice_ui_render(now);
     }

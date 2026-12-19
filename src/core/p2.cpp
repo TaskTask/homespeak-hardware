@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <new>
+#include <vector>
 
 #include "core/cbor.h"
 #include "core/clock_source.h"
@@ -254,6 +255,7 @@ std::string P2Session::hello() const {
   cap(device_.lux, "lux");
   cap(device_.voice, "voice");
   cap(device_.photo, "photo");
+  cap(device_.cache && card_ != nullptr, "cache");
   w.text(caps);
   w.array(n);
   for (size_t i = 0; i < n; ++i) w.uint(hashes[i]);
@@ -264,7 +266,10 @@ void P2Session::on_link(bool up, uint32_t now_ms) {
   link_ = up;
   if (up) {
     fallback_armed_ = false;
+    have_key_ = false;  // a new key with every link
+    held_ack_.clear();
     send(hello());
+    if (card_ != nullptr && device_.cache) send_cache_state();
     return;
   }
   ack_due_ = false;
@@ -425,6 +430,12 @@ uint8_t P2Session::on_message(const uint8_t* p, size_t n, uint32_t now_ms) {
       break;
     case p2::kFrame:
       ok = on_frame(p, n, &result);
+      break;
+    case p2::kCachePlan:
+    case p2::kCachePut:
+    case p2::kFrameFromCache:
+    case p2::kCacheKey:
+      ok = on_cache(kind, p, n, &result);
       break;
     default:
       break;  // a kind this firmware does not know: skipped
@@ -1048,6 +1059,153 @@ bool P2Session::take_frame(uint32_t* seq, const uint8_t** jpeg, size_t* len) {
   *seq = frame_seq_;
   *jpeg = frame_;
   *len = frame_len_;
+  return true;
+}
+
+bool P2Session::on_cache(uint32_t kind, const uint8_t* p, size_t n, uint8_t* result) {
+  Reader r(p, n);
+  uint32_t count, k;
+  if (!r.read_array(&count) || !r.read_uint(&k)) return false;
+  const auto read_id = [&r](CardId* id) {
+    const uint8_t* d;
+    size_t len;
+    if (!r.read_bytes(&d, &len) || len != sizeof(id->b)) return false;
+    std::memcpy(id->b, d, sizeof(id->b));
+    return true;
+  };
+  switch (kind) {
+    case p2::kCachePlan: {
+      // [9, set, [[id, size], ...]]
+      uint32_t set, items;
+      if (count < 3 || !r.read_uint(&set) || !r.read_array(&items)) return false;
+      std::vector<CardCache::Item> plan;
+      plan.reserve(items);
+      for (uint32_t i = 0; i < items; ++i) {
+        uint32_t pair;
+        CardCache::Item it;
+        if (!r.read_array(&pair) || pair < 2 || !read_id(&it.id) || !r.read_uint(&it.size)) return false;
+        for (uint32_t j = 2; j < pair; ++j) {
+          if (!r.skip()) return false;
+        }
+        plan.push_back(it);
+      }
+      if (card_ == nullptr || set != p2::kSetPhotos) return true;  // not ours: skipped
+      card_->set_plan(plan);
+      logf("[card] plan: %u items, %u held, %u lacking", static_cast<unsigned>(plan.size()),
+           static_cast<unsigned>(card_->held_count()), static_cast<unsigned>(card_->lacking().size()));
+      send_cache_state();
+      return true;
+    }
+    case p2::kCachePut: {
+      // [10, id, offset, bytes]
+      CardId id;
+      uint32_t offset;
+      const uint8_t* data;
+      size_t len;
+      if (count < 4 || !read_id(&id) || !r.read_uint(&offset) || !r.read_bytes(&data, &len)) return false;
+      if (card_ == nullptr) return true;
+      const bool was = card_->ready();
+      const uint32_t now = card_->put(id, offset, data, len);
+      if (was && !card_->ready()) {
+        logf("[card] a write failed: the card is detached");
+        send_cache_state();
+        return true;
+      }
+      std::string out;
+      cbor::Writer w(&out);
+      w.array(3);
+      w.uint(p2::kCacheAck);
+      w.bytes(id.b, sizeof(id.b));
+      w.uint(now);
+      send_cache_ack(out);
+      return true;
+    }
+    case p2::kFrameFromCache: {
+      // [11, seq, id]
+      uint32_t seq;
+      CardId id;
+      if (count < 3 || !r.read_uint(&seq) || !read_id(&id)) return false;
+      if (card_ == nullptr || !card_->has(id)) {
+        send_card_miss(seq, id);
+        return true;
+      }
+      card_frame_ = true;
+      card_seq_ = seq;
+      card_id_ = id;
+      *result |= kCardFrame;
+      return true;
+    }
+    case p2::kCacheKey: {
+      // [12, key]
+      const uint8_t* d;
+      size_t len;
+      if (count < 2 || !r.read_bytes(&d, &len) || len != sizeof(key_)) return false;
+      std::memcpy(key_, d, sizeof(key_));
+      have_key_ = true;
+      return true;
+    }
+    default:
+      return true;
+  }
+}
+
+void P2Session::send_cache_state() {
+  if (card_ == nullptr) return;
+  std::string out;
+  cbor::Writer w(&out);
+  const std::vector<CardId> lack = card_->lacking();
+  w.array(5);
+  w.uint(p2::kCacheState);
+  w.uint(p2::kSetPhotos);
+  w.uint(card_->status());
+  w.uint(card_->free_mb());
+  w.array(lack.size());
+  for (const auto& id : lack) w.bytes(id.b, sizeof(id.b));
+  send(out);
+}
+
+void P2Session::send_cache_ack(const std::string& m) {
+  if (card_busy_) {
+    held_ack_ = m;
+    return;
+  }
+  held_ack_.clear();
+  send(m);
+}
+
+void P2Session::set_card_busy(bool busy) {
+  card_busy_ = busy;
+  if (!busy && !held_ack_.empty()) {
+    send(held_ack_);
+    held_ack_.clear();
+  }
+}
+
+void P2Session::card_changed() {
+  if (link_ && device_.cache) send_cache_state();
+}
+
+bool P2Session::take_card_frame(uint32_t* seq, CardId* id) {
+  if (!card_frame_) return false;
+  card_frame_ = false;
+  *seq = card_seq_;
+  *id = card_id_;
+  return true;
+}
+
+void P2Session::send_card_miss(uint32_t seq, const CardId& id) {
+  std::string out;
+  cbor::Writer w(&out);
+  w.array(3);
+  w.uint(p2::kCacheMiss);
+  w.uint(seq);
+  w.bytes(id.b, sizeof(id.b));
+  send(out);
+}
+
+bool P2Session::card_key(uint8_t out[32]) const {
+  if (!have_key_) return false;
+  std::memcpy(out, key_, sizeof(key_));
   return true;
 }
 

@@ -13,6 +13,7 @@
 #include <string>
 #include <string_view>
 
+#include "core/card_cache.h"
 #include "core/page_model.h"
 #include "core/protocol.h"
 
@@ -33,6 +34,11 @@ enum Kind : uint8_t {
   kPopup = 6,
   kFrame = 7,
   kRelease = 8,  // [8]: the server stops driving this screen on protocol 2; the screen goes back to 1.0 now
+  // The SD card cache (core/card_cache.h; only to a screen whose hello caps say `cache`).
+  kCachePlan = 9,        // [9, set, [[id, size], ...]]: the items to hold; answered with cacheState
+  kCachePut = 10,        // [10, id, offset, bytes]: a chunk of an item; answered with cacheAck
+  kFrameFromCache = 11,  // [11, seq, id]: show item id as photo frame seq; frameAck, or cacheMiss
+  kCacheKey = 12,        // [12, key]: the 32-byte key the photos are sealed with, kept in RAM only
   // screen to server
   kHello = 32,
   kNeed = 33,
@@ -43,7 +49,13 @@ enum Kind : uint8_t {
   kSleep = 38,
   kFrameAck = 39,
   kSensor = 40,
+  kCacheState = 41,  // [41, set, status, free MB, [id, ...]]: the card's state and the plan's items it lacks
+  kCacheAck = 42,    // [42, id, offset]: the item's bytes up to offset are on the card (its size: done)
+  kCacheMiss = 43,   // [43, seq, id]: frameFromCache named an item the screen does not hold
 };
+
+// Cache sets (cachePlan, cacheState).
+enum CacheSet : uint8_t { kSetNone = 0, kSetPhotos = 1 };
 
 // Page types (layout element 3).
 enum PageType : uint8_t {
@@ -151,6 +163,7 @@ class P2Session {
     kFrameReady = 4,      // a whole doorbell frame is waiting (take_frame)
     kRefused = 8,         // the message did not parse; nothing was applied
     kReleased = 16,       // the server released the screen (kRelease): back to 1.0 now, as after take_fallback
+    kCardFrame = 32,      // frameFromCache: a photo to read from the card (take_card_frame)
   };
 
   P2Session(PanelState* state, Send send, Log log = nullptr);
@@ -178,6 +191,21 @@ class P2Session {
   bool send_event(std::string_view ev);
   // The doorbell frame that kFrameReady announced; the bytes stay valid until the next on_message.
   bool take_frame(uint32_t* seq, const uint8_t** jpeg, size_t* len);
+
+  // The SD card cache, or null (no card support on this board). The session answers the cache messages from it.
+  void set_card(CardCache* card) { card_ = card; }
+  // The card was attached or detached: tells the server (cacheState) when the link is up.
+  void card_changed();
+  // The photo frameFromCache asked for (kCardFrame).
+  bool take_card_frame(uint32_t* seq, CardId* id);
+  // The photo could not come from the card: the server sends it live.
+  void send_card_miss(uint32_t seq, const CardId& id);
+  // While busy (a voice turn, the doorbell, a live frame coming in), the screen holds back its cacheAck, and since
+  // the server sends the next chunk only after the ack, the card's downloads pause until it is idle again: voice
+  // and the doorbell always come first. Call every pass; the held ack goes when busy ends.
+  void set_card_busy(bool busy);
+  // The key the photos are sealed with, once the server sent it on this link (cacheKey).
+  bool card_key(uint8_t out[32]) const;
 
   // The hello message, as on_link(true) sends it.
   std::string hello() const;
@@ -222,6 +250,9 @@ class P2Session {
   bool on_screen(const uint8_t* p, size_t n, uint8_t* result);
   bool on_popup(const uint8_t* p, size_t n);
   bool on_frame(const uint8_t* p, size_t n, uint8_t* result);
+  bool on_cache(uint32_t kind, const uint8_t* p, size_t n, uint8_t* result);
+  void send_cache_state();
+  void send_cache_ack(const std::string& m);
   void resync();
   void send_ack();
   void send(const std::string& m);
@@ -260,6 +291,16 @@ class P2Session {
   uint32_t frame_seq_ = 0;
   uint32_t frame_next_chunk_ = 0;
   bool frame_ready_ = false;
+
+  // The SD card cache.
+  CardCache* card_ = nullptr;
+  bool card_frame_ = false;
+  uint32_t card_seq_ = 0;
+  CardId card_id_;
+  bool card_busy_ = false;
+  std::string held_ack_;  // a cacheAck held while busy
+  bool have_key_ = false;
+  uint8_t key_[32] = {0};
 
   Stats stats_;
 };
