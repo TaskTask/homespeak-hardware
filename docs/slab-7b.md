@@ -242,6 +242,9 @@ header row only. It isn't modelled.
 
 ## Measure when the board arrives
 
+The printable one-page sheet, with a sketch and the tolerances, is [slab-7b-measure.md](slab-7b-measure.md)
+([PDF](slab-7b/slab-7b-measure.pdf)).
+
 Each one is a single constant in `enclosure/board7b.py` (or `slab7.py`). Change it, run `python enclosure.py --check`,
 and rebuild.
 
