@@ -152,6 +152,18 @@ struct Doorbell {
   uint32_t timeout_s = 30;  // the page closes itself after this (0 = only a tap closes it)
 };
 
+// cardPhoto: the photo screensaver (Homespeak). A full-screen photo the server sends as frames (the doorbell's
+// `frame` messages), the screen's own clock and date bottom left, and bottom right the weather, when the photo was
+// taken and where. Protocol 2 page type 8; on 1.0 (the render tool and the browser preview) its entityUpd is
+// entityUpd~<title>~<nav x12>~<transition>~<show>~<weather icon>~<weather color>~<weather value>~<taken>~<place>.
+struct Photo {
+  int transition = 1;      // 0 cut, 1 dip (the backlight dims and comes back up), 2 cross-fade
+  bool show_time = true, show_date = true;
+  WeatherSlot weather;     // value: "54°F"; no icon and no value: not shown
+  std::string taken;       // "June 2019", or empty
+  std::string place;       // "Leavenworth, Washington", or empty
+};
+
 struct Dimmode {
   uint8_t dim_pct = 10;
   uint8_t active_pct = 100;
@@ -190,6 +202,7 @@ class PanelState {
   const Notify& notify() const { return notify_; }
   const DataPage& data() const { return data_; }
   const Doorbell& doorbell() const { return doorbell_; }
+  const Photo& photo() const { return photo_; }
   const Dimmode& dimmode() const { return dim_; }
   uint32_t timeout_s() const { return timeout_s_; }
   bool has_timeout() const { return has_timeout_; }
@@ -221,6 +234,7 @@ class PanelState {
   Notify notify_;
   DataPage data_;
   Doorbell doorbell_;
+  Photo photo_;
   uint32_t section_rev_ = 0;
   Dimmode dim_;
   uint32_t timeout_s_ = 20;

@@ -129,6 +129,8 @@ const char* page_name(uint8_t type) {
       return "screensaver";
     case p2::kDoorbell:
       return "cardDoorbell";
+    case p2::kPhoto:
+      return "cardPhoto";
     default:
       return nullptr;
   }
@@ -251,6 +253,7 @@ std::string P2Session::hello() const {
   cap(device_.doorbell, "doorbell");
   cap(device_.lux, "lux");
   cap(device_.voice, "voice");
+  cap(device_.photo, "photo");
   w.text(caps);
   w.array(n);
   for (size_t i = 0; i < n; ++i) w.uint(hashes[i]);
@@ -512,6 +515,7 @@ bool P2Session::build(const uint8_t* p, size_t n, bool commit) {
   DataPage data;
   Screensaver saver;
   Doorbell door;
+  Photo photo;
   uint32_t count;
   if (type == p2::kGrid || type == p2::kGrid2 || type == p2::kEntities) {
     list.title = title;
@@ -617,6 +621,18 @@ bool P2Session::build(const uint8_t* p, size_t n, bool commit) {
       if (k < 2) table[slot] = SlotRef{kSaverStatus, static_cast<uint8_t>(k), 0, 0};
     }
     if (!skip_rest(r, len, 2)) return false;
+  } else if (type == p2::kPhoto) {
+    uint32_t len, transition, show, ws, ds, ps;
+    if (!r.read_array(&len) || len < 5 || !r.read_uint(&transition) || !r.read_uint(&show) || !read_slot(r, &ws) ||
+        !read_slot(r, &ds) || !read_slot(r, &ps) || !skip_rest(r, len, 5)) {
+      return false;
+    }
+    photo.transition = static_cast<int>(transition > 2 ? 1 : transition);
+    photo.show_time = (show & 1) != 0;
+    photo.show_date = (show & 2) != 0;
+    table[ws] = SlotRef{kPhotoWeather, 0, 0, 0};
+    table[ds] = SlotRef{kPhotoText, 0, 0, 0};
+    table[ps] = SlotRef{kPhotoText, 1, 0, 0};
   } else {  // doorbell
     uint32_t len, timeout;
     if (!r.read_array(&len) || len < 1 || !r.read_uint(&timeout) || !skip_rest(r, len, 1)) return false;
@@ -637,7 +653,7 @@ bool P2Session::build(const uint8_t* p, size_t n, bool commit) {
   ++s.view_;
   s.detail_entity_.clear();
   s.detail_ready_ = false;
-  s.card_ready_ = type_ == p2::kDoorbell;  // the rest when their state comes
+  s.card_ready_ = type_ == p2::kDoorbell || type_ == p2::kPhoto;  // the rest when their state comes
   switch (type_) {
     case p2::kThermo:
       s.thermo_ = std::move(thermo);
@@ -653,6 +669,9 @@ bool P2Session::build(const uint8_t* p, size_t n, bool commit) {
       break;
     case p2::kDoorbell:
       s.doorbell_ = std::move(door);
+      break;
+    case p2::kPhoto:
+      s.photo_ = std::move(photo);
       break;
     default:
       s.list_ = std::move(list);
@@ -702,10 +721,14 @@ bool P2Session::apply_one(uint32_t slot, uint32_t fid, void* reader, bool commit
       break;
     case kListItem:
     case kWeather:
+    case kPhotoWeather:
       want = fid == p2::kValue || fid == p2::kSub ? kText
              : fid == p2::kIcon                   ? kIconV
              : fid == p2::kColor                  ? kColorV
                                                   : kSkip;
+      break;
+    case kPhotoText:
+      want = fid == p2::kValue ? kText : kSkip;
       break;
     case kThermoSlot:
       want = fid == p2::kValue || fid == p2::kStateF ? kText : (fid == p2::kLo || fid == p2::kHi ? kInt : kSkip);
@@ -780,7 +803,10 @@ bool P2Session::apply_one(uint32_t slot, uint32_t fid, void* reader, bool commit
       if (!r.read_int(&num)) return false;
       break;
     case kIconV:
-      if (!read_icon(r, &mdi, ref.kind == kListItem || ref.kind == kWeather ? &text : nullptr)) return false;
+      if (!read_icon(r, &mdi, ref.kind == kListItem || ref.kind == kWeather || ref.kind == kPhotoWeather ? &text
+                                                                                                     : nullptr)) {
+        return false;
+      }
       break;
     case kColorV:
       if (!read_color(r, &color)) return false;
@@ -870,6 +896,20 @@ bool P2Session::apply_one(uint32_t slot, uint32_t fid, void* reader, bool commit
       if (fid == p2::kColor) w.color = color;
       break;
     }
+    case kPhotoWeather: {
+      WeatherSlot& w = s.photo_.weather;
+      if (fid == p2::kValue) w.value = text;
+      if (fid == p2::kSub) w.name = text;
+      if (fid == p2::kIcon) {
+        w.icon = mdi;
+        w.icon_text = text;
+      }
+      if (fid == p2::kColor) w.color = color;
+      break;
+    }
+    case kPhotoText:
+      (ref.a == 0 ? s.photo_.taken : s.photo_.place) = text;
+      break;
     case kSaverStatus:
       if (fid == p2::kIcon) s.saver_.status_icon[ref.a & 1] = mdi;
       if (fid == p2::kColor) s.saver_.status_color[ref.a & 1] = color;

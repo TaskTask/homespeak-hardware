@@ -11,7 +11,7 @@
 //   ns_reset()                       forgets everything the add-on sent (a fresh boot)
 //   ns_feed(payload)                 one add-on payload, e.g. "pageType~cardGrid"
 //   ns_open_detail(page, entity)     the panel opens popupLight / popupShutter itself, as a tap does
-//   ns_image(ptr, size)              a doorbell camera frame (a baseline JPEG) for the doorbell page; 1 if drawn
+//   ns_image(ptr, size)              a doorbell camera frame or a photo (a baseline JPEG) for the doorbell or photo page; 1 if drawn
 //   ns_advance(ms)                   moves the clock on and runs LVGL's timers
 //   ns_frame()                       draws and returns the RGBA frame (width*height*4 bytes)
 //   ns_touch(x, y, pressed)          a finger at (x, y), or lifted
@@ -137,7 +137,8 @@ EMSCRIPTEN_KEEPALIVE void ns_open_detail(const char* page, const char* entity) {
 
 EMSCRIPTEN_KEEPALIVE int ns_image(const uint8_t* jpeg, int size) {
   if (jpeg == nullptr || size <= 0 || g_disp == nullptr) return 0;
-  return ui_doorbell_frame(jpeg, static_cast<size_t>(size)) ? 1 : 0;
+  const size_t n = static_cast<size_t>(size);
+  return ui_photo_frame(jpeg, n, 1, lv_tick_get()) || ui_doorbell_frame(jpeg, n) ? 1 : 0;
 }
 
 EMSCRIPTEN_KEEPALIVE void ns_advance(int ms) {

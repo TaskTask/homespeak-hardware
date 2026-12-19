@@ -90,6 +90,7 @@ void rebuild() {
 
   if (page != "cardThermo") ui::thermo_page_left();
   if (page != "cardDoorbell") ui::doorbell_page_left();
+  if (page != "cardPhoto") ui::photo_page_left();
   g_building = true;
   g_keep_next.clear();
   g_nav_hits.clear();
@@ -105,6 +106,8 @@ void rebuild() {
     ui::build_data(scr);
   } else if (page == "cardDoorbell") {
     ui::build_doorbell(scr);
+  } else if (page == "cardPhoto") {
+    ui::build_photo(scr);
   } else if (page == "popupLight") {
     ui::build_popup_light(scr);
   } else if (page == "popupShutter") {
@@ -204,6 +207,7 @@ void render(uint32_t now_ms, bool even_under_finger) {
   } else if (g_st->clock_revision() != g_clock_rev) {
     g_clock_rev = g_st->clock_revision();
     if (g_built_page == "screensaver") ui::update_screensaver_clock();
+    if (g_built_page == "cardPhoto") ui::update_photo_clock();
     if (ui::home_shown()) ui::update_home_clock();
     if (ui::data_shown()) ui::update_data_clock();
   }
@@ -211,6 +215,7 @@ void render(uint32_t now_ms, bool even_under_finger) {
   ui::thermo_loop(now_ms);  // a pending setpoint is sent even after leaving the page
   if (g_built_page == "popupNotify") ui::notify_loop(now_ms);
   if (g_built_page == "cardDoorbell") ui::doorbell_loop(now_ms);
+  if (g_built_page == "cardPhoto") ui::photo_loop(now_ms);
 }
 }  // namespace
 

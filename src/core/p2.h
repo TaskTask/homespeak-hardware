@@ -54,6 +54,7 @@ enum PageType : uint8_t {
   kData = 5,
   kScreensaver = 6,
   kDoorbell = 7,
+  kPhoto = 8,  // the photo screensaver: [transition, show, weather slot, taken slot, place slot]
 };
 
 // Field IDs in state and delta changes ([slot, fid, value]). What each means depends on the slot's kind; a fid
@@ -203,6 +204,8 @@ class P2Session {
     kDataItem,      // a: section, b: item index
     kWeather,       // a: weather slot index
     kSaverStatus,   // a: 0 or 1
+    kPhotoWeather,
+    kPhotoText,     // a: 0 when it was taken, 1 where
   };
   struct SlotRef {
     uint8_t kind = kNoSlot, a = 0, b = 0, pad = 0;

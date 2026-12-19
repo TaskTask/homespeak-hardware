@@ -35,6 +35,15 @@ entityUpd~Front door~delete~~~~~~delete~~~~~~30
 @shot doorbell-waiting.ppm
 @image test/fixtures/doorbell.jpg
 @shot doorbell.ppm
+# The photo screensaver (Homespeak): a made-up landscape, the clock bottom left, weather and the photo's date and
+# place bottom right. Transition 0 (cut), so the frame is up at once.
+@reset
+time~10:42 AM
+date~Thursday, December 18
+pageType~cardPhoto
+entityUpd~~delete~~~~~~delete~~~~~~0~3~~65535~54°F~June 2019~Testville, Nowhere
+@image test/fixtures/photo.jpg
+@shot photo.ppm
 @reset
 @include tools/render/lab-wall.txt
 # A data page opened from a button (hidden from the carousel): no page dots, a back tile to home.

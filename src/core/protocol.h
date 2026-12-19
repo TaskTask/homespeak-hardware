@@ -47,6 +47,7 @@ struct DeviceInfo {
   bool voice = false;  // the voice overlay is configured
   bool doorbell = true;  // draws cardDoorbell and decodes its JPEG frames (cmnd/<panel>/Image)
   bool p2 = false;       // speaks protocol 2 on the voice link (core/p2.h): needs the voice link configured
+  bool photo = true;     // draws the photo page (protocol 2 type 8) and its frames; said in hello only
   std::string reset;     // why the board last restarted (poweron, brownout, panic, task_wdt, ...); empty: unknown
 };
 

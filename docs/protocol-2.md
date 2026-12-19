@@ -488,7 +488,7 @@ field carries its slot and fid: the Servers page is 320 B of layout (once) and 5
 | 4 | `[4, page, seq, changes]` | Changes since `seq - 1`. A delta for another page is dropped; a repeat (`seq` not above the last) is dropped; a gap makes the screen `resync`. |
 | 5 | `[5, key, value]` | Screen settings: key 1 dim `[dim %, active %, background RGB565]` (as `dimmode~`), 2 sleep timeout in seconds, 3 the screensaver's date text (send it when it changes, once a day), 4 clock style, 1 for 12-hour. No `time`: the screen keeps its own clock (SNTP). |
 | 6 | `[6, kind, slot, fields]` | A popup's content: kind 1 light, 2 shutter (`fields` are 1.0's `entityUpdateDetail` fields after the entity, text or integers; shown only if the screen opened that slot's popup), 3 notify (`slot` unused, `fields` are all of 1.0's notify fields; opens the popup). Sent again while it is open to update it. |
-| 7 | `[7, seq, chunk, of, bytes]` | A doorbell JPEG in chunks of 8 KB or less, `chunk` 0..`of`-1 in order. A missing chunk drops that frame. The screen answers each drawn frame with `frameAck`. |
+| 7 | `[7, seq, chunk, of, bytes]` | A doorbell JPEG, or a photo on the photo page, in chunks of 8 KB or less, `chunk` 0..`of`-1 in order. A missing chunk drops that frame. The screen answers each drawn frame with `frameAck` (a photo once it is on the panel, after its transition). |
 | 8 | `[8]` | Release: the server no longer drives this screen on protocol 2 (its `protocol: 2` was turned off). The screen goes back to 1.0 at once and announces on MQTT. Any later server message takes it again. |
 
 `changes` is `[[slot, fid, value], ...]`. **Layout bodies** (`nav` is `[prev, next]`, each `[]` or
@@ -501,6 +501,7 @@ field carries its slot and fid: the Servers page is 320 B of layout (once) and 5
 | 5 | cardData | `[layout, page_index, pages, header_slot, [[slot, type, title, columns, [[slot, icon, label, unit, trend], ...]], ...]]`. `layout` as 1.0 (`top-bottom`, ...). Section `type`: 1 stats, 2 status, 3 trend, 4 gauge, 5 alerts (or text). `trend` 1 if a stats tile has a sparkline. At most 4 sections. Alerts sections list no items: their rows are state. |
 | 6 | screensaver | `[[weather slot, ...], [status slot, status slot]]`. `title` is empty. |
 | 7 | cardDoorbell | `[timeout_s]`. `title` is the caption. No state. |
+| 8 | cardPhoto | `[transition, show, weather slot, taken slot, place slot]`: the photo screensaver (Homespeak). `transition` 0 cut, 1 dip (the backlight dims 0.3 s, the photo swaps, 0.3 s back up), 2 cross-fade (0.8 s); anything else is a dip. `show` bits: 1 the time, 2 the date (the screen's own clock, as on the screensaver). `title` is empty. The photos come as `frame` messages: a full-screen baseline JPEG made for the board. A tap anywhere sends `bExit` with target `screensaver`. Only for a screen whose hello caps say `photo`. |
 
 **Fields by slot** (a `fid` a slot does not use is skipped):
 
@@ -514,6 +515,8 @@ field carries its slot and fid: the Servers page is 320 B of layout (once) and 5
 | data section | 8 summary, 13 rows (alerts: `[[state, label, sub], ...]`, state 0 note, 1 warning, 2 serious, 3 critical) |
 | data item | 0 value, 1 sub (stats sub, status detail, gauge sub, trend's first stat), 6 trend's second stat, 2 level, 3 icon, 5 status state (0 up, 1 warn, 2 down, 3 unknown, or text), 7 gauge permille, 9 sparkline points (bytes, 0..254, 255 no data, at most 240), 10 / 11 sparkline low / high labels |
 | weather | 0 value, 1 name, 3 icon (or text), 4 colour |
+| photo weather | 0 value ("54°F"), 3 icon (or text), 4 colour; with no icon and no value it is not shown |
+| photo taken, photo place | 0 value (text; empty: not shown) |
 | screensaver status | 3 icon, 4 colour |
 
 A change to a data item or section redraws that section in place. Any other change rebuilds the page, as 1.0's
@@ -523,14 +526,14 @@ A change to a data item or section redraws that section in place. Any other chan
 
 | Kind | Message | Notes |
 |---|---|---|
-| 32 | `[32, [2, 0], fw, board, width, height, caps, [hash, ...]]` | On every link up, right after the voice JSON hello. `caps` as 1.0's startup (`cardData+touch+doorbell+lux+voice`). The hashes are the cached layouts, most recently used first (at most 32). |
+| 32 | `[32, [2, 0], fw, board, width, height, caps, [hash, ...]]` | On every link up, right after the voice JSON hello. `caps` as 1.0's startup (`cardData+touch+doorbell+lux+voice`), plus `photo` (the photo page; not in 1.0's caps). The hashes are the cached layouts, most recently used first (at most 32). |
 | 33 | `[33, hash]` | Send this layout. Answer with the `layout`, then the page's `state`. |
 | 34 | `[34, page, seq]` | Applied through `seq`: at once after a `state`; after deltas, 100 ms after the last one or at most every 500 ms. |
 | 35 | `[35, page]` | Send the page's `state` again: a gap, a refused message, or the 1.0 `renderCurrentPage`. |
 | 36 | `[36, page, target, action, value?]` | A tap: 1.0's `buttonPress2`. `target` is the slot, or text for a 1.0 name that is not a slot (`screensaver`, `popupNotify`, `cardDoorbell`). `action` and `value` are 1.0's strings (`OnOff`, `button`, `brightnessSlider`, `tempUpd`, `bExit`, ...). |
 | 37 | `[37, page, slot]` | Open the slot's popup (1.0 `pageOpenDetail`). Answer with `popup`. |
 | 38 | `[38, page]` | The sleep timeout passed on the page (1.0 `sleepReached`). |
-| 39 | `[39, seq]` | Doorbell frame `seq` drawn. |
+| 39 | `[39, seq]` | Doorbell frame `seq` drawn, or photo `seq` on the panel. |
 
 `sensor` (40) is reserved: lux and backlight still go to MQTT as today until phase 3.
 

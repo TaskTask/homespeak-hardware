@@ -56,6 +56,18 @@ add-on fetches the camera from Home Assistant and sends small JPEG frames over M
 screen never holds a Home Assistant token. The firmware announces it as the `doorbell` capability, so NSPanels and
 older firmware are never sent it. Design and protocol: [docs/design.md](docs/design.md) ("Doorbell page").
 
+## Photo page
+
+Homespeak's photo screensaver (protocol 2 page type 8, `cardPhoto`): while the screen is idle in the daytime it shows
+family photos full screen, with its own clock and date bottom left and the weather, when the photo was taken and
+where bottom right. Homespeak makes each photo for the board on the server (a baseline JPEG of about 20 KB, with a
+dark band under the text) and sends it as a `frame`; the screen decodes it into the back of two RGB565 buffers in
+PSRAM (1.5 MB, freed when the page closes) and swaps them with a dip of the backlight (or a cross-fade, or a cut). A
+voice reply holds the next photo until it is gone; a tap anywhere leaves the photos, as on the clock. The firmware
+says `photo` in its protocol 2 hello, so a server never sends it to older firmware. Page layout:
+[docs/protocol-2.md](docs/protocol-2.md) (6.2); snapshot: `test/snapshots/sunton-4.3/photo.png` (a drawn landscape,
+never a real photo).
+
 ## Protocol 2 (in progress)
 
 A smaller screen protocol: each page's layout is sent once and cached on the screen by hash, then only state

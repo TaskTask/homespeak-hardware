@@ -134,8 +134,9 @@ bool run_line(Run& r, const std::string& line, int depth) {
   if (line.rfind("@image ", 0) == 0) {
     std::ifstream in(line.substr(7), std::ios::binary);
     const std::string jpeg((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    if (jpeg.empty() || !ui_doorbell_frame(reinterpret_cast<const uint8_t*>(jpeg.data()), jpeg.size())) {
-      std::fprintf(stderr, "%s: not drawn (no doorbell page, or not a baseline JPEG)\n", line.c_str());
+    const auto* bytes = reinterpret_cast<const uint8_t*>(jpeg.data());
+    if (jpeg.empty() || !(ui_photo_frame(bytes, jpeg.size(), 1, g_ms) || ui_doorbell_frame(bytes, jpeg.size()))) {
+      std::fprintf(stderr, "%s: not drawn (no doorbell or photo page, or not a baseline JPEG)\n", line.c_str());
       return false;
     }
     step(5);

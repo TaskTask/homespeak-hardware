@@ -71,6 +71,12 @@ void build_doorbell(lv_obj_t* scr);
 void doorbell_loop(uint32_t now_ms);
 void doorbell_page_left();
 bool doorbell_shown();
+// cardPhoto (ui/photo.cpp): the photo screensaver, its transitions, and its two buffers freed on leaving.
+void build_photo(lv_obj_t* scr);
+void update_photo_clock();
+void photo_loop(uint32_t now_ms);
+void photo_page_left();
+bool photo_shown();
 // cardData (ui/card_data.cpp): the page, its section-by-section updates, and its header clock.
 void build_data(lv_obj_t* scr);
 bool data_shown();

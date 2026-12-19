@@ -217,6 +217,25 @@ void PanelState::apply_entity_upd(const std::vector<std::string>& f) {
     thermo_ = std::move(t);
   } else if (card_page_ == "screensaver" || card_page_ == "pageStartup") {
     return;
+  } else if (card_page_ == "cardPhoto") {
+    Photo ph;
+    const size_t i = 1 + kNavFields;
+    if (f.size() > i) ph.transition = to_int(f[i], 1);
+    if (f.size() > i + 1) {
+      const int show = to_int(f[i + 1], 3);
+      ph.show_time = (show & 1) != 0;
+      ph.show_date = (show & 2) != 0;
+    }
+    if (f.size() > i + 2) {
+      const Glyph g = parse_glyph(f[i + 2]);
+      ph.weather.icon = g.mdi;
+      ph.weather.icon_text = g.text;
+    }
+    if (f.size() > i + 3) ph.weather.color = to_color(f[i + 3], 0xFFFF);
+    if (f.size() > i + 4) ph.weather.value = f[i + 4];
+    if (f.size() > i + 5) ph.taken = f[i + 5];
+    if (f.size() > i + 6) ph.place = f[i + 6];
+    photo_ = std::move(ph);
   } else if (card_page_ == "cardDoorbell") {
     Doorbell d;
     d.caption = f[0];

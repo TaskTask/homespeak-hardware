@@ -47,6 +47,15 @@ void ui_show_pair_problem(const std::string& title, const std::string& detail, c
 // A doorbell camera frame (a baseline JPEG, core/doorbell.h) for the doorbell page: decoded and shown if
 // that page is up. True when it was drawn (the panel then acks it, so the add-on sends the next).
 bool ui_doorbell_frame(const uint8_t* jpeg, size_t len);
+// A photo for the photo page (cardPhoto, ui/photo.cpp): decoded into its back buffer and shown with the page's
+// transition. False when that page is not up, a transition is still running, or it would not decode.
+bool ui_photo_frame(const uint8_t* jpeg, size_t len, uint32_t seq, uint32_t now_ms);
+// The photo that is now on the panel, once: ack it (frameAck) so the server sends the next.
+bool ui_photo_take_ack(uint32_t* seq);
+// The photo page's backlight dip between photos: 255 none, down to 0 at the swap. Scales the backlight duty.
+uint8_t ui_photo_dim(uint32_t now_ms);
+// While a voice reply covers the screen the next photo waits (the board sets this each pass).
+void ui_photo_hold(bool hold);
 // For the touch filter (core/interaction.h PressFilter): whether the shown page has a title bar
 // (and so the dead band under it), and when the shown screen first appeared (ms, lv_tick).
 bool ui_header_shown();

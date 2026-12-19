@@ -168,7 +168,7 @@ static void test_hello_announces_version_caps_and_cache() {
   TEST_ASSERT_EQUAL(0, minor);
   TEST_ASSERT_EQUAL(800, w);
   TEST_ASSERT_EQUAL(480, ht);
-  TEST_ASSERT_EQUAL_STRING("cardData+touch+doorbell+voice", std::string(caps).c_str());
+  TEST_ASSERT_EQUAL_STRING("cardData+touch+doorbell+voice+photo", std::string(caps).c_str());
   TEST_ASSERT_EQUAL(1, hn);
   TEST_ASSERT_EQUAL_HEX32(hash, h0);
 }
@@ -648,6 +648,67 @@ static void test_thermostat_and_screensaver_layouts() {
 }
 
 // Fuzz the session: mutated layouts, states and deltas must never crash, and a refused message changes nothing.
+static void test_photo_page() {
+  PanelState st;
+  P2Session s(&st, capture);
+  s.on_link(true, 0);
+  const std::string photo = cb([](W& w) {
+    w.uint(p2::kPhoto);
+    w.text("");
+    w.array(0);
+    w.array(5);
+    w.uint(2);  // cross-fade
+    w.uint(1);  // the time, not the date
+    w.uint(1);
+    w.uint(2);
+    w.uint(3);
+  });
+  uint32_t h;
+  feed(s, layout_msg(4, photo, &h));
+  feed(s, show_msg(4, h));
+  TEST_ASSERT_EQUAL_STRING("cardPhoto", st.page().c_str());
+  TEST_ASSERT_TRUE(st.ready());  // a black page with the clock until its state and its first photo come
+  feed(s, changes_msg(p2::kState, 4, 1,
+                      {txt(1, p2::kValue, "54°F"), num(1, p2::kIcon, 0x599), txt(2, p2::kValue, "June 2019"),
+                       txt(3, p2::kValue, "Testville, Nowhere")}));
+  const Photo& p = st.photo();
+  TEST_ASSERT_EQUAL(2, p.transition);
+  TEST_ASSERT_TRUE(p.show_time);
+  TEST_ASSERT_FALSE(p.show_date);
+  TEST_ASSERT_EQUAL_STRING("54°F", p.weather.value.c_str());
+  TEST_ASSERT_EQUAL_HEX32(0xF0599, p.weather.icon);
+  TEST_ASSERT_EQUAL_STRING("June 2019", p.taken.c_str());
+  TEST_ASSERT_EQUAL_STRING("Testville, Nowhere", p.place.c_str());
+  feed(s, changes_msg(p2::kDelta, 4, 2, {txt(3, p2::kValue, "")}));
+  TEST_ASSERT_EQUAL_STRING("", st.photo().place.c_str());
+  // An unknown transition is the default dip; a body too short is refused.
+  const std::string odd = cb([](W& w) {
+    w.uint(p2::kPhoto);
+    w.text("");
+    w.array(0);
+    w.array(5);
+    w.uint(9);
+    w.uint(3);
+    w.uint(1);
+    w.uint(2);
+    w.uint(3);
+  });
+  feed(s, layout_msg(5, odd, &h));
+  feed(s, show_msg(5, h, 3));
+  TEST_ASSERT_EQUAL(1, st.photo().transition);
+  const std::string bad = cb([](W& w) {
+    w.uint(p2::kPhoto);
+    w.text("");
+    w.array(0);
+    w.array(2);
+    w.uint(1);
+    w.uint(3);
+  });
+  const uint32_t refused = s.stats().refused;
+  feed(s, layout_msg(6, bad, &h));
+  TEST_ASSERT_EQUAL(refused + 1, s.stats().refused);
+}
+
 static void test_fuzz_session() {
   Fixture f;
   std::mt19937 rng(7);
@@ -691,6 +752,7 @@ int main(int, char**) {
   RUN_TEST(test_light_popup_for_the_opened_slot);
   RUN_TEST(test_doorbell_frames_reassemble_in_order);
   RUN_TEST(test_thermostat_and_screensaver_layouts);
+  RUN_TEST(test_photo_page);
   RUN_TEST(test_fuzz_session);
   return UNITY_END();
 }

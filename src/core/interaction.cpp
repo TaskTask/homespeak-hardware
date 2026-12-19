@@ -48,7 +48,8 @@ void SleepTimer::on_page(const std::string& page, uint32_t now_ms) {
 
 bool SleepTimer::sleeps_on(const std::string& page) {
   // The doorbell page has its own timeout (core/doorbell.h DoorbellTimer).
-  return !(page.empty() || page == "screensaver" || page == "pageStartup" || page == "cardDoorbell");
+  return !(page.empty() || page == "screensaver" || page == "pageStartup" || page == "cardDoorbell" ||
+           page == "cardPhoto");
 }
 
 bool SleepTimer::due(uint32_t now_ms) {

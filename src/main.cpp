@@ -210,7 +210,8 @@ void touch_indev_cb(lv_indev_t*, lv_indev_data_t* data) {
     TouchAction act = TouchAction::None;
     // Over the voice overlay (a held reply above the screensaver), a touch scrolls or closes it instead.
     const bool covered = voice_ui_covers_screen();
-    const bool screensaver = g_state.page() == "screensaver" && !covered;
+    // The photo page is a screensaver too: a tap leaves it (bExit) and is not delivered to it.
+    const bool screensaver = (g_state.page() == "screensaver" || g_state.page() == "cardPhoto") && !covered;
     // Wake-only is decided by the backlight when the finger goes down, not by idle time.
     const bool deliver = g_gate.sample(pressed, backlight_duty(), g_brightness.readable_duty(), screensaver, &act);
     if (pressed) {
@@ -334,7 +335,9 @@ void update_backlight(uint32_t now) {
   // A held voice reply (instructions being followed) counts as in use: the awake ceiling, and in a dark room
   // the readable floor rather than off.
   const bool held = g_ui_active && voice_ui_holds_screen(now);
-  const bool sleeping = (screensaver || !awake) && !held;
+  // The photo page is meant to be seen: the awake ceiling, not the sleep one (the dark-room rule still applies).
+  const bool photo = g_state.page() == "cardPhoto";
+  const bool sleeping = (screensaver || (!awake && !photo)) && !held;
   // A voice turn wakes the panel only to its readable floor: the sleeping ceiling, kept readable.
   const bool voice_wake = g_ui_active && voice_ui_wants_screen(now);
   std::optional<float> lux = light_sensor_lux();  // empty without a working sensor
@@ -344,7 +347,7 @@ void update_backlight(uint32_t now) {
   // Only the panel UI blanks: the setup screen never goes below the readable floor anyway.
   const PanelBlank::Step step = g_blank.on_duty(duty, g_brightness.is_dark(), g_ui_active);
   if (step == PanelBlank::Step::Unblank) unblank_panel(now);  // the page first, then the light
-  backlight_set_duty(duty);
+  backlight_set_duty(photo ? static_cast<uint8_t>(duty * ui_photo_dim(now) / 255) : duty);  // the photo's dip
   if (step == PanelBlank::Step::Blank) blank_panel();
 }
 
@@ -426,6 +429,16 @@ void doorbell_frames() {
     return;
   }
   const uint32_t t0 = millis();
+  if (g_state.page() == "cardPhoto") {
+    // A photo: acked once it is on the panel (photo_acks), after its transition.
+    if (ui_photo_frame(reinterpret_cast<const uint8_t*>(f.jpeg.data()), f.jpeg.size(), f.seq, millis())) {
+      Serial.printf("[photo] %u bytes, decoded in %lu ms\n", static_cast<unsigned>(f.jpeg.size()),
+                    static_cast<unsigned long>(millis() - t0));
+    } else {
+      Serial.println("[photo] a frame was not drawn (busy, or not a baseline JPEG)");
+    }
+    return;
+  }
   if (!ui_doorbell_frame(reinterpret_cast<const uint8_t*>(f.jpeg.data()), f.jpeg.size())) return;
   if (g_frames++ % 25 == 0) {
     Serial.printf("[doorbell] frame %lu: %u bytes, decoded in %lu ms\n", static_cast<unsigned long>(f.seq),
@@ -433,6 +446,13 @@ void doorbell_frames() {
   }
   // Not logged: one per frame.
   if (!(p2_active() && g_p2->send_event(ev_frame_ack(f.seq)))) net_publish_event(ev_frame_ack(f.seq));
+}
+
+// The photo now on the photo page: ack it so the server sends the next.
+void photo_acks() {
+  uint32_t seq = 0;
+  if (!ui_photo_take_ack(&seq)) return;
+  if (!(p2_active() && g_p2->send_event(ev_frame_ack(seq)))) net_publish_event(ev_frame_ack(seq));
 }
 
 void on_payload(std::string_view payload) {
@@ -865,8 +885,10 @@ void loop() {
     update_backlight(now);
     net_report_backlight(backlight_duty());
     if (!g_blank.blanked()) {
+      ui_photo_hold(voice_ui_covers_screen());
       ui_render(now);
       doorbell_frames();
+      photo_acks();
       voice_ui_render(now);
     }
   }

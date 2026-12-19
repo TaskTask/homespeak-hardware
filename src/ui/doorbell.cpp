@@ -6,7 +6,7 @@
 
 #include "core/doorbell.h"
 #include "core/protocol.h"
-#include "src/libs/tjpgd/tjpgd.h"  // LVGL's copy of ChaN's TJpgDec (LV_USE_TJPGD)
+#include "ui/jpeg_decode.h"  // LVGL's TJpgDec, shared with the photo page
 #include "ui/ui_internal.h"
 
 namespace ui {
@@ -31,42 +31,6 @@ void close_cb(lv_event_t*) {
   g_closing = true;  // once: the add-on answers with the page to go back to
   g_timer.stop();
   send(ev_button("cardDoorbell", "bExit"));
-}
-
-// TJpgDec reads the JPEG from memory.
-struct Source {
-  const uint8_t* data;
-  size_t size, pos;
-  int ox, oy;  // where the image's (0,0) lands in the buffer (negative crops a frame bigger than the panel)
-};
-
-size_t in_cb(JDEC* jd, uint8_t* buf, size_t n) {
-  auto* src = static_cast<Source*>(jd->device);
-  const size_t left = src->size - src->pos;
-  if (n > left) n = left;
-  if (buf != nullptr) std::memcpy(buf, src->data + src->pos, n);
-  src->pos += n;
-  return n;
-}
-
-// One MCU block (24-bit, JD_FORMAT 0; LVGL's copy writes it in LVGL's byte order, B G R) into the RGB565
-// buffer, clipped to it.
-int out_cb(JDEC* jd, void* bitmap, JRECT* r) {
-  const auto* src = static_cast<const Source*>(jd->device);
-  const auto* rgb = static_cast<const uint8_t*>(bitmap);
-  const int bw = r->right - r->left + 1;
-  for (int y = r->top; y <= r->bottom; ++y) {
-    const int dy = y + src->oy;
-    const uint8_t* p = rgb + (y - r->top) * bw * 3;
-    if (dy < 0 || dy >= g_h) continue;
-    uint16_t* row = g_pixels + dy * g_w;
-    for (int x = r->left; x <= r->right; ++x, p += 3) {
-      const int dx = x + src->ox;
-      if (dx < 0 || dx >= g_w) continue;
-      row[dx] = static_cast<uint16_t>(((p[2] & 0xF8) << 8) | ((p[1] & 0xFC) << 3) | (p[0] >> 3));
-    }
-  }
-  return 1;
 }
 
 // A buffer for a w x h frame (at most the panel), kept between frames of the same size.
@@ -99,16 +63,12 @@ bool ensure_buffer(int w, int h) {
 }
 
 bool decode(const uint8_t* jpeg, size_t len) {
-  static uint8_t pool[4096];  // TJpgDec's work area (about 3.5 KB with JD_FASTDECODE 1)
-  JDEC jd;
-  Source src{jpeg, len, 0, 0, 0};
-  if (jd_prepare(&jd, in_cb, pool, sizeof(pool), &src) != JDR_OK) return false;
-  const int w = jd.width < kDisplayWidth ? jd.width : kDisplayWidth;
-  const int h = jd.height < kDisplayHeight ? jd.height : kDisplayHeight;
+  int jw = 0, jh = 0;
+  if (!jpeg_size(jpeg, len, &jw, &jh)) return false;
+  const int w = jw < kDisplayWidth ? jw : kDisplayWidth;
+  const int h = jh < kDisplayHeight ? jh : kDisplayHeight;
   if (w <= 0 || h <= 0 || !ensure_buffer(w, h)) return false;
-  src.ox = (w - jd.width) / 2;  // 0, or a centred crop of a frame bigger than the panel
-  src.oy = (h - jd.height) / 2;
-  return jd_decomp(&jd, out_cb, 0) == JDR_OK;
+  return jpeg_decode(jpeg, len, g_pixels, w, h);  // a centred crop of a frame bigger than the panel
 }
 
 void show_frame() {
