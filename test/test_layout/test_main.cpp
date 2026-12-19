@@ -222,9 +222,15 @@ static void test_entity_plan() {
     TEST_ASSERT_EQUAL(entity_row_height(n, kBodyH), c.row_h);
     TEST_ASSERT_EQUAL(static_cast<int>(n), c.rows);
   }
-  const EntityPlan wide = entity_plan(780, 424, 4, false);  // the 7B, comfortable
+  // The 7B, comfortable: four rows stay one column; a long list takes two.
+  const EntityPlan four = entity_plan(780, 424, 4, false);
+  TEST_ASSERT_EQUAL(1, four.cols);
+  TEST_ASSERT_EQUAL(4, four.rows);
+  TEST_ASSERT_EQUAL(780, four.col_w);
+  TEST_ASSERT_EQUAL(1, entity_plan(780, 424, 3, true).cols);
+  const EntityPlan wide = entity_plan(780, 424, 7, false);
   TEST_ASSERT_EQUAL(2, wide.cols);
-  TEST_ASSERT_EQUAL(2, wide.rows);
+  TEST_ASSERT_EQUAL(4, wide.rows);
   TEST_ASSERT_EQUAL(kEntityRowH, wide.row_h);
   TEST_ASSERT_EQUAL((780 - kColumnGap) / 2, wide.col_w);
   const EntityPlan most = entity_plan(780, 424, 1000, false);

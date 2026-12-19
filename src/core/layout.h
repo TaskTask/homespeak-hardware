@@ -38,12 +38,14 @@ struct GridPlan {
 };
 GridPlan grid_plan(int area_w, int area_h);
 
-// An entities page of `slots` items: rows kEntityRowH tall (the 4.3"'s), in two columns once the body is wide enough
-// for two rows side by side (kTwoColumnW); the first column fills top down, then the second. With covers the rows
+// An entities page of `slots` items: rows kEntityRowH tall (the 4.3"'s). A long list (more than the 4.3"'s four rows)
+// goes to two columns once the body is wide enough for two rows side by side (kTwoColumnW); the first column fills
+// top down, then the second. With covers the rows
 // grow into the free height (at most 4 a column), as before. `rows` is rows per column; the page holds cols x rows.
 constexpr int kEntityRowH = kBodyH / 4;  // 61 EU
 constexpr int kTwoColumnW = 760;
 constexpr int kColumnGap = 20;
+constexpr int kOneColumnRows = 4;  // a list longer than this is long
 struct EntityPlan {
   int cols = 1, rows = 4, row_h = kEntityRowH, col_w = 0;
 };

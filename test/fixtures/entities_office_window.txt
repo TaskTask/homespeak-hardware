@@ -1,0 +1,2 @@
+pageType~cardEntities
+entityUpd~Window~button~navigate.home~~65535~~~delete~~~~~~shutter~cover.office_shade~~65024~Shade~|||enable|enable|enable~text~binary_sensor.office_left_window~~65535~Left window~Closed~text~binary_sensor.office_right_window~~65535~Right window~Closed

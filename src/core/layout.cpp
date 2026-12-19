@@ -43,7 +43,7 @@ GridPlan grid_plan(int area_w, int area_h) {
 EntityPlan entity_plan(int area_w, int area_h, size_t slots, bool covers) {
   EntityPlan e;
   const int n = std::max(1, static_cast<int>(slots));
-  e.cols = area_w >= kTwoColumnW && n > 1 ? 2 : 1;
+  e.cols = area_w >= kTwoColumnW && n > kOneColumnRows ? 2 : 1;
   e.col_w = (area_w - (e.cols - 1) * kColumnGap) / e.cols;
   const int fit = std::max(4, area_h / kEntityRowH);  // rows that fit in one column at the fixed height
   e.rows = std::min((n + e.cols - 1) / e.cols, fit);
