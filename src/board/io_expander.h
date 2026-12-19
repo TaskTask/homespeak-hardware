@@ -23,12 +23,16 @@ constexpr uint8_t kTouchReset = 1;  // EXIO1 TP_RST, active low
 constexpr uint8_t kBacklightEn = 2; // EXIO2 DISP: the backlight boost converter's enable
 constexpr uint8_t kLcdReset = 3;    // EXIO3, kept high
 constexpr uint8_t kSdCs = 4;        // EXIO4 SD_CS, active low (no SD card used: kept high)
-constexpr uint8_t kUsbCanSel = 5;   // EXIO5: low = USB on GPIO 19/20, high = CAN (unused either way)
+constexpr uint8_t kUsbCanSel = 5;   // EXIO5: low = USB on GPIO 19/20, high = CAN. Kept low: CAN is unused, and the
+                                    // "USB" port is the board's USB link (flashing, USB-JTAG console)
 constexpr uint8_t kLcdVddEn = 6;    // EXIO6 LCD_VDD_EN: panel power, must be high
 }  // namespace exio
 
 // Sets every pin to output and writes the initial levels: everything high (as Waveshare's demos
-// leave them) except the backlight enable, which starts off. Wire must already be started.
+// leave them) except the backlight enable, which starts off, and the USB/CAN select, which stays on
+// USB. Waveshare's demos drive it high (CAN), which drops the "USB" port's link the moment the
+// firmware boots; on the first 7B the "UART1" port did not reach the ESP32 (2026-12-18), so the
+// "USB" port was its only way in. Wire must already be started.
 // False if the chip did not answer.
 bool io_expander_begin();
 bool io_expander_present();

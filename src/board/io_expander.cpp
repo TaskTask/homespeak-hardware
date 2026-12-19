@@ -19,7 +19,7 @@ bool write_reg(uint8_t reg, uint8_t value) {
 }  // namespace
 
 bool io_expander_begin() {
-  g_out = static_cast<uint8_t>(0xFF & ~(1u << exio::kBacklightEn));
+  g_out = static_cast<uint8_t>(0xFF & ~(1u << exio::kBacklightEn) & ~(1u << exio::kUsbCanSel));
   g_present = write_reg(exio::kRegMode, 0xFF) && write_reg(exio::kRegOutput, g_out);
   Serial.printf("[exio] IO expander 0x%02X %s\n", exio::kAddr, g_present ? "ready" : "NOT ANSWERING (no backlight, panel power or touch reset)");
   return g_present;

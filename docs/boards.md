@@ -57,7 +57,7 @@ Sources (all Waveshare's own):
 | RGB pins | DE 5, PCLK 7, VSYNC 3, HSYNC 46; B3–B7 14 38 18 17 10; G2–G7 39 0 45 48 47 21; R3–R7 1 2 42 41 40 | `src/board/display.cpp` |
 | I2C | one bus, SDA GPIO 8 / SCL GPIO 9, 400 kHz: touch, IO expander, light sensor | `src/main.cpp` |
 | Touch | GT911 at 0x5D, INT GPIO 4, reset on expander EXIO1 | `src/board/touch_gt911.cpp` |
-| IO expander | Waveshare "IO EXTENSION" chip at 0x24: EXIO1 touch reset, EXIO2 backlight enable, EXIO3 LCD reset, EXIO4 SD CS, EXIO5 USB/CAN select, EXIO6 LCD power; register 0x05 is the backlight PWM | `src/board/io_expander.*` |
+| IO expander | Waveshare "IO EXTENSION" chip at 0x24: EXIO1 touch reset, EXIO2 backlight enable, EXIO3 LCD reset, EXIO4 SD CS, EXIO5 USB/CAN select (kept low: USB), EXIO6 LCD power; register 0x05 is the backlight PWM | `src/board/io_expander.*` |
 | Backlight | see below | `src/board/backlight.cpp`, `src/core/backlight_map.h` |
 | BOOT button | GPIO 0, which is also the panel's G3 data line | `src/main.cpp` |
 
