@@ -5,6 +5,8 @@
 #include <SD_MMC.h>
 #include <SPI.h>
 
+#include "raw.h"
+
 // Sunton ESP32-8048S043C TF slot (to be confirmed by this probe): CS 10, MOSI 11, SCK 12, MISO 13.
 constexpr int kCs = 10, kMosi = 11, kSck = 12, kMiso = 13;
 
@@ -66,6 +68,12 @@ static void run() {
   probe_spi(20000000);
   probe_spi(40000000);
   probe_sdmmc();
+  Serial.println("[sd] pin levels (10 CS, 11 MOSI, 12 SCK, 13 MISO):");
+  const int pins[] = {10, 11, 12, 13};
+  pin_levels(pins, 4);
+  Serial.println("[sd] raw CMD0, as wired and with MOSI/MISO swapped:");
+  raw_cmd0(kCs, kMosi, kSck, kMiso);
+  raw_cmd0(kCs, kMiso, kSck, kMosi);
   Serial.println("[sd] ===== done; repeats every 20 s =====");
 }
 
