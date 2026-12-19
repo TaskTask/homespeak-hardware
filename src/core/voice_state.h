@@ -71,8 +71,13 @@ class VoiceState {
 
   bool link_up() const { return link_; }
   bool satellite_online() const { return satellite_; }
-  // The "voice offline" mark: configured, and the link or the satellite is down.
-  bool offline() const { return !link_ || !satellite_; }
+  // The screen's device has a voice: the server sent a satellite message since its last hello. Homespeak sends one
+  // right after hello only to a screen whose device has a voice; a display-only screen (the lab wall) never gets
+  // one. Kept over a dropped link, so a voice screen still marks the link down. Without it the screen shows no mic
+  // mark and sends no voice requests.
+  bool has_voice() const { return voice_; }
+  // The "voice offline" mark: the screen has a voice, and the link or the satellite is down.
+  bool offline() const { return voice_ && (!link_ || !satellite_); }
   // The server's hello named another protocol major: the link must stop (no reconnect) until the
   // firmware is updated. Logged by the board, which drops the link.
   bool incompatible() const { return server_major_ != 0 && server_major_ != kVoiceProtoMajor; }
@@ -165,6 +170,7 @@ class VoiceState {
   uint32_t speaking_since_ms_ = 0;
   uint32_t exchange_ = 0;
   bool dismissed_ = true;
+  bool voice_ = false;
   bool mute_ = false;
   bool screen_mute_ = false;
   std::vector<VoiceTimer> timers_;

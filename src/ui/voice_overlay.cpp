@@ -55,8 +55,10 @@ lv_obj_t* g_popup = nullptr;
 std::string g_popup_sig;
 std::deque<std::string> g_popup_ids;  // event user data for the popup's buttons (outlives page rebuilds)
 
+// Voice requests (tap_listen, cancel, sound.*, timer.*, mute.set, reading) go only from a screen with a voice: a
+// display-only screen would only get satellite{online:false} back.
 void send(const std::string& m) {
-  if (g_send != nullptr) g_send(m);
+  if (g_send != nullptr && g_vs != nullptr && g_vs->has_voice()) g_send(m);
 }
 
 void set_text(lv_obj_t* l, std::string& cache, const std::string& text) {

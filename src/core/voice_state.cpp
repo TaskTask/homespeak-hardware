@@ -60,6 +60,7 @@ bool VoiceState::apply(std::string_view json, uint32_t now_ms) {
   if (t.empty()) return false;
 
   if (t == "hello") {
+    voice_ = false;  // a new session: a voice screen gets its satellite message right after
     if (doc["proto"]["major"].is<int>()) server_major_ = doc["proto"]["major"].as<int>();
     if (doc["server_time"].is<double>()) {
       have_clock_ = true;
@@ -67,6 +68,7 @@ bool VoiceState::apply(std::string_view json, uint32_t now_ms) {
       clock_base_ms_ = now_ms;
     }
   } else if (t == "satellite") {
+    voice_ = true;
     satellite_ = doc["online"].as<bool>();
     if (!satellite_ && phase_ != VoicePhase::Idle) {
       phase_ = VoicePhase::Idle;

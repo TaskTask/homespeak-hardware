@@ -17,14 +17,49 @@ static void connect(VoiceState& v, uint32_t now = 1000) {
 
 static void test_offline_mark() {
   VoiceState v;
-  TEST_ASSERT_TRUE(v.offline());
+  TEST_ASSERT_FALSE(v.offline());  // no voice known yet: no mark
   v.set_link(true, 0);
-  TEST_ASSERT_TRUE(v.offline());  // link up, satellite not yet
+  v.apply(R"({"t":"hello","proto":{"major":1,"minor":2}})", 0);
+  TEST_ASSERT_FALSE(v.offline());  // link up, no satellite message yet
+  TEST_ASSERT_FALSE(v.has_voice());
   v.apply(R"({"t":"satellite","online":true})", 0);
+  TEST_ASSERT_TRUE(v.has_voice());
   TEST_ASSERT_FALSE(v.offline());
   v.set_link(false, 10);
-  TEST_ASSERT_TRUE(v.offline());
+  TEST_ASSERT_TRUE(v.offline());  // a screen with voice: the link going down shows the mark
   TEST_ASSERT_FALSE(v.satellite_online());
+  v.set_link(true, 20);
+  v.apply(R"({"t":"hello","proto":{"major":1,"minor":2}})", 20);
+  TEST_ASSERT_FALSE(v.offline());  // a new session: unknown until its satellite message, which comes right after
+  v.apply(R"({"t":"satellite","online":false})", 20);
+  TEST_ASSERT_TRUE(v.offline());  // satellite down
+  v.apply(R"({"t":"satellite","online":true})", 21);
+  TEST_ASSERT_FALSE(v.offline());
+}
+
+// A screen paired onto a device with no voice (the lab wall): Homespeak sends hello and never a satellite message.
+// No mic mark, and the screen sends no voice requests.
+static void test_no_voice() {
+  VoiceState v;
+  v.set_link(true, 0);
+  v.apply(R"({"t":"hello","proto":{"major":1,"minor":2}})", 0);
+  TEST_ASSERT_FALSE(v.has_voice());
+  TEST_ASSERT_FALSE(v.offline());
+  v.set_link(false, 10);
+  TEST_ASSERT_FALSE(v.offline());  // link down: still no mark on a voice-less screen
+  v.set_link(true, 20);
+  v.apply(R"({"t":"hello","proto":{"major":1,"minor":2}})", 20);
+  TEST_ASSERT_FALSE(v.offline());
+  // Its voice was removed: the next session's hello comes with no satellite message.
+  VoiceState w;
+  w.set_link(true, 0);
+  w.apply(R"({"t":"satellite","online":true})", 0);
+  TEST_ASSERT_TRUE(w.has_voice());
+  w.set_link(false, 5);
+  w.set_link(true, 10);
+  w.apply(R"({"t":"hello","proto":{"major":1,"minor":2}})", 10);
+  TEST_ASSERT_FALSE(w.has_voice());
+  TEST_ASSERT_FALSE(w.offline());
 }
 
 static void test_turn_overlay_lifecycle() {
@@ -782,6 +817,7 @@ static void test_recipe_robustness() {
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_offline_mark);
+  RUN_TEST(test_no_voice);
   RUN_TEST(test_turn_overlay_lifecycle);
   RUN_TEST(test_tap_dismisses_until_next_turn);
   RUN_TEST(test_link_drop_ends_turn);
