@@ -124,7 +124,9 @@ Power and logs over USB: the back cover has an opening behind the **UART1** USB-
 edge seen from the back). A right-angle USB-C cable goes in through it, down beside the PCB and sideways into the
 port. USB-C is reversible, so either hand of angled plug turns its cable toward the back. Use UART1, not the "USB"
 port, while J9 is powered (see [boards.md](boards.md#power-5-v-from-the-plinth)). The ordinary way to update is over
-Wi-Fi.
+Wi-Fi. Open question (2026-12-18): on the first board the UART1 port did not reach the ESP32 (probably the board's
+UART selection switch), and flashing and logs went through the "USB" port instead
+([boards.md](boards.md#usb-ports-flashing-and-logs)); check the switch before printing the back cover.
 
 ## Parts diagram
 

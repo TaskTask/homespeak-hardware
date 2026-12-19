@@ -13,7 +13,7 @@ display, touch, backlight, I2C pins) is shared, and the UI scales to each panel 
 pio test -e native-tests -e native-tests-7b   # unit tests with each panel's geometry
 pio run -e nightstand                         # 4.3" firmware
 pio run -e nightstand-7b                      # 7" firmware
-pio run -e nightstand-7b -t upload            # first flash over USB (7B: the "UART1" Type-C port)
+pio run -e nightstand-7b -t upload            # first flash over USB (7B: the "USB" Type-C port, see below)
 pio run -e crowpanel-7                        # CrowPanel 7.0 firmware (4 MB flash)
 ```
 
@@ -112,10 +112,30 @@ PH2.0 2-pin plug).
   5 V into that port. The rail feeds the 3.3 V LDO and the backlight boost. Waveshare rates the board at
   5 V / 350 mA.
 - Alternative: a USB-C plug into the board's **"USB"** port. Same rail.
-- **Do not plug a computer into the "USB" port while J9 is powered** (two supplies on one rail). For logs and
-  USB flashing use the **"UART1"** port: its VBUS reaches the rail through a P-MOSFET ideal diode, so it is safe
-  alongside J9.
+- **Do not plug a computer into the "USB" port while J9 is powered** (two supplies on one rail). The **"UART1"**
+  port's VBUS reaches the rail through a P-MOSFET ideal diode, so it is safe alongside J9, but on the first 7B its
+  USB-serial bridge did not reach the ESP32 (see [USB ports](#usb-ports-flashing-and-logs)): until that is sorted
+  out, flash and read logs through the "USB" port with J9 unplugged.
 - Leave the PH2.0 battery socket (J3) empty.
+
+### USB ports: flashing and logs
+
+The board has two USB-C ports: **"USB"**, the ESP32-S3's own USB (GPIO 19/20, through the USB/CAN switch that
+EXIO5 sets), and **"UART1"**, a CH343 USB-serial bridge. Waveshare's wiki says UART1 shares one UART with the UART2
+header (H3), chosen by a small "UART selection" switch on the board.
+
+On the first 7B (`nightstand-a884fc`, 2026-12-18) the CH343 enumerated on the Mac (1a86, "USB Single Serial") but
+the ESP32 never answered on it, in download mode or not, and sent no boot output: most likely that switch is on
+UART2 (not checked yet). The **"USB"** port worked: in download mode (hold BOOT, press and release RESET, release
+BOOT) it shows up as Espressif 303a:1001 (USB-Serial/JTAG) and esptool flashes through it. So on the 7B:
+
+- **Flash** through the "USB" port, in download mode for the first flash.
+- **Logs:** the 7B builds send `Serial` (the firmware's log) to that same USB port (`ARDUINO_USB_CDC_ON_BOOT=1`),
+  so `pio device monitor` on the 303a port shows the boot log without the UART1 route. Panics and IDF logs go to
+  UART0 and the USB port both.
+- **EXIO5 stays low (USB):** Waveshare's demos drive every expander pin high, which puts GPIO 19/20 on the CAN
+  transceiver and drops the USB link the moment the firmware starts. CAN is unused, so the firmware keeps EXIO5 on
+  USB.
 
 ### BOOT button
 
@@ -154,13 +174,15 @@ it) and the PCB silkscreen (schematic page 2):
 - All the PH2.0 headers sit in one row along one edge of the controller PCB: J9 POWER (GND/5V), J7 RS-485, J6
   CAN, J8 GPIO, **H1 I2C** (light sensor), H3 UART2. Power and sensor leads leave from that edge.
 - The two USB-C ports ("USB" and "UART1"), the BOOT/RESET buttons and the microSD slot are on the opposite edge.
-  Keep "UART1" reachable for USB flashing and logs if you can.
+  Keep "UART1" reachable for USB flashing and logs if you can (open question: on the first board only the "USB"
+  port reached the ESP32, see [USB ports](#usb-ports-flashing-and-logs)).
 - The ESP32-S3-WROOM-1 module (with its PCB antenna) sits in the corner next to the USB-C ports. Keep metal
   (ballast, screws, inserts) and thick plastic clear of the antenna end, as the wiki asks.
 
 ### Check when the board arrives
 
-Flash over USB (`pio run -e nightstand-7b -t upload` on the "UART1" port, then `pio device monitor`). Things
+Flash over USB (`pio run -e nightstand-7b -t upload` on the "USB" port, then `pio device monitor`; see
+[USB ports](#usb-ports-flashing-and-logs)). Things
 written from documents and not yet seen on hardware:
 
 1. **Boot log:** `[exio] IO expander 0x24 ready`, `[touch] GT911 reset, address 0x5D` and a GT911 resolution of
