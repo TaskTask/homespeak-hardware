@@ -24,6 +24,30 @@ constexpr int kBodyH = 320 - kBodyTop - 4;  // EU height of the page body
 // Where a press on a page with a title bar landed, by panel y (px).
 enum class TouchZone { Header, DeadBand, Body };
 TouchZone touch_zone(int panel_y);
+// The shown page's title bar was drawn at scale `sc` (the list pages' density, core/screen.h): touch_zone uses its
+// edges. Every title bar sets it; the default is the fixed scale.
+void set_header_scale(const Scale& sc);
+
+// ---- Reflowing list pages (the grid and entities pages, at a density's Scale) ----
+// A grid page: as many columns and rows of tiles as fit in the body area (EU), each at least kMinTileW x
+// kMinTileH, filling the area. The fixed 4.3" grid (470 x 244) gives the 3 x 2 it always had.
+constexpr int kGridGap = 10;
+constexpr int kMinTileW = 140, kMinTileH = 110;
+struct GridPlan {
+  int cols = 3, rows = 2;
+};
+GridPlan grid_plan(int area_w, int area_h);
+
+// An entities page of `slots` items: rows kEntityRowH tall (the 4.3"'s), in two columns once the body is wide enough
+// for two rows side by side (kTwoColumnW); the first column fills top down, then the second. With covers the rows
+// grow into the free height (at most 4 a column), as before. `rows` is rows per column; the page holds cols x rows.
+constexpr int kEntityRowH = kBodyH / 4;  // 61 EU
+constexpr int kTwoColumnW = 760;
+constexpr int kColumnGap = 20;
+struct EntityPlan {
+  int cols = 1, rows = 4, row_h = kEntityRowH, col_w = 0;
+};
+EntityPlan entity_plan(int area_w, int area_h, size_t slots, bool covers);
 
 // A grid of cols x rows tiles filling `area` with `gap` between them (the visible tiles: the first
 // row's top is area.y).

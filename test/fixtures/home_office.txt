@@ -1,0 +1,2 @@
+pageType~cardGrid
+entityUpd~Office~delete~~~~~~delete~~~~~~button~navigate.lights~~65535~Lights~Open~button~navigate.window~~65535~Window~Open~button~navigate.climate~~65535~Climate~Open~text~sensor.esp32_env_b683bf_eco2~~65535~CO2 (closet)~1700 ppm~text~sensor.esp32_env_b683bf_temperature~~65535~Server closet~77 °F~text~binary_sensor.office_entry~~65535~Windows~Closed

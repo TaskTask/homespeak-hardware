@@ -164,8 +164,92 @@ static void test_screen_geometry() {
 #endif
 }
 
+// The 4.3"'s comfortable density is the fixed grid exactly, so those boards draw as before.
+static void test_comfortable_is_the_fixed_grid_on_800x480() {
+#if !defined(NS_BOARD_WAVESHARE_7B)
+  const Scale c = list_scale(Density::Comfortable);
+  TEST_ASSERT_EQUAL(kEuWidth, c.w);
+  TEST_ASSERT_EQUAL(kEuHeight, c.h);
+  TEST_ASSERT_EQUAL(kSideMargin, c.margin);
+  for (int eu : {0, 7, 72, 133, 320}) {
+    TEST_ASSERT_EQUAL(S(eu), c.s(eu));
+    TEST_ASSERT_EQUAL(X(eu), c.x(eu));
+  }
+#endif
+}
+
+// Every density's canvas fills the panel, and a 7B tile is about the 4.3"'s physical size.
+static void test_canvas_fills_the_panel() {
+  for (Density d : {Density::Comfortable, Density::Compact}) {
+    const Scale sc = list_scale(d);
+    TEST_ASSERT_EQUAL(kDisplayWidth, sc.x(sc.w) + sc.margin);
+    TEST_ASSERT_EQUAL(kDisplayHeight, sc.s(sc.h));
+    TEST_ASSERT_TRUE(sc.w >= kEuWidth && sc.h >= kEuHeight);
+  }
+#if defined(NS_BOARD_WAVESHARE_7B)
+  // 0.178 mm per EU on the 4.3" (1.5 px at 8.42 px/mm); the 7B at 6.61 px/mm.
+  const double mm = list_scale(Density::Comfortable).s(1000) / 1000.0 / 6.61;
+  TEST_ASSERT_TRUE(mm > 0.17 && mm < 0.19);
+#endif
+}
+
+// The grid: 3 x 2 on the fixed grid; more columns and rows as the canvas grows.
+static void test_grid_plan_reflows() {
+  const GridPlan g = grid_plan(kEuWidth - 10, kBodyH);
+  TEST_ASSERT_EQUAL(3, g.cols);
+  TEST_ASSERT_EQUAL(2, g.rows);
+  const GridPlan big = grid_plan(790, 424);  // the 7B, comfortable
+  TEST_ASSERT_EQUAL(5, big.cols);
+  TEST_ASSERT_EQUAL(3, big.rows);
+  const GridPlan compact = grid_plan(598, 308);  // the 4.3", compact
+  TEST_ASSERT_EQUAL(4, compact.cols);
+  TEST_ASSERT_EQUAL(2, compact.rows);
+  const GridPlan tiny = grid_plan(50, 50);
+  TEST_ASSERT_EQUAL(1, tiny.cols);
+  TEST_ASSERT_EQUAL(1, tiny.rows);
+}
+
+// Entities: one column of 4 fixed rows on the 4.3"; two columns of fixed rows on a wide canvas.
+static void test_entity_plan() {
+  const EntityPlan e = entity_plan(kEuWidth - 20, kBodyH, 4, false);
+  TEST_ASSERT_EQUAL(1, e.cols);
+  TEST_ASSERT_EQUAL(4, e.rows);
+  TEST_ASSERT_EQUAL(entity_row_height(4, kBodyH), e.row_h);
+  TEST_ASSERT_EQUAL(kEuWidth - 20, e.col_w);
+  // Covers grow the rows, as entity_row_height did.
+  for (size_t n = 1; n <= 4; ++n) {
+    const EntityPlan c = entity_plan(kEuWidth - 20, kBodyH, n, true);
+    TEST_ASSERT_EQUAL(entity_row_height(n, kBodyH), c.row_h);
+    TEST_ASSERT_EQUAL(static_cast<int>(n), c.rows);
+  }
+  const EntityPlan wide = entity_plan(780, 424, 4, false);  // the 7B, comfortable
+  TEST_ASSERT_EQUAL(2, wide.cols);
+  TEST_ASSERT_EQUAL(2, wide.rows);
+  TEST_ASSERT_EQUAL(kEntityRowH, wide.row_h);
+  TEST_ASSERT_EQUAL((780 - kColumnGap) / 2, wide.col_w);
+  const EntityPlan most = entity_plan(780, 424, 1000, false);
+  TEST_ASSERT_EQUAL(6, most.rows);  // 424 / 61
+  TEST_ASSERT_EQUAL(1, entity_plan(780, 424, 1, false).cols);
+}
+
+// The header's touch zones follow the scale its title bar was drawn at.
+static void test_touch_zone_follows_the_header_scale() {
+  const Scale dense{1, 1, 960, 600, 32};
+  set_header_scale(dense);
+  TEST_ASSERT_TRUE(touch_zone(kNavHitBottom - 1) == TouchZone::Header);
+  TEST_ASSERT_TRUE(touch_zone(kNavHitBottom) == TouchZone::DeadBand);
+  TEST_ASSERT_TRUE(touch_zone(kBodyTop) == TouchZone::Body);
+  set_header_scale(Scale{});
+  TEST_ASSERT_TRUE(touch_zone(S(kNavHitBottom) - 1) == TouchZone::Header);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
+  RUN_TEST(test_comfortable_is_the_fixed_grid_on_800x480);
+  RUN_TEST(test_canvas_fills_the_panel);
+  RUN_TEST(test_grid_plan_reflows);
+  RUN_TEST(test_entity_plan);
+  RUN_TEST(test_touch_zone_follows_the_header_scale);
   RUN_TEST(test_rows_grow_with_few_slots);
   RUN_TEST(test_cover_row_buttons_fit_and_are_large);
   RUN_TEST(test_two_cover_columns_fill_the_body);

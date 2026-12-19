@@ -2,6 +2,11 @@
 
 One code base, one PlatformIO environment per board. Everything except the board code (`src/board/`
 display, touch, backlight, I2C pins) is shared, and the UI scales to each panel (`src/core/screen.h`).
+The home, grid and entities pages scale from the panel's pixel density instead (`list_scale` in `src/core/screen.h`):
+at the default density, comfortable, a tile is the same physical size as on the 4.3" (the 4.3" and the CrowPanel draw
+exactly as before), and the bigger canvas holds more: a grid reflows to as many columns as fit (5 by 3 on the 7B) and a
+long entities list goes to two columns. Compact (Homespeak's per-screen density setting) fits more again. The split
+home (Homespeak's home layout setting, off by default) puts the clock and sensor chips left and the page buttons right.
 
 | Board | Panel | Environment | Firmware image |
 |---|---|---|---|

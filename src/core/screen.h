@@ -47,3 +47,42 @@ constexpr int X(int eu_x) { return kSideMargin + S(eu_x); }
 constexpr int P(int px_800x480) { return px_800x480 * kDisplayHeight / 480; }
 
 static_assert(S(kEuHeight) <= kDisplayHeight && S(kEuWidth) <= kDisplayWidth, "EU grid must fit the panel");
+
+// ---- List-page density (the home, grid and entities pages) ----
+// Every page above is drawn at the board's fixed scale. The list pages instead use a Scale chosen by the screen's
+// density setting (Homespeak's `density:`, protocol 2 screen key 5), so their tiles keep about the same physical size
+// on every panel and a bigger panel shows more of them, not bigger ones. The canvas (w x h EU) grows with the panel;
+// at the 4.3"'s comfortable density it is exactly the fixed grid above, so the 800x480 boards look as before.
+//
+//   panel     density       scale   canvas (EU)  side margin   physical size of 1 EU
+//   800x480   comfortable   3/2     480 x 320    40 px         0.178 mm on the 4.3"
+//   800x480   compact       5/4     608 x 384    20 px         0.148 mm
+//   1024x600  comfortable   6/5     800 x 500    32 px         0.182 mm (the 4.3"'s size)
+//   1024x600  compact       1/1     960 x 600    32 px         0.151 mm
+enum class Density : unsigned char { Comfortable = 0, Compact = 1 };
+// The home page's layout (Homespeak's `home_layout:`, screen key 6): the clock over a row of tiles, or the clock and
+// status chips on the left with the tiles on the right.
+enum class HomeLayout : unsigned char { Classic = 0, Split = 1 };
+
+struct Scale {
+  int num = kEuScaleNum, den = kEuScaleDen;
+  int w = kEuWidth, h = kEuHeight;  // the canvas, EU
+  int margin = kSideMargin;        // px left and right of the canvas
+  // EU -> px, EU x -> panel x.
+  constexpr int s(int eu) const { return eu * num / den; }
+  constexpr int x(int eu) const { return margin + s(eu); }
+};
+
+constexpr Scale list_scale(Density d) {
+#if defined(NS_BOARD_WAVESHARE_7B)
+  return d == Density::Compact ? Scale{1, 1, 960, 600, 32} : Scale{6, 5, 800, 500, 32};
+#else
+  return d == Density::Compact ? Scale{5, 4, 608, 384, 20} : Scale{};
+#endif
+}
+static_assert(list_scale(Density::Comfortable).x(list_scale(Density::Comfortable).w) + list_scale(Density::Comfortable).margin == kDisplayWidth &&
+                  list_scale(Density::Comfortable).s(list_scale(Density::Comfortable).h) == kDisplayHeight,
+              "the comfortable canvas must fill the panel");
+static_assert(list_scale(Density::Compact).x(list_scale(Density::Compact).w) + list_scale(Density::Compact).margin == kDisplayWidth &&
+                  list_scale(Density::Compact).s(list_scale(Density::Compact).h) == kDisplayHeight,
+              "the compact canvas must fill the panel");

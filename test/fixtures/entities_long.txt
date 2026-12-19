@@ -1,0 +1,2 @@
+pageType~cardEntities
+entityUpd~Climate~button~navigate.home~~65535~~~delete~~~~~~text~sensor.atc_b16d_temperature~~65535~Office~68 °F~text~sensor.atc_b16d_humidity~~65535~Humidity~41 %~text~sensor.esp32_env_b683bf_eco2~~65535~CO2 (closet)~1700 ppm~text~sensor.esp32_env_b683bf_temperature~~65535~Server closet~77 °F~switch~switch.office_fan~~65024~Desk fan~1~text~sensor.outdoor_temperature~~65535~Outside~46 °F~light~light.office_main_lights~~65024~Office lights~1

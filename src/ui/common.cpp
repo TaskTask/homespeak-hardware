@@ -26,9 +26,9 @@ void popup_exit_cb(lv_event_t* e) {
   request_rebuild();
 }
 
-void nav_button(lv_obj_t* scr, const NavButton& n, bool left) {
+void nav_button(lv_obj_t* scr, const NavButton& n, bool left, const Scale& sc) {
   if (n.entity.empty()) return;
-  make_nav_tile(scr, left, n.icon, rgb565_to_lv(n.color), nav_cb, keep(n.entity));
+  make_nav_tile(scr, left, n.icon, rgb565_to_lv(n.color), nav_cb, keep(n.entity), sc);
 }
 
 // The touch area presses and releases its tile, so the tile shows the pressed colour.
@@ -72,13 +72,14 @@ lv_obj_t* icon_chip(lv_obj_t* parent, int px, uint32_t icon, lv_color_t color, b
   return chip;
 }
 
-lv_obj_t* make_nav_tile(lv_obj_t* scr, bool left, uint32_t icon, lv_color_t color, lv_event_cb_t cb, const void* user) {
-  const int w = S(kNavTile.w), h = S(kNavTile.h), y = S(kNavTile.y);
-  const int x = left ? X(kNavTile.x) : X(kEuWidth - kNavTile.x) - w;
+lv_obj_t* make_nav_tile(lv_obj_t* scr, bool left, uint32_t icon, lv_color_t color, lv_event_cb_t cb, const void* user,
+                        const Scale& sc) {
+  const int w = sc.s(kNavTile.w), h = sc.s(kNavTile.h), y = sc.s(kNavTile.y);
+  const int x = left ? sc.x(kNavTile.x) : sc.x(sc.w - kNavTile.x) - w;
   // Touch area: from the panel's side and top edges to 24 px past the tile, down to kNavHitBottom
   // (the dead band under it takes no taps; core/layout.h).
-  const int panel_w = 2 * kSideMargin + S(kEuWidth);
-  const int hit_w = X(kNavTile.x) + w + S(16), hit_h = S(kNavHitBottom);
+  const int panel_w = 2 * sc.margin + sc.s(sc.w);
+  const int hit_w = sc.x(kNavTile.x) + w + sc.s(16), hit_h = sc.s(kNavHitBottom);
   lv_obj_t* hit = lv_obj_create(scr);
   lv_obj_remove_style_all(hit);
   const int hit_x = left ? 0 : panel_w - hit_w;
@@ -93,27 +94,30 @@ lv_obj_t* make_nav_tile(lv_obj_t* scr, bool left, uint32_t icon, lv_color_t colo
   lv_obj_add_event_cb(hit, nav_hit_cb, LV_EVENT_PRESSED, tile);
   lv_obj_add_event_cb(hit, nav_hit_cb, LV_EVENT_RELEASED, tile);
   lv_obj_add_event_cb(hit, nav_hit_cb, LV_EVENT_PRESS_LOST, tile);
-  lv_obj_set_style_radius(tile, S(radius::kTile), 0);
-  lv_obj_center(ui_icon(tile, S(30), icon, color));
+  lv_obj_set_style_radius(tile, sc.s(radius::kTile), 0);
+  lv_obj_center(ui_icon(tile, sc.s(30), icon, color));
   note_nav_hit(hit);
+  set_header_scale(sc);
   return tile;
 }
 
-lv_obj_t* make_title(lv_obj_t* scr, const std::string& title) {
+lv_obj_t* make_title(lv_obj_t* scr, const std::string& title, const Scale& sc) {
   note_header(title);
-  const lv_font_t* font = ui_font_medium(S(type::kTitle));
+  set_header_scale(sc);
+  const lv_font_t* font = ui_font_medium(sc.s(type::kTitle));
   lv_obj_t* t = ui_label(scr, font, theme_text(), title.c_str());
-  lv_obj_set_width(t, S(320));
+  lv_obj_set_width(t, sc.s(320));
   lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_DOTS);
   lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_align(t, LV_ALIGN_TOP_MID, 0, kTitleMidY - lv_font_get_line_height(font) / 2);
+  lv_obj_align(t, LV_ALIGN_TOP_MID, 0, sc.s(kNavTile.y + kNavTile.h / 2) - lv_font_get_line_height(font) / 2);
   return t;
 }
 
-void build_title_bar(lv_obj_t* scr, const std::string& title, const NavButton& prev, const NavButton& next) {
-  make_title(scr, title);
-  nav_button(scr, prev, true);
-  nav_button(scr, next, false);
+void build_title_bar(lv_obj_t* scr, const std::string& title, const NavButton& prev, const NavButton& next,
+                     const Scale& sc) {
+  make_title(scr, title, sc);
+  nav_button(scr, prev, true, sc);
+  nav_button(scr, next, false, sc);
 }
 
 void build_popup_bar(lv_obj_t* scr, const std::string& title, const char* exit_entity) {

@@ -168,7 +168,7 @@ static void test_hello_announces_version_caps_and_cache() {
   TEST_ASSERT_EQUAL(0, minor);
   TEST_ASSERT_EQUAL(800, w);
   TEST_ASSERT_EQUAL(480, ht);
-  TEST_ASSERT_EQUAL_STRING("cardData+touch+doorbell+voice+photo", std::string(caps).c_str());
+  TEST_ASSERT_EQUAL_STRING("cardData+touch+doorbell+voice+photo+layout", std::string(caps).c_str());
   TEST_ASSERT_EQUAL(1, hn);
   TEST_ASSERT_EQUAL_HEX32(hash, h0);
 }
@@ -517,6 +517,29 @@ static void test_screen_settings_and_clock() {
   tm.tm_hour = 13;
   tm.tm_min = 8;
   TEST_ASSERT_EQUAL_STRING("1:08 PM", clock.display(0, &tm).c_str());
+
+  // Density and home layout: stored on the panel state, and a change rebuilds the page.
+  TEST_ASSERT_TRUE(f.st.density() == Density::Comfortable);
+  TEST_ASSERT_TRUE(f.st.home_layout() == HomeLayout::Classic);
+  const uint32_t rev = f.st.revision();
+  const auto key = [](uint32_t k, uint32_t v) {
+    return cb([k, v](W& w) {
+      w.array(3);
+      w.uint(p2::kScreen);
+      w.uint(k);
+      w.uint(v);
+    });
+  };
+  feed(f.s, key(p2::kDensity, 1));
+  TEST_ASSERT_TRUE(f.st.density() == Density::Compact);
+  TEST_ASSERT_NOT_EQUAL(rev, f.st.revision());
+  feed(f.s, key(p2::kHomeLayout, 1));
+  TEST_ASSERT_TRUE(f.st.home_layout() == HomeLayout::Split);
+  const uint32_t rev2 = f.st.revision();
+  feed(f.s, key(p2::kHomeLayout, 1));  // the same value: no rebuild
+  TEST_ASSERT_EQUAL(rev2, f.st.revision());
+  feed(f.s, key(p2::kDensity, 7));  // unknown: the default
+  TEST_ASSERT_TRUE(f.st.density() == Density::Comfortable);
 }
 
 static void test_light_popup_for_the_opened_slot() {

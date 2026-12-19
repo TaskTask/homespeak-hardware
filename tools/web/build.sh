@@ -64,7 +64,7 @@ for f in "$ROOT"/src/core/*.cpp; do
   SOURCES+=("src/core/$(basename "$f")")
 done
 
-EXPORTS="_ns_width,_ns_height,_ns_set_font,_ns_init,_ns_reset,_ns_feed,_ns_open_detail,_ns_image,_ns_advance,_ns_frame,_ns_touch,_ns_events,_ns_lint,_malloc,_free"
+EXPORTS="_ns_width,_ns_height,_ns_set_font,_ns_init,_ns_reset,_ns_feed,_ns_open_detail,_ns_set_layout,_ns_image,_ns_advance,_ns_frame,_ns_touch,_ns_events,_ns_lint,_malloc,_free"
 mkdir -p "$DIST/fonts"
 for geometry in 800x480 1024x600; do
   board_flag=()

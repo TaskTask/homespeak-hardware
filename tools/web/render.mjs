@@ -25,6 +25,8 @@ function savePpm(path) {
   writeFileSync(path, Buffer.concat([Buffer.from(`P6\n${screen.width} ${screen.height}\n255\n`), rgb]));
 }
 
+const layout = { density: "comfortable", home: "classic" };
+
 function run(path, depth) {
   for (let line of readFileSync(path, "utf8").split("\n")) {
     line = line.replace(/\r$/, "");
@@ -33,10 +35,16 @@ function run(path, depth) {
       if (depth > 8) throw new Error(`${path}: includes nest too deep`);
       run(line.slice(9), depth + 1);
     } else if (line === "@reset") {
+      layout.density = "comfortable";
+      layout.home = "classic";
       screen.reset().advance(5);
     } else if (line.startsWith("@open ")) {
       const [page, entity] = line.slice(6).split(" ");
       screen.openDetail(page, entity).advance(5);
+    } else if (line.startsWith("@density ") || line.startsWith("@home ")) {
+      if (line.startsWith("@density ")) layout.density = line.slice(9).trim();
+      else layout.home = line.slice(6).trim();
+      screen.setLayout(layout).advance(5);
     } else if (line.startsWith("@image ")) {
       if (!screen.image(readFileSync(line.slice(7)))) throw new Error(`${line}: not drawn`);
       screen.advance(5);

@@ -569,22 +569,23 @@ void voice_screen_hooks(lv_obj_t* scr) {
   lv_obj_add_event_cb(scr, screen_long_cb, LV_EVENT_LONG_PRESSED, nullptr);
 }
 
-void voice_home_hooks(lv_obj_t* scr, lv_obj_t* clock) {
+void voice_home_hooks(lv_obj_t* scr, lv_obj_t* clock, const Scale& sc, const Rect& tile) {
   if (g_vs == nullptr) return;
   if (clock != nullptr) {
     lv_obj_add_flag(clock, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(clock, clock_tap_cb, LV_EVENT_SHORT_CLICKED, nullptr);
   }
   // The sleep-sound tile (or the Mute button), right of the clock.
-  g_tile = make_button(scr, X(372), S(20), S(100), S(104), tile_tap_cb, nullptr);
-  home_clock_keep_left_of(X(372) - S(8));
+  g_tile = make_button(scr, sc.x(tile.x), sc.s(tile.y), sc.s(tile.w), sc.s(tile.h), tile_tap_cb, nullptr);
+  lv_obj_set_style_radius(g_tile, sc.s(radius::kButton), 0);
+  home_clock_keep_left_of(sc.x(tile.x) - sc.s(8));
   lv_obj_add_event_cb(g_tile, tile_long_cb, LV_EVENT_LONG_PRESSED, nullptr);
   lv_obj_add_event_cb(g_tile, clear_on_delete_cb, LV_EVENT_DELETE, &g_tile);
   lv_obj_set_flex_flow(g_tile, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(g_tile, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  g_tile_icon = ui_icon(g_tile, S(36), voice_mdi::kMusicNote, theme_text_dim());
-  g_tile_name = ui_label(g_tile, ui_font(S(16)), theme_text(), "");
-  g_tile_info = ui_label(g_tile, ui_font(S(14)), theme_text_dim(), "");
+  g_tile_icon = ui_icon(g_tile, sc.s(36), voice_mdi::kMusicNote, theme_text_dim());
+  g_tile_name = ui_label(g_tile, ui_font(sc.s(16)), theme_text(), "");
+  g_tile_info = ui_label(g_tile, ui_font(sc.s(14)), theme_text_dim(), "");
   g_tile_dirty = true;
 }
 

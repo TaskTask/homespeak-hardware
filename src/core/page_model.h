@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "core/protocol.h"
+#include "core/screen.h"
 
 // An icon field: one NSPanel private-use glyph (mapped to its MDI code point), or plain
 // text where the add-on puts a value in the icon slot (e.g. a sensor on a grid).
@@ -204,6 +205,22 @@ class PanelState {
   const Doorbell& doorbell() const { return doorbell_; }
   const Photo& photo() const { return photo_; }
   const Dimmode& dimmode() const { return dim_; }
+  // The list pages' density and the home page's layout (protocol 2 screen keys 5 and 6; core/screen.h). A change
+  // rebuilds the page.
+  Density density() const { return density_; }
+  HomeLayout home_layout() const { return home_layout_; }
+  void set_density(Density d) {
+    if (d != density_) {
+      density_ = d;
+      bump();
+    }
+  }
+  void set_home_layout(HomeLayout l) {
+    if (l != home_layout_) {
+      home_layout_ = l;
+      bump();
+    }
+  }
   uint32_t timeout_s() const { return timeout_s_; }
   bool has_timeout() const { return has_timeout_; }
   const std::string& detail_entity() const { return detail_entity_; }
@@ -237,6 +254,8 @@ class PanelState {
   Photo photo_;
   uint32_t section_rev_ = 0;
   Dimmode dim_;
+  Density density_ = Density::Comfortable;
+  HomeLayout home_layout_ = HomeLayout::Classic;
   uint32_t timeout_s_ = 20;
   bool has_timeout_ = false;
 };

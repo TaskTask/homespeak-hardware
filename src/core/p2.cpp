@@ -256,6 +256,7 @@ std::string P2Session::hello() const {
   cap(device_.voice, "voice");
   cap(device_.photo, "photo");
   cap(device_.cache && card_ != nullptr, "cache");
+  cap(true, "layout");  // the density and home layout screen keys (5, 6)
   w.text(caps);
   w.array(n);
   for (size_t i = 0; i < n; ++i) w.uint(hashes[i]);
@@ -972,6 +973,18 @@ bool P2Session::on_screen(const uint8_t* p, size_t n, uint8_t* result) {
       uint32_t v;
       if (!r.read_uint(&v)) return false;
       if (clock_ != nullptr) clock_->set_twelve_hour(v != 0);
+      return true;
+    }
+    case p2::kDensity: {
+      uint32_t v;
+      if (!r.read_uint(&v)) return false;
+      st_->set_density(v == 1 ? Density::Compact : Density::Comfortable);
+      return true;
+    }
+    case p2::kHomeLayout: {
+      uint32_t v;
+      if (!r.read_uint(&v)) return false;
+      st_->set_home_layout(v == 1 ? HomeLayout::Split : HomeLayout::Classic);
       return true;
     }
     default:

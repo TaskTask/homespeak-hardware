@@ -53,3 +53,21 @@ pageType~cardData
 entityUpd~Server closet~button~navigate.home~~65535~~~delete~~~~~~top-bottom~0~0~0~0~~1~stats
 sectionUpd~0~stats~~~2~2~sensor.server_closet_power_power~~Closet power~444~W~~0~0~sensor.apcups_load~~UPS load~30~%~9 min runtime~0~0
 @shot data-opened.ppm
+# Density and the home layout (Homespeak's density and home_layout settings, core/screen.h). The Office screen's
+# pages: the split home (sensors as chips, page buttons as tiles), five lights, and a long list; then compact.
+@reset
+@include test/fixtures/home_office.txt
+time~10:08 AM~
+date~Saturday, December 19
+@home split
+@shot home-split.ppm
+@include test/fixtures/grid_office_lights.txt
+@shot grid-lights.ppm
+@include test/fixtures/entities_long.txt
+@shot entities-long.ppm
+@density compact
+@shot entities-long-compact.ppm
+@include test/fixtures/grid_office_lights.txt
+@shot grid-lights-compact.ppm
+@include test/fixtures/home_office.txt
+@shot home-split-compact.ppm

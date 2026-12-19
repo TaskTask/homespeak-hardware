@@ -4,10 +4,20 @@
 
 #include "core/screen.h"
 
+namespace {
+int g_hit_bottom = S(kNavHitBottom);
+int g_body_top = S(kBodyTop);
+}  // namespace
+
 TouchZone touch_zone(int panel_y) {
-  if (panel_y < S(kNavHitBottom)) return TouchZone::Header;
-  if (panel_y < S(kBodyTop)) return TouchZone::DeadBand;
+  if (panel_y < g_hit_bottom) return TouchZone::Header;
+  if (panel_y < g_body_top) return TouchZone::DeadBand;
   return TouchZone::Body;
+}
+
+void set_header_scale(const Scale& sc) {
+  g_hit_bottom = sc.s(kNavHitBottom);
+  g_body_top = sc.s(kBodyTop);
 }
 
 Rect grid_tile(const Rect& area, int cols, int rows, int col, int row, int gap) {
@@ -21,6 +31,27 @@ Rect grid_tile(const Rect& area, int cols, int rows, int col, int row, int gap) 
 int entity_row_height(size_t slots, int body_h, size_t max_rows) {
   const size_t n = std::clamp<size_t>(slots, 1, max_rows);
   return body_h / static_cast<int>(n);
+}
+
+GridPlan grid_plan(int area_w, int area_h) {
+  GridPlan g;
+  g.cols = std::max(1, (area_w + kGridGap) / (kMinTileW + kGridGap));
+  g.rows = std::max(1, (area_h + kGridGap) / (kMinTileH + kGridGap));
+  return g;
+}
+
+EntityPlan entity_plan(int area_w, int area_h, size_t slots, bool covers) {
+  EntityPlan e;
+  const int n = std::max(1, static_cast<int>(slots));
+  e.cols = area_w >= kTwoColumnW && n > 1 ? 2 : 1;
+  e.col_w = (area_w - (e.cols - 1) * kColumnGap) / e.cols;
+  const int fit = std::max(4, area_h / kEntityRowH);  // rows that fit in one column at the fixed height
+  e.rows = std::min((n + e.cols - 1) / e.cols, fit);
+  // Rows keep the fixed height, except that a page with covers lets them grow into the free height (as before,
+  // at most 4 rows a column then), so the cover buttons are bigger.
+  e.row_h = covers ? area_h / std::min(e.rows, 4) : kEntityRowH;
+  if (covers) e.rows = std::min(e.rows, 4);
+  return e;
 }
 
 CoverRow cover_row(int row_w, int row_h) {

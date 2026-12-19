@@ -11,6 +11,7 @@
 //   ns_reset()                       forgets everything the add-on sent (a fresh boot)
 //   ns_feed(payload)                 one add-on payload, e.g. "pageType~cardGrid"
 //   ns_open_detail(page, entity)     the panel opens popupLight / popupShutter itself, as a tap does
+//   ns_set_layout(density, home)     the list pages' density (0 comfortable, 1 compact) and the home layout (0 classic, 1 split)
 //   ns_image(ptr, size)              a doorbell camera frame or a photo (a baseline JPEG) for the doorbell or photo page; 1 if drawn
 //   ns_advance(ms)                   moves the clock on and runs LVGL's timers
 //   ns_frame()                       draws and returns the RGBA frame (width*height*4 bytes)
@@ -26,6 +27,7 @@
 
 #include <lvgl.h>
 
+#include "core/layout.h"
 #include "core/page_model.h"
 #include "core/protocol.h"
 #include "core/screen.h"
@@ -41,7 +43,7 @@ void mode_store_put(const std::string&, const std::string&) {}
 // The voice overlay needs the network; nothing to hook here.
 namespace ui {
 void voice_screen_hooks(lv_obj_t*) {}
-void voice_home_hooks(lv_obj_t*, lv_obj_t*) {}
+void voice_home_hooks(lv_obj_t*, lv_obj_t*, const Scale&, const Rect&) {}
 }  // namespace ui
 
 namespace {
@@ -132,6 +134,15 @@ EMSCRIPTEN_KEEPALIVE void ns_feed(const char* payload) {
 EMSCRIPTEN_KEEPALIVE void ns_open_detail(const char* page, const char* entity) {
   if (page == nullptr || entity == nullptr || g_disp == nullptr) return;
   g_state.open_detail(page, entity);
+  ui_render_now(g_ms);
+}
+
+// The list pages' density (0 comfortable, 1 compact) and the home page's layout (0 classic, 1 split): Homespeak's
+// screen settings, protocol 2 screen keys 5 and 6 (core/screen.h).
+EMSCRIPTEN_KEEPALIVE void ns_set_layout(int density, int home) {
+  if (g_disp == nullptr) return;
+  g_state.set_density(density == 1 ? Density::Compact : Density::Comfortable);
+  g_state.set_home_layout(home == 1 ? HomeLayout::Split : HomeLayout::Classic);
   ui_render_now(g_ms);
 }
 

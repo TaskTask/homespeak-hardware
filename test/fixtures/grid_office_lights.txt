@@ -1,0 +1,2 @@
+pageType~cardGrid
+entityUpd~Lights~button~navigate.home~~65535~~~delete~~~~~~light~light.office_main_lights~~65024~Office~1~light~light.office_closet_lightbulb~~17299~Closet~0~switch~switch.downstairs_hallway_main_lights~~65024~Hallway~1~light~light.bambulaba1_0765_chamber_light~~17299~Printer~0~switch~switch.basement_christmas~~65024~Christmas~1

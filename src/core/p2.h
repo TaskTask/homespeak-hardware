@@ -89,7 +89,9 @@ enum Fid : uint8_t {
 };
 
 // `screen` keys.
-enum ScreenKey : uint8_t { kDim = 1, kTimeout = 2, kDate = 3, kClock12h = 4 };
+// kDensity: the list pages' density, 0 comfortable, 1 compact (core/screen.h). kHomeLayout: the home page's layout,
+// 0 the clock over its tiles, 1 split (clock and status chips left, tiles right). Unknown values: the default.
+enum ScreenKey : uint8_t { kDim = 1, kTimeout = 2, kDate = 3, kClock12h = 4, kDensity = 5, kHomeLayout = 6 };
 
 // `popup` kinds.
 enum PopupKind : uint8_t { kPopupLight = 1, kPopupShutter = 2, kPopupNotify = 3 };

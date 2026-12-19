@@ -83,6 +83,15 @@ class Screen {
     return this;
   }
 
+  // The screen's layout settings (Homespeak's density and home_layout): density "comfortable" (the default) or
+  // "compact", home "classic" (the default) or "split". Keeps the current page.
+  setLayout({ density = "comfortable", home = "classic" } = {}) {
+    if (typeof this.m._ns_set_layout === "function") {
+      this.m._ns_set_layout(density === "compact" ? 1 : 0, home === "split" ? 1 : 0);
+    }
+    return this;
+  }
+
   // A doorbell camera frame (a baseline JPEG, Uint8Array) for the doorbell page (pageType~cardDoorbell).
   // Returns true when it was drawn.
   image(jpeg) {

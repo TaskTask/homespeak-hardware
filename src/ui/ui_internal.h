@@ -20,18 +20,21 @@ const char* keep(const std::string& s);
 void request_rebuild();
 
 // Title bar with the card's prev/next arrows as tiles (EU height kTitleH, core/layout.h).
-void build_title_bar(lv_obj_t* scr, const std::string& title, const NavButton& prev, const NavButton& next);
+// `sc`: the scale it is drawn at (the list pages' density; the fixed scale for every other page).
+void build_title_bar(lv_obj_t* scr, const std::string& title, const NavButton& prev, const NavButton& next,
+                     const Scale& sc = Scale{});
 // Title bar for a popup: a back button that closes it, and the entity's name.
 void build_popup_bar(lv_obj_t* scr, const std::string& title, const char* exit_entity);
 // A header nav tile (kNavTile, or its mirror on the right) with an icon, plus an invisible touch
 // area from the tile out to the panel's top corner and down to the body. Returns the tile.
-lv_obj_t* make_nav_tile(lv_obj_t* scr, bool left, uint32_t icon, lv_color_t color, lv_event_cb_t cb, const void* user);
+lv_obj_t* make_nav_tile(lv_obj_t* scr, bool left, uint32_t icon, lv_color_t color, lv_event_cb_t cb, const void* user,
+                        const Scale& sc = Scale{});
 // Called by make_nav_tile and make_title while a page is built: the nav touch areas are raised over
 // the page's content once it is built, and a page with a title has the header's dead band.
 void note_nav_hit(lv_obj_t* hit);
 void note_header(const std::string& title);
 // A title centred in the title bar.
-lv_obj_t* make_title(lv_obj_t* scr, const std::string& title);
+lv_obj_t* make_title(lv_obj_t* scr, const std::string& title, const Scale& sc = Scale{});
 // Name of the card item with this entity id (for popup titles), or "".
 std::string item_name(const std::string& entity);
 
@@ -64,7 +67,8 @@ void build_notify(lv_obj_t* scr);
 // Voice (ui/voice_overlay.cpp); no-ops without a voice server. Every page's background takes a
 // long-press as tap-to-talk; the home page's clock takes a tap, and gets the sleep-sound tile.
 void voice_screen_hooks(lv_obj_t* scr);
-void voice_home_hooks(lv_obj_t* scr, lv_obj_t* clock);
+// The home page's sleep-sound tile goes in `tile` (EU, at the home page's scale `sc`).
+void voice_home_hooks(lv_obj_t* scr, lv_obj_t* clock, const Scale& sc, const Rect& tile);
 void notify_loop(uint32_t now_ms);
 // cardDoorbell (ui/doorbell.cpp): the camera page, its timeout, and its frame buffer freed on leaving.
 void build_doorbell(lv_obj_t* scr);

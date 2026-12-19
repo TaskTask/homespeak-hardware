@@ -20,6 +20,8 @@
 //   @pair-search <server>|<ip>  looking for (or connecting to) Homespeak;  @pair-code <code>|<pin>|<server>
 //   the pairing code and pin;  @pair-problem <title>|<detail>|<button>  a pairing problem with its button
 //   @offline  the offline page over the current page (no MQTT to fall back to)
+//   @density comfortable|compact  the list pages' density;  @home classic|split  the home page's layout
+//                           (Homespeak's screen settings, protocol 2 screen keys 5 and 6; core/screen.h)
 // Every shot is checked for text that does not show in full (lint.h); --strict makes any such problem fail.
 #include <cstdio>
 #if defined(__GLIBC__)
@@ -230,6 +232,18 @@ bool run_line(Run& r, const std::string& line, int depth) {
   if (line.rfind("@theme ", 0) == 0) {
     if (!theme_select(line.substr(7).c_str())) std::fprintf(stderr, "%s: no such theme\n", line.c_str());
     ui::request_rebuild();
+    ui_render_now(g_ms);
+    step(5);
+    return true;
+  }
+  if (line.rfind("@density ", 0) == 0) {
+    r.st.set_density(line.substr(9) == "compact" ? Density::Compact : Density::Comfortable);
+    ui_render_now(g_ms);
+    step(5);
+    return true;
+  }
+  if (line.rfind("@home ", 0) == 0) {
+    r.st.set_home_layout(line.substr(6) == "split" ? HomeLayout::Split : HomeLayout::Classic);
     ui_render_now(g_ms);
     step(5);
     return true;
