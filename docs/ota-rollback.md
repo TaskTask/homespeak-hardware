@@ -135,15 +135,41 @@ task <name>: <step>`). The last line, `[sys] restart: shutdown handlers done`, i
 at boot, after Wi-Fi's own handler has run. A capture that ends in rst:0x10 shows how far the restart got. The
 `[boot]` line gives the same reason as the boot report, plus `hw <reason>` when that differs.
 
+## Updates from Homespeak
+
+Homespeak can update a screen over its voice link (TaskTask/homespeak `docs/plans/firmware-updates.md`), with
+Ryan's approval each time, one device at a time. It never does so during a voice turn or the doorbell. The image is
+checked as tightly as an upload, and the same rollback guard follows:
+
+1. Homespeak sends `fw.offer` with the release's manifest and its Ed25519 signature. `core/fw_offer.cpp` checks
+   the signature against the release key built into the firmware (`kFwReleaseKey`; Monocypher,
+   `src/core/monocypher`), so Homespeak decides when an update happens, never what the image is. It then finds the
+   image for this board and variant in the manifest and requires the offer's version, size and sha256 to be that
+   image's.
+2. The screen refuses when the running image isn't confirmed yet, during an upload, during a voice turn or on the
+   doorbell page, or when the link isn't pinned `wss://`. Otherwise it downloads `/v1/firmware/<offer>.bin` from the
+   link's own address and port, with the pinned certificate as the only trust anchor and its own token. Homespeak
+   serves the file only to the device the offer went to, only over TLS, and only while the offer stands.
+3. The download task (PSRAM stack) passes 4 KB chunks to the loop task, which writes them (a task whose stack is
+   in PSRAM must not write flash). Before `Update.end()` the loop task checks the board marker and the sha256 from
+   the signed manifest. A voice turn, the doorbell, `fw.cancel` or the link going down stops it, and the slot is
+   left unbootable.
+4. `fw.result ok`, then a restart into the new image: pending-verify and the 60 s / 5 min guard above (or the
+   app-level trial). The screen sends `fw.state` (`fw`, `ota`, `rolled_back_from`) when the link comes up and
+   when the image is confirmed. That tells Homespeak whether the update stuck or rolled back.
+
+`tools/fw_offer_fixture.py` writes the signed test fixture for `test/test_fw_offer`. Its key is a test key, not
+the release key.
+
 ## Room for two images
 
 | Board (env) | Flash | OTA slots | Image |
 |---|---|---|---|
-| Sunton 4.3" (`nightstand`), incl. the voice screens | 16 MB | 2 × 6.25 MB | 3.03 MB (48 %) |
-| Waveshare 7B (`nightstand-7b`) | 16 MB | 2 × 6.25 MB | 3.02 MB (48 %) |
-| CrowPanel 7.0 (`crowpanel-7`, lab wall) | 4 MB | 2 × 1.94 MB | 1.85 MB (95.2 %, about 95 KB left) |
+| Sunton 4.3" (`nightstand`), incl. the voice screens | 16 MB | 2 × 6.25 MB | 3.32 MB (51 %) |
+| Waveshare 7B (`nightstand-7b`) | 16 MB | 2 × 6.25 MB | 3.24 MB (50 %) |
+| CrowPanel 7.0 (`crowpanel-7`, lab wall) | 4 MB | 2 × 1.94 MB | 1.97 MB of the 2.03 MB the build allows (96.9 %; `-p2only` 97.7 %) |
 
-The CrowPanel is the tight one. An image that outgrows its slot cannot be sent over the air at all.
+Sizes as of the Homespeak updates (2026-12-20). The CrowPanel is the tight one. An image that outgrows its slot cannot be sent over the air at all.
 
 ## Testing on a spare screen
 

@@ -446,7 +446,12 @@ void handle_touch_debug() {
   portal_server().send(200, "text/plain", touch_debug_text());
 }
 
+// An update from Homespeak waits for (and stops for) a voice turn and the doorbell: Homespeak holds it back too, but
+// the screen sees the doorbell first.
+bool update_busy() { return g_voice.turn_active() || g_state.page() == "cardDoorbell"; }
+
 void on_voice_message(std::string_view m) {
+  if (ota_pull_message(m, update_busy())) return;
   g_voice.apply(m, millis());
   if (g_voice.incompatible()) {
     Serial.printf("[voice] the server speaks protocol %d.x; this firmware speaks %d.x: update the screen\n",
@@ -457,6 +462,7 @@ void on_voice_message(std::string_view m) {
 void on_voice_link(bool up) {
   Serial.printf("[voice] link %s\n", up ? "up" : "down");
   g_voice.set_link(up, millis());
+  if (up) voice_send(ota_fw_state());  // after the hello (the link task sends it on connect)
   if (g_p2 != nullptr) g_p2->on_link(up, millis());
 }
 void send_voice(const std::string& m) {
@@ -953,6 +959,7 @@ void loop() {
   } else {
     net_loop();
     voice_loop(on_voice_message, on_voice_link);
+    ota_pull_loop(update_busy());
     const uint32_t now = millis();
     if (g_p2 != nullptr) {
       voice_poll_binary(on_p2_message);

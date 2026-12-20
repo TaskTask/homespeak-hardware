@@ -31,9 +31,11 @@ STYLES = {
 }
 NAMES = {"Dockerfile": ("# ", "")}
 
-# Tracked files of the types above that keep no header, and why. None today: the third-party material here
-# (fonts, the CA bundle) is not a source file type above; NOTICE lists it.
-SKIP: dict[str, str] = {}
+# Tracked files of the types above that keep no header, and why. Fonts and the CA bundle are not a source file type
+# above; NOTICE lists all third-party material.
+SKIP: dict[str, str] = {
+    "src/core/monocypher/*": "Monocypher 4.0.2, unmodified (Ed25519 for firmware updates); its own notice, in NOTICE",
+}
 
 
 def _style(path: str) -> tuple[str, str] | None:

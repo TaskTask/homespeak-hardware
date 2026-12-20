@@ -356,6 +356,17 @@ void voice_stop_for_restart(uint32_t timeout_ms) {
 }
 
 bool voice_link_up() { return g_up.load(); }
+
+bool voice_fetch_target(VoiceFetchTarget* out) {
+  // g_addr, g_port and g_ca_pem are set by the voice task before it connects and stay as they are while the link
+  // is up.
+  if (!g_enabled || !g_tls || !g_up || g_ca_pem.empty()) return false;
+  out->addr = g_addr;
+  out->port = g_port;
+  out->ca_pem = g_ca_pem;
+  out->auth = g_auth;
+  return true;
+}
 bool voice_pin_mismatch() { return g_pin_mismatch.load(); }
 bool voice_token_refused() { return g_token_refused.load(); }
 

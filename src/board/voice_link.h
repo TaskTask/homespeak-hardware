@@ -39,6 +39,16 @@ bool voice_pin_mismatch();
 bool voice_token_refused();
 // Main task: delivers received messages to on_message, and link up/down changes to on_link.
 void voice_loop(void (*on_message)(std::string_view), void (*on_link)(bool up));
+// Where a firmware download from Homespeak goes (core/fw_offer.h): the link's own address, port, pinned certificate
+// (PEM) and bearer header. False unless the link is wss:// with the pin checked and up: an update never comes over
+// plain ws:// or from a server whose certificate wasn't the pin.
+struct VoiceFetchTarget {
+  std::string addr;
+  uint16_t port = 0;
+  std::string ca_pem;
+  std::string auth;  // "Authorization: Bearer ..."
+};
+bool voice_fetch_target(VoiceFetchTarget* out);
 // Queues a message for the server; dropped while the link is down (a tap must not fire after an outage).
 void voice_send(const std::string& msg);
 // Main task: hands each binary frame received since the last call to on_binary (the bytes are in PSRAM and freed

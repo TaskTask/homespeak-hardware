@@ -6,6 +6,7 @@
 #include "board/loop_wdt.h"
 
 #include <Arduino.h>
+#include <NetworkClientSecure.h>
 #include <Update.h>
 #include <WiFi.h>
 #include <Preferences.h>
@@ -16,6 +17,10 @@
 #include <esp_ota_ops.h>
 #include <esp_system.h>
 #include <esp_timer.h>
+#include <freertos/idf_additions.h>
+
+#include <algorithm>
+#include <atomic>
 
 #include "board/device_id.h"
 #include "board/display.h"
@@ -23,7 +28,9 @@
 #include "board/portal.h"
 #include "board/restart.h"
 #include "board/voice_link.h"
+#include "core/fw_offer.h"
 #include "core/ota_guard.h"
+#include "core/sha256.h"
 #include "core/screen.h"
 
 #ifndef NS_FIRMWARE_VERSION
@@ -498,5 +505,305 @@ void ota_rollback_check(bool healthy) {
   Serial.printf("[ota] image confirmed after %u s healthy (%s)\n", static_cast<unsigned>(kOtaStableMs / 1000),
                 esp_err_to_name(err));
   publish_report();
+  voice_send(ota_fw_state());
 }
 
+
+// ---- Updates from Homespeak ----
+
+namespace {
+
+#ifdef NS_P2_ONLY
+constexpr const char* kVariant = "p2only";
+#else
+constexpr const char* kVariant = "std";
+#endif
+
+constexpr size_t kPullChunkBytes = 4096;
+constexpr int kPullQueueLen = 16;               // 64 KB in PSRAM between the download and the flash writes
+constexpr uint32_t kPullSilenceMs = 20000;      // nothing from the server for this long: the download failed
+constexpr uint32_t kPullWriteBudgetMs = 40;     // flash writes per loop pass, so the UI keeps going
+constexpr uint32_t kPullRestartDelayMs = 1500;  // after fw.result, so it reaches Homespeak
+
+struct PullChunk {
+  uint8_t* p;
+  size_t n;
+};
+
+enum class PullTask : int { Idle, Running, Done, Failed };
+
+// Shared with the download task: set before it starts, read-only while it runs.
+VoiceFetchTarget s_pull_target;
+FwOffer s_pull;
+QueueHandle_t s_pull_q = nullptr;
+std::atomic<bool> s_pull_stop{false};
+std::atomic<PullTask> s_pull_task{PullTask::Idle};
+std::string s_pull_task_error;  // written by the task before it says Failed
+
+// Loop task only.
+bool s_pulling = false;
+bool s_pull_began = false;  // Update.begin() done
+std::string s_pull_error;   // the first reason it failed or was cancelled
+uint32_t s_pull_written = 0;
+int s_pull_pct_sent = -1;
+Sha256 s_pull_sha;
+uint32_t s_pull_restart_at = 0;
+
+void pull_fail(const std::string& why) {
+  if (s_pull_error.empty()) s_pull_error = why;
+  s_pull_stop = true;
+}
+
+bool pull_read_head(NetworkClientSecure& c, std::string* head) {
+  uint32_t heard = millis();
+  while (head->size() < 2048) {
+    if (s_pull_stop) return false;
+    if (!c.connected() && c.available() <= 0) return false;
+    const int ch = c.available() > 0 ? c.read() : -1;
+    if (ch < 0) {
+      if (millis() - heard > kPullSilenceMs) return false;
+      vTaskDelay(pdMS_TO_TICKS(10));
+      continue;
+    }
+    heard = millis();
+    head->push_back(static_cast<char>(ch));
+    if (head->size() >= 4 && head->compare(head->size() - 4, 4, "\r\n\r\n") == 0) {
+      head->resize(head->size() - 4);
+      return true;
+    }
+  }
+  return false;
+}
+
+// The task's own failure; the state is set once, as it ends (after the TLS session is closed).
+void pull_task_fail(const char* why) {
+  if (s_pull_task_error.empty()) s_pull_task_error = why;
+}
+
+// The download: GET the offer's path from the link's host and port, over TLS with the pinned certificate as the only
+// trust anchor and the screen's own token. Chunks go to the loop task through s_pull_q.
+void pull_task(void*) {
+  {
+    NetworkClientSecure c;
+    c.setCACert(s_pull_target.ca_pem.c_str());
+    c.setHandshakeTimeout(20);
+    if (!c.connect(s_pull_target.addr.c_str(), s_pull_target.port)) {
+      pull_task_fail("can't connect to Homespeak for the image");
+    } else {
+      std::string req = "GET " + s_pull.path + " HTTP/1.1\r\nHost: " + s_pull_target.addr + ":" +
+                        std::to_string(s_pull_target.port) + "\r\n" + s_pull_target.auth +
+                        "\r\nConnection: close\r\nAccept-Encoding: identity\r\n\r\n";
+      c.write(reinterpret_cast<const uint8_t*>(req.data()), req.size());
+      std::string head;
+      if (!pull_read_head(c, &head)) {
+        pull_task_fail("no answer to the image request");
+      } else if (!fw_http_head_ok(head, s_pull.size)) {
+        pull_task_fail(("image request refused: " + head.substr(0, head.find('\r'))).c_str());
+      } else {
+        uint32_t got = 0;
+        uint32_t heard = millis();
+        bool failed = false;
+        while (got < s_pull.size && !failed) {
+          if (s_pull_stop) {
+            failed = true;
+            pull_task_fail("cancelled");
+            break;
+          }
+          const int avail = c.available();
+          if (avail <= 0) {
+            if (!c.connected()) {
+              failed = true;
+              pull_task_fail("the image download was cut off");
+            } else if (millis() - heard > kPullSilenceMs) {
+              failed = true;
+              pull_task_fail("the image download stalled");
+            } else {
+              vTaskDelay(pdMS_TO_TICKS(5));
+            }
+            continue;
+          }
+          auto* buf = static_cast<uint8_t*>(heap_caps_malloc(kPullChunkBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+          if (buf == nullptr) {
+            failed = true;
+            pull_task_fail("no memory for the download");
+            break;
+          }
+          const size_t want = std::min<size_t>(kPullChunkBytes, s_pull.size - got);
+          const int n = c.read(buf, want);
+          if (n <= 0) {
+            heap_caps_free(buf);
+            vTaskDelay(pdMS_TO_TICKS(5));
+            continue;
+          }
+          heard = millis();
+          PullChunk ch{buf, static_cast<size_t>(n)};
+          while (xQueueSend(s_pull_q, &ch, pdMS_TO_TICKS(200)) != pdTRUE) {
+            if (s_pull_stop) break;
+          }
+          if (s_pull_stop) {
+            heap_caps_free(buf);
+            continue;  // reported as cancelled at the top
+          }
+          got += static_cast<uint32_t>(n);
+        }
+      }
+    }
+    c.stop();
+  }
+  s_pull_task = s_pull_task_error.empty() ? PullTask::Done : PullTask::Failed;
+  vTaskDelete(nullptr);
+}
+
+void pull_drain() {
+  PullChunk ch;
+  while (s_pull_q != nullptr && xQueueReceive(s_pull_q, &ch, 0) == pdTRUE) heap_caps_free(ch.p);
+}
+
+void pull_send_result(bool ok, const std::string& error) {
+  Serial.printf("[ota] update %s %s%s%s\n", s_pull.version.c_str(), ok ? "written" : "failed",
+                error.empty() ? "" : ": ", error.c_str());
+  voice_send(fw_result_json(s_pull.id, ok, error));
+}
+
+// The download task has stopped and something went wrong: undo, say why.
+void pull_finish_failed() {
+  pull_drain();
+  if (s_pull_began) Update.abort();
+  s_pull_began = false;
+  std::string why = s_pull_error;
+  if (why.empty()) why = s_pull_task_error.empty() ? "failed" : s_pull_task_error;
+  pull_send_result(false, why);
+  s_pulling = false;
+  s_pull_task = PullTask::Idle;
+}
+
+void pull_start(const FwOffer& offer) {
+  s_pull = offer;
+  s_pull_error.clear();
+  s_pull_task_error.clear();
+  s_pull_written = 0;
+  s_pull_pct_sent = -1;
+  s_pull_sha.reset();
+  s_marker.reset();
+  s_pull_stop = false;
+  if (s_pull_q == nullptr) s_pull_q = xQueueCreate(kPullQueueLen, sizeof(PullChunk));
+  if (s_pull_q == nullptr) {
+    voice_send(fw_result_json(offer.id, false, "no memory for the download"));
+    return;
+  }
+  // Update's sector buffer internal, as for an upload (see the /update handler).
+  heap_caps_malloc_extmem_enable(kUpdateBufferBytes);
+  s_pull_began = Update.begin(offer.size);
+  heap_caps_malloc_extmem_enable(CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL);
+  if (!s_pull_began) {
+    voice_send(fw_result_json(offer.id, false, std::string("can't start the update: ") + Update.errorString()));
+    return;
+  }
+  s_pulling = true;
+  s_pull_task = PullTask::Running;
+  Serial.printf("[ota] update offered: %s, %u bytes; downloading\n", offer.version.c_str(),
+                static_cast<unsigned>(offer.size));
+  // TLS needs about 8 KB of stack (the voice link's measure); in PSRAM, as this task never writes flash.
+  if (xTaskCreatePinnedToCoreWithCaps(pull_task, "fw_pull", 8192, nullptr, 1, nullptr, 0,
+                                      MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+    s_pull_task = PullTask::Failed;
+    s_pull_task_error = "no memory for the download task";
+  }
+  voice_send(fw_progress_json(offer.id, 0));
+}
+
+}  // namespace
+
+std::string ota_fw_state() { return fw_state_json(s_report.fw, s_report.ota, s_report.rolled_back_from); }
+
+bool ota_pull_message(std::string_view m, bool busy) {
+  if (m.find("\"t\":\"fw.") == std::string_view::npos) return false;
+  const std::string cancel = fw_cancel_id(m);
+  if (!cancel.empty()) {
+    if (s_pulling && cancel == s_pull.id) pull_fail("cancelled by Homespeak");
+    return true;
+  }
+  const esp_partition_t* slot = esp_ota_get_next_update_partition(nullptr);
+  FwCheck c = fw_check_offer(m, board_name(), kVariant, slot != nullptr ? slot->size : 0);
+  if (c.offer.id.empty()) return true;  // nothing to answer
+  if (c.ok) {
+    if (s_pulling || s_pull_restart_at != 0) c.error = "an update is already under way";
+    else if (s_rollback_armed) c.error = "the running image isn't confirmed yet";
+    else if (s_in_progress) c.error = "an upload is under way";
+    else if (busy) c.error = "busy (a voice turn or the doorbell)";
+    else if (!voice_fetch_target(&s_pull_target)) c.error = "the link isn't pinned https";
+    if (!c.error.empty()) c.ok = false;
+  }
+  if (!c.ok) {
+    Serial.printf("[ota] update refused: %s\n", c.error.c_str());
+    voice_send(fw_result_json(c.offer.id, false, c.error));
+    return true;
+  }
+  pull_start(c.offer);
+  return true;
+}
+
+void ota_pull_loop(bool busy) {
+  if (s_pull_restart_at != 0) {
+    if (static_cast<int32_t>(millis() - s_pull_restart_at) >= 0) system_restart("ota");
+    return;
+  }
+  if (!s_pulling) return;
+  if (busy && s_pull_error.empty()) pull_fail("busy (a voice turn or the doorbell)");
+  if (!voice_link_up() && s_pull_error.empty()) pull_fail("the link went down");
+  const PullTask st = s_pull_task.load();
+  if (!s_pull_error.empty() || st == PullTask::Failed) {
+    // Free what is queued so a task blocked on a full queue sees the stop, and wait for it to end.
+    s_pull_stop = true;
+    pull_drain();
+    if (st == PullTask::Running) return;
+    pull_finish_failed();
+    return;
+  }
+  const uint32_t start = millis();
+  PullChunk ch;
+  while (millis() - start < kPullWriteBudgetMs && xQueueReceive(s_pull_q, &ch, 0) == pdTRUE) {
+    s_marker.feed(ch.p, ch.n);
+    s_pull_sha.update(ch.p, ch.n);
+    const size_t w = Update.write(ch.p, ch.n);
+    heap_caps_free(ch.p);
+    loop_wdt_feed();
+    if (w != ch.n) {
+      pull_fail(std::string("flash write failed: ") + Update.errorString());
+      return;
+    }
+    s_pull_written += static_cast<uint32_t>(ch.n);
+  }
+  const int pct = static_cast<int>(static_cast<uint64_t>(s_pull_written) * 100 / s_pull.size);
+  if (pct / 10 != s_pull_pct_sent / 10 && pct < 100) {
+    s_pull_pct_sent = pct;
+    voice_send(fw_progress_json(s_pull.id, pct));
+  }
+  if (s_pull_written < s_pull.size) return;
+  if (s_pull_task.load() != PullTask::Done) return;  // the last chunk is written; the task is just ending
+  // All of it: the same checks as an upload, then the sha256 from the signed manifest, before Update.end() makes it
+  // bootable.
+  uint8_t sha[32];
+  s_pull_sha.finish(sha);
+  std::string problem = board_marker_problem(s_marker, board_name());
+  if (problem.empty() && memcmp(sha, s_pull.sha256, 32) != 0) problem = "the image's sha256 isn't the signed one";
+  if (!problem.empty()) {
+    pull_fail(problem);
+    s_pull_task = PullTask::Failed;
+    pull_finish_failed();
+    return;
+  }
+  if (!Update.end(true)) {
+    pull_fail(std::string("can't finish the update: ") + Update.errorString());
+    s_pull_began = false;  // end() failed: nothing left to abort
+    s_pull_task = PullTask::Failed;
+    pull_finish_failed();
+    return;
+  }
+  s_pull_began = false;
+  note_trial_from_upload();
+  pull_send_result(true, "");
+  s_pulling = false;
+  s_pull_task = PullTask::Idle;
+  s_pull_restart_at = millis() + kPullRestartDelayMs;
+}
