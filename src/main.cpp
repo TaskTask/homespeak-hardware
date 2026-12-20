@@ -117,6 +117,8 @@ uint32_t g_fake_until = 0;
 int16_t g_fake_x = 0, g_fake_y = 0;
 // POST /dark (admin auth): the backlight sees a dark room until then, for testing the dark blank.
 uint32_t g_fake_dark_until = 0;
+uint32_t g_touch_test_until = 0;  // POST /touch-test: the touch test is on until then
+bool g_touch_test_down = false;
 
 constexpr uint8_t kVeml7700Addr = 0x10;
 bool g_lux_present = false;
@@ -221,6 +223,21 @@ uint32_t awake_ms() {
 void touch_indev_cb(lv_indev_t*, lv_indev_data_t* data) {
   int16_t x = 0, y = 0;
   bool pressed = touch_read(&x, &y);
+  // The touch test: each press going down is marked on screen and goes no further (the page never sees it).
+  const bool testing = g_ui_active && static_cast<int32_t>(g_touch_test_until - millis()) > 0;
+  if (testing != ui_touch_test_on()) ui_touch_test(testing);
+  if (testing) {
+    if (pressed && !g_touch_test_down) ui_touch_test_mark(x, y);
+    g_touch_test_down = pressed;
+    if (pressed) {
+      g_sleep.on_touch(millis());
+      g_awake_until = millis() + awake_ms();
+    }
+    data->point.x = x;
+    data->point.y = y;
+    data->state = LV_INDEV_STATE_RELEASED;
+    return;
+  }
   if (!pressed && static_cast<int32_t>(g_fake_until - millis()) > 0) {
     pressed = true;
     x = g_fake_x;
@@ -386,6 +403,20 @@ void handle_tap() {
   g_fake_y = static_cast<int16_t>(y);
   g_fake_until = millis() + static_cast<uint32_t>(ms);
   web.send(200, "text/plain", "ok");
+}
+
+// POST /touch-test?s=600: the touch test on screen for s seconds (0 ends it); see ui_touch_test.
+void handle_touch_test() {
+  WebServer& web = portal_server();
+  if (!portal_guard(true)) return;
+  const long s = web.hasArg("s") ? web.arg("s").toInt() : 600;
+  if (s < 0 || s > 3600) {
+    web.send(400, "text/plain", "s 0-3600 (0 ends it)");
+    return;
+  }
+  g_touch_test_until = millis() + static_cast<uint32_t>(s) * 1000u;
+  g_awake_until = millis() + static_cast<uint32_t>(s) * 1000u;
+  web.send(200, "text/plain", s > 0 ? "touch test on" : "touch test off");
 }
 
 void handle_dark() {
@@ -840,6 +871,7 @@ void setup() {
     portal_server().on("/tap", HTTP_POST, handle_tap);
     portal_server().on("/touch", HTTP_GET, handle_touch_debug);
     portal_server().on("/dark", HTTP_POST, handle_dark);
+    portal_server().on("/touch-test", HTTP_POST, handle_touch_test);
     ui_init(&g_state, send_event);
     refresh_boot_status();  // the boot screen's version and first stage, before the first frame
     // Protocol 2 needs the voice link; its session and buffers live in PSRAM.

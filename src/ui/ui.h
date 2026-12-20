@@ -60,3 +60,7 @@ void ui_photo_hold(bool hold);
 // (and so the dead band under it), and when the shown screen first appeared (ms, lv_tick).
 bool ui_header_shown();
 uint32_t ui_screen_shown_ms();
+// The touch test (POST /touch-test): corner targets and a dot with its x,y at each touch, over the page.
+void ui_touch_test(bool on);
+void ui_touch_test_mark(int x, int y);  // a press going down at x,y
+bool ui_touch_test_on();

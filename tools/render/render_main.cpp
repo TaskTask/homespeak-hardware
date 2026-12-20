@@ -20,6 +20,7 @@
 //   @pair-search <server>|<ip>  looking for (or connecting to) Homespeak;  @pair-code <code>|<pin>|<server>
 //   the pairing code and pin;  @pair-problem <title>|<detail>|<button>  a pairing problem with its button
 //   @offline  the offline page over the current page (no MQTT to fall back to)
+//   @touch-test [x,y ...]  the touch test (POST /touch-test) with those touches;  @touch-test-off
 //   @density comfortable|compact  the list pages' density;  @home classic|split  the home page's layout
 //                           (Homespeak's screen settings, protocol 2 screen keys 5 and 6; core/screen.h)
 // Every shot is checked for text that does not show in full (lint.h); --strict makes any such problem fail.
@@ -233,6 +234,20 @@ bool run_line(Run& r, const std::string& line, int depth) {
     if (!theme_select(line.substr(7).c_str())) std::fprintf(stderr, "%s: no such theme\n", line.c_str());
     ui::request_rebuild();
     ui_render_now(g_ms);
+    step(5);
+    return true;
+  }
+  if (line == "@touch-test-off") {
+    ui_touch_test(false);
+    step(5);
+    return true;
+  }
+  if (line.rfind("@touch-test", 0) == 0) {  // the touch test over the page, with a mark at each "x,y"
+    ui_touch_test(true);
+    int x = 0, y = 0, used = 0;
+    for (const char* p = line.c_str() + 11; std::sscanf(p, " %d,%d%n", &x, &y, &used) == 2; p += used) {
+      ui_touch_test_mark(x, y);
+    }
     step(5);
     return true;
   }

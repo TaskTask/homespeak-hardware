@@ -202,7 +202,9 @@ written from documents and not yet seen on hardware:
    floor, lower `kPwmDimmest` in `src/core/backlight_map.h`; if the floor is too bright, raise it (≤ 255).
    Check for audible whine at mid levels (none expected).
 4. **Touch:** taps land where touched in all four corners (`GET /touch` lists raw → mapped points), and the
-   header dead band still feels right at 1024×600.
+   header dead band still feels right at 1024×600. `POST /touch-test?s=600` (admin) puts the touch test on the
+   screen for 10 minutes: a grey ring in each corner turns green when tapped, and every tap leaves a red dot with
+   its x,y (taps do nothing else meanwhile; `s=0` ends it).
 5. **Light sensor:** lux readings in the HA sensor track the room; dark-room off and tap-to-wake work as on the
    4.3"; no `[lux] ... not answering` after a day.
 6. **Pages at 1024×600:** home clock, Lights, Windows (cover columns), Climate, Bathroom, light popup with the
@@ -292,7 +294,7 @@ of this build (WebSockets client and the voice overlay; the wall screen has no m
    and 0x18 on a v3.0), `[touch] GT911 address ...` and a GT911 resolution of 800x480, and `[mem] display up`.
 2. Picture: colours right (no red/blue swap), not shifted, no flicker or drift after an hour (the timings are
    marina's, proven on this board).
-3. Touch: taps land where touched in all four corners (`GET /touch`).
+3. Touch: taps land where touched in all four corners (`POST /touch-test`, then `GET /touch`).
 4. Backlight: on at boot; `POST /dark?s=30` turns it off and a tap wakes it.
 5. Setup: the Wi-Fi portal screen (QR code fits), then the "Finish setup" page; BOOT held just after power-on
    erases the settings (the screen stays dark while it is held, as on the 7B).
