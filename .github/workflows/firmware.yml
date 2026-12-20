@@ -1,0 +1,104 @@
+# The firmware for every board, built on GitHub-hosted runners; on main, published as a GitHub Release with a signed
+# manifest (scripts/fw_release.py). Homespeak polls these releases and shows on its Devices page which screens run
+# older firmware (TaskTask/homespeak docs/plans/firmware-updates.md). Nothing here installs anything on a screen.
+name: Firmware
+on:
+  push:
+    branches: [main]
+    paths: ["src/**", "include/**", "assets/**", "certs/**", "partitions_*.csv", "platformio.ini", "sdkconfig*",
+            "scripts/git_version.py", "scripts/fw_release.py", ".github/workflows/firmware.yml"]
+  pull_request:
+    paths: ["src/**", "include/**", "assets/**", "certs/**", "partitions_*.csv", "platformio.ini", "sdkconfig*",
+            "scripts/git_version.py", "scripts/fw_release.py", ".github/workflows/firmware.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {env: nightstand, board: sunton-4.3, variant: std}
+          - {env: nightstand-p2only, board: sunton-4.3, variant: p2only}
+          - {env: nightstand-7b, board: waveshare-7b, variant: std}
+          - {env: nightstand-7b-p2only, board: waveshare-7b, variant: p2only}
+          - {env: crowpanel-7, board: crowpanel-7, variant: std}
+          - {env: crowpanel-7-p2only, board: crowpanel-7, variant: p2only}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}      # git describe (scripts/git_version.py) needs the history and tags
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install platformio
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ matrix.env }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: pio-${{ matrix.env }}-
+      - run: pio run -e ${{ matrix.env }}
+      # The image and what it is: the version is the one the screen reports as `fw` (scripts/git_version.py),
+      # checked to be in the image and not a -dirty build.
+      - name: Collect the image
+        run: |
+          v="$(git describe --tags --long --always)"
+          case "${{ matrix.env }}" in *-p2only) v="$v+p2only" ;; esac
+          bin=".pio/build/${{ matrix.env }}/firmware.bin"
+          grep -qaF "$v" "$bin" || { echo "the image does not say version $v"; exit 1; }
+          if grep -qaF "${v%+p2only}-dirty" "$bin"; then echo "a -dirty build"; exit 1; fi
+          mkdir -p out
+          name="${{ matrix.board }}-${{ matrix.variant }}.bin"
+          cp "$bin" "out/$name"
+          printf '{"board": "%s", "variant": "%s", "version": "%s"}\n' "${{ matrix.board }}" "${{ matrix.variant }}" "$v" \
+            > "out/$name.json"
+          ls -l out; cat "out/$name.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fw-${{ matrix.env }}
+          path: out/
+          if-no-files-found: error
+
+  # Signed manifest for every image; on main also published (old firmware releases beyond the newest 10 are deleted
+  # with their tags). The key is only the FIRMWARE_SIGNING_KEY secret; a pull request from a fork has none and skips.
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency: {group: firmware-release, cancel-in-progress: false}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fw-*
+          merge-multiple: true
+          path: release
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install "cryptography>=42"
+      - name: Manifest, signed
+        env:
+          FIRMWARE_SIGNING_KEY: ${{ secrets.FIRMWARE_SIGNING_KEY }}
+        run: |
+          if [ -z "$FIRMWARE_SIGNING_KEY" ]; then echo "no signing key here (a fork): skipped"; exit 0; fi
+          python scripts/fw_release.py release --source "$GITHUB_REPOSITORY" --channel main \
+            --build "$GITHUB_RUN_NUMBER" --commit "$GITHUB_SHA"
+          cat release/manifest.json
+      - name: Publish
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="firmware-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --latest=false \
+            --title "Firmware ${GITHUB_SHA::7} (build $GITHUB_RUN_NUMBER)" \
+            --notes "Built by CI from ${GITHUB_SHA}. Homespeak reads manifest.json (signed: manifest.json.sig)." \
+            release/manifest.json release/manifest.json.sig release/*.bin
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | startswith("firmware-"))] | sort_by(.createdAt) | reverse | .[10:] | .[].tagName' |
+            while read -r old; do gh release delete "$old" --yes --cleanup-tag; done
