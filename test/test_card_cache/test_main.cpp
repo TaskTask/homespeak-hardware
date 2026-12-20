@@ -8,10 +8,12 @@
 #include <string>
 #include <vector>
 
+#include "board/sd_card.h"
 #include "core/card_cache.h"
 #include "core/cbor.h"
 #include "core/p2.h"
 #include "core/page_model.h"
+#include "core/screen.h"
 #include "core/sha256.h"
 
 void setUp() {}
@@ -337,6 +339,22 @@ Sent last_sent() {
   return out;
 }
 
+// Which boards say `cache` in hello: the Sunton 4.3" (SPI) and the Waveshare 7B (1-bit SDMMC, DAT3 on the IO
+// expander) have a slot; the CrowPanel 7.0 has none. Run in native-tests (the 4.3") and native-tests-7b.
+void test_boards_with_a_card_slot() {
+#if defined(NS_BOARD_CROWPANEL_7)
+  TEST_ASSERT_FALSE(kHasSdCard);
+#else
+  TEST_ASSERT_TRUE(kHasSdCard);
+#endif
+#if defined(NS_BOARD_WAVESHARE_7B)
+  TEST_ASSERT_EQUAL(1024, kDisplayWidth);  // the 7B asks for its cache frames at its own size
+#endif
+}
+
+// The read buffer holds the largest item the cache takes; the board allocates exactly this once, in PSRAM.
+void test_read_buffer_is_256_kb() { TEST_ASSERT_EQUAL_UINT32(256u * 1024u, CardCache::kMaxItemBytes); }
+
 }  // namespace
 
 void test_hello_and_state_without_a_card() {
@@ -533,5 +551,7 @@ int main(int, char**) {
   RUN_TEST(test_acks_held_while_busy);
   RUN_TEST(test_key_kept_per_link);
   RUN_TEST(test_card_detached_mid_item_is_reported);
+  RUN_TEST(test_boards_with_a_card_slot);
+  RUN_TEST(test_read_buffer_is_256_kb);
   return UNITY_END();
 }

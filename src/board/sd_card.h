@@ -1,9 +1,13 @@
 // Copyright (c) 2026 TaskTask LLC
 // SPDX-License-Identifier: MIT
 #pragma once
-// The SD card under the photo cache (core/card_cache.h, docs/plans/2026-12-18-sd-cache.md). Sunton 4.3" only: its
-// TF slot is SPI on GPIO 10 CS, 11 MOSI, 12 SCK, 13 MISO, free of the panel, touch and light sensor. (The 7B's slot
-// has its CS on the IO expander, and the CrowPanel 7.0 has none: neither has the cache yet.)
+// The SD card under the photo cache (core/card_cache.h, docs/plans/2026-12-18-sd-cache.md), on two boards:
+// - Sunton 4.3": SPI on GPIO 10 CS, 11 MOSI, 12 SCK, 13 MISO, free of the panel, touch and light sensor.
+// - Waveshare 7B: 1-bit SDMMC on GPIO 12 CLK, 11 CMD, 13 D0, as Waveshare's own SD demo (07_SD) drives it. The card's
+//   DAT3/CS pin is the IO expander's EXIO4, which stays high from io_expander_begin() on (a card that sees DAT3 high
+//   at its first command answers in SD mode). GPIO 10 is the panel's B7 line on this board, so SPI with a GPIO CS is
+//   not possible, and SD mode needs no chip select at all: nothing here touches the I2C bus or the expander.
+// The CrowPanel 7.0 has no slot.
 //
 // Mounting runs in its own low-priority task, never in setup() or the main loop, so a missing, slow or broken card
 // can't hold up boot, the panel or the link, and nothing about the card can restart the board. A card that is not
@@ -15,7 +19,7 @@
 
 #include "core/card_cache.h"
 
-#if !defined(NS_BOARD_WAVESHARE_7B) && !defined(NS_BOARD_CROWPANEL_7)
+#if !defined(NS_BOARD_CROWPANEL_7)
 inline constexpr bool kHasSdCard = true;
 #else
 inline constexpr bool kHasSdCard = false;

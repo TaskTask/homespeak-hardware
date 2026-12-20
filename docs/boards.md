@@ -30,7 +30,7 @@ MQTT, so rollback ([ota-rollback.md](ota-rollback.md)) would keep it. Firmware f
 image, so check the first update to it by hand. The boot log names the board
 (`[boot] nightstand-screen <version> (waveshare-7b) ...`).
 
-## Sunton ESP32-8048S043C: the SD card slot
+## The SD card slot (Sunton 4.3" and Waveshare 7B)
 
 The 4.3" has a microSD slot wired for SPI: **CS GPIO 10, MOSI 11, SCK 12, MISO 13**, free of the panel, touch,
 light sensor and backlight. 10, 11 and 13 carry the slot's pull-ups; 12 floats. The protocol 2 firmware uses it for
@@ -39,8 +39,17 @@ the photo cache (`src/board/sd_card.*`, `core/card_cache.*`, [plan](plans/2026-1
 2 min, 10 min and then every 10 min, never formatted. Photos live under `/nscache/photos/`, sealed, named by id.
 A card that stops answering may need the board unplugged: an EN reset (USB flashing) does not cut the card's power.
 `tools/sd_probe` (read-only) and `tools/sd_format` (one-off FAT32, only a card that does not mount) are the bench
-tools; flash either to app0 over USB and flash the firmware back. The 7B's slot has its CS on the IO expander and
-the CrowPanel 7.0 has none: neither uses a card yet.
+tools; flash either to app0 over USB and flash the firmware back (both are 4.3"-only: SPI with CS on GPIO 10).
+
+The **7B** uses its slot for the same cache, through **1-bit SDMMC: CLK GPIO 12, CMD 11, D0 13**, with the card's
+DAT3/CS pin on the IO expander's **EXIO4, held high** from boot (as Waveshare's own `07_SD` demo does it). A card that
+sees DAT3 high at its first command answers in SD mode, so no chip select is driven per transaction and the SD
+task never touches the I2C bus or the expander bits beside it (backlight, LCD reset, touch reset, USB select, LCD
+power). SPI was not an option: GPIO 10 is the panel's B7 line on this board. Same FAT32 rule, mount task, retries,
+folder and 20 MHz clock (`SDMMC_HOST_DEFAULT`, internal pull-ups on CMD and D0); the task's stack is 6 KB here. It
+mounts only once the expander has answered at boot. The 256 KB read buffer comes from PSRAM on the first photo
+from the card: on 2026-12-20 the 7B (p2only, f645c18) had 2.61 MB of PSRAM free, about 2.35 MB with it.
+The CrowPanel 7.0 has no slot.
 
 ## Waveshare ESP32-S3-Touch-LCD-7B
 
@@ -62,9 +71,10 @@ Sources (all Waveshare's own):
 | RGB pins | DE 5, PCLK 7, VSYNC 3, HSYNC 46; B3–B7 14 38 18 17 10; G2–G7 39 0 45 48 47 21; R3–R7 1 2 42 41 40 | `src/board/display.cpp` |
 | I2C | one bus, SDA GPIO 8 / SCL GPIO 9, 400 kHz: touch, IO expander, light sensor | `src/main.cpp` |
 | Touch | GT911 at 0x5D, INT GPIO 4, reset on expander EXIO1 | `src/board/touch_gt911.cpp` |
-| IO expander | Waveshare "IO EXTENSION" chip at 0x24: EXIO1 touch reset, EXIO2 backlight enable, EXIO3 LCD reset, EXIO4 SD CS, EXIO5 USB/CAN select (kept low: USB), EXIO6 LCD power; register 0x05 is the backlight PWM | `src/board/io_expander.*` |
+| IO expander | Waveshare "IO EXTENSION" chip at 0x24: EXIO1 touch reset, EXIO2 backlight enable, EXIO3 LCD reset, EXIO4 SD DAT3/CS (kept high: SD mode), EXIO5 USB/CAN select (kept low: USB), EXIO6 LCD power; register 0x05 is the backlight PWM | `src/board/io_expander.*` |
 | Backlight | see below | `src/board/backlight.cpp`, `src/core/backlight_map.h` |
 | BOOT button | GPIO 0, which is also the panel's G3 data line | `src/main.cpp` |
+| microSD | 1-bit SDMMC, CLK 12 / CMD 11 / D0 13, DAT3 on EXIO4 (see [the SD card slot](#the-sd-card-slot-sunton-43-and-waveshare-7b)) | `src/board/sd_card.*` |
 
 ### Backlight: adjustable, 8-bit, inverted
 

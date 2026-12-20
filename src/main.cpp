@@ -103,7 +103,7 @@ uint32_t g_frames = 0;
 VoiceState g_voice;
 // Screen protocol 2 on the voice link (core/p2.h), when the voice link is configured. In PSRAM, with its buffers.
 P2Session* g_p2 = nullptr;
-// The SD card photo cache (board/sd_card.h): the Sunton 4.3" only, and only with protocol 2.
+// The SD card photo cache (board/sd_card.h): the Sunton 4.3" and the Waveshare 7B, and only with protocol 2.
 CardCache g_card_cache;
 uint8_t* g_card_buf = nullptr;  // CardCache::kMaxItemBytes in PSRAM, on the first photo from the card
 struct CardFrame {

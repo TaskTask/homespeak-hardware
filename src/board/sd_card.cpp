@@ -4,6 +4,7 @@
 
 #include <Arduino.h>
 #include <dirent.h>
+#include <driver/sdmmc_host.h>
 #include <driver/sdspi_host.h>
 #include <driver/spi_common.h>
 #include <esp_vfs_fat.h>
@@ -16,9 +17,17 @@
 #include <cstdio>
 #include <string>
 
+#if defined(NS_BOARD_WAVESHARE_7B)
+#include "board/io_expander.h"
+#endif
+
 namespace {
 
+#if defined(NS_BOARD_WAVESHARE_7B)
+constexpr int kClk = 12, kCmd = 11, kD0 = 13;  // SDMMC 1-bit; DAT3/CS is EXIO4, held high
+#else
 constexpr int kCs = 10, kMosi = 11, kSck = 12, kMiso = 13;
+#endif
 constexpr const char* kMount = "/sd";
 constexpr const char* kDir = "/sd/nscache/photos";
 constexpr uint32_t kRetryMs[] = {30000, 120000, 600000};  // then the last, again and again
@@ -29,7 +38,9 @@ std::atomic<uint8_t> g_result{kIdle};
 std::atomic<bool> g_mounted{false};
 TaskHandle_t g_task = nullptr;
 sdmmc_card_t* g_card = nullptr;
-bool g_bus = false;
+#if !defined(NS_BOARD_WAVESHARE_7B)
+bool g_bus = false;  // the SPI bus, set up once
+#endif
 const char* g_state = "not tried";
 
 std::string path(const std::string& name) { return std::string(kDir) + "/" + name; }
@@ -77,6 +88,23 @@ class VfsFolder : public CacheFs {
 };
 VfsFolder g_folder;
 
+#if defined(NS_BOARD_WAVESHARE_7B)
+// SD mode through the S3's SDMMC host (slot 1, routed through the GPIO matrix). The host is set up by the mount and
+// torn down by the unmount, so a retry starts it afresh.
+esp_err_t mount(const esp_vfs_fat_sdmmc_mount_config_t& cfg) {
+  if (!io_expander_present()) return ESP_ERR_INVALID_STATE;  // DAT3 may not be high: the card could pick SPI mode
+  sdmmc_host_t host = SDMMC_HOST_DEFAULT();  // 20 MHz, the 4.3"'s SPI clock
+  host.slot = SDMMC_HOST_SLOT_1;
+  host.flags = SDMMC_HOST_FLAG_1BIT;
+  sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
+  slot.width = 1;
+  slot.clk = static_cast<gpio_num_t>(kClk);
+  slot.cmd = static_cast<gpio_num_t>(kCmd);
+  slot.d0 = static_cast<gpio_num_t>(kD0);
+  slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;  // as Arduino's SD_MMC, which Waveshare's demo uses
+  return esp_vfs_fat_sdmmc_mount(kMount, &host, &slot, &cfg, &g_card);
+}
+#else
 bool bus_up() {
   if (g_bus) return true;
   spi_bus_config_t bus = {};
@@ -90,18 +118,23 @@ bool bus_up() {
   return g_bus;
 }
 
-uint8_t try_mount() {
-  if (!bus_up()) return kNoCard;
+esp_err_t mount(const esp_vfs_fat_sdmmc_mount_config_t& cfg) {
+  if (!bus_up()) return ESP_ERR_INVALID_STATE;
   sdmmc_host_t host = SDSPI_HOST_DEFAULT();
   host.slot = SPI2_HOST;
   sdspi_device_config_t dev = SDSPI_DEVICE_CONFIG_DEFAULT();
   dev.gpio_cs = static_cast<gpio_num_t>(kCs);
   dev.host_id = SPI2_HOST;
+  return esp_vfs_fat_sdspi_mount(kMount, &host, &dev, &cfg, &g_card);
+}
+#endif
+
+uint8_t try_mount() {
   esp_vfs_fat_sdmmc_mount_config_t cfg = {};
   cfg.format_if_mount_failed = false;  // never: Ryan's rule
   cfg.max_files = 2;
   cfg.allocation_unit_size = 32 * 1024;
-  const esp_err_t e = esp_vfs_fat_sdspi_mount(kMount, &host, &dev, &cfg, &g_card);
+  const esp_err_t e = mount(cfg);
   if (e == ESP_FAIL) return kNoFs;  // the card answered, but holds no FAT filesystem
   if (e != ESP_OK) return kNoCard;
   mkdir("/sd/nscache", 0755);
@@ -139,7 +172,13 @@ void task(void*) {
 void sd_card_begin() {
   if (!kHasSdCard || g_task != nullptr) return;
   // Core 0, below the main loop and Wi-Fi: a card that takes its time only delays itself.
-  xTaskCreatePinnedToCore(task, "sdcard", 4096, nullptr, 1, &g_task, 0);
+  // The 7B's SDMMC card init runs deeper than sdspi's: 6 KB there, from the internal heap's ~100 KB free.
+#if defined(NS_BOARD_WAVESHARE_7B)
+  constexpr uint32_t kStack = 6144;
+#else
+  constexpr uint32_t kStack = 4096;
+#endif
+  xTaskCreatePinnedToCore(task, "sdcard", kStack, nullptr, 1, &g_task, 0);
 }
 
 bool sd_card_loop(CardCache* cache) {
