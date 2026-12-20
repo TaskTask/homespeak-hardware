@@ -6,6 +6,8 @@ CI runs it after the firmware builds: each image sits in DIR beside a sidecar `<
 sha256 from the files themselves) and `DIR/manifest.json.sig` (base64 Ed25519 signature of the manifest's bytes),
 signing with the PEM key in $FIRMWARE_SIGNING_KEY, then checks the signature against the release key Homespeak
 trusts, so a wrong secret fails the build here rather than on every Homespeak. The key never touches the disk.
+Pull requests pass --test-key instead: the same checks with a throwaway key, so unreviewed code never sees the
+real one.
 
     python scripts/fw_release.py DIR --source rgregg/nightstand-screen --channel main --build 12 --commit <sha>
 
@@ -23,7 +25,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
-from cryptography.hazmat.primitives.serialization import load_pem_private_key
+from cryptography.hazmat.primitives.serialization import (Encoding, NoEncryption, PrivateFormat,
+                                                          load_pem_private_key)
 
 # The release key's public half (raw, base64). Homespeak trusts the same one (src/homespeak/core/firmware.py).
 RELEASE_KEY = "kqRKiBMxXEjGFAt0MQU/hrrvJYFEv8IgKfnEjv2IaUU="
@@ -80,14 +83,22 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--channel", default="main")
     ap.add_argument("--build", type=int, required=True, help="orders releases (the workflow run number)")
     ap.add_argument("--commit", required=True)
+    ap.add_argument("--test-key", action="store_true",
+                    help="sign with a throwaway key made here (pull requests: the real key is only used on main)")
     a = ap.parse_args(argv)
-    pem = os.environ.get("FIRMWARE_SIGNING_KEY", "")
-    if not pem.strip():
-        raise SystemExit("FIRMWARE_SIGNING_KEY is not set")
+    if a.test_key:
+        throwaway = Ed25519PrivateKey.generate()
+        pem = throwaway.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()).decode()
+        trusted = throwaway.public_key()
+    else:
+        pem = os.environ.get("FIRMWARE_SIGNING_KEY", "")
+        if not pem.strip():
+            raise SystemExit("FIRMWARE_SIGNING_KEY is not set")
+        trusted = Ed25519PublicKey.from_public_bytes(base64.b64decode(RELEASE_KEY))
     manifest = build_manifest(a.dir, a.source, a.channel, a.build, a.commit)
     data = (json.dumps(manifest, indent=1, sort_keys=True) + "\n").encode()
     sig = sign(data, pem)
-    Ed25519PublicKey.from_public_bytes(base64.b64decode(RELEASE_KEY)).verify(sig, data)   # raises on a wrong key
+    trusted.verify(sig, data)   # raises on a wrong key
     (a.dir / "manifest.json").write_bytes(data)
     (a.dir / "manifest.json.sig").write_text(base64.b64encode(sig).decode() + "\n")
     for im in manifest["images"]:
