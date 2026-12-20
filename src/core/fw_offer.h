@@ -20,6 +20,9 @@ struct FwOffer {
   std::string path;      // /v1/firmware/<id>.bin on the link's own host and port
   uint32_t size = 0;
   uint8_t sha256[32] = {};
+  // The release's CI run number (the manifest's `build`), signed with it. The screen refuses a
+  // build at or below the last one it wrote, so an older signed release can't be replayed to downgrade it.
+  uint32_t build = 0;
 };
 
 struct FwCheck {

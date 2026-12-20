@@ -78,6 +78,8 @@ constexpr const char* kNvsTrialSlot = "tslot";
 constexpr const char* kNvsTrialFw = "tfw";
 constexpr const char* kNvsTrialBoots = "tboots";
 constexpr const char* kNvsAppRolledBack = "applrb";
+// The highest release build (core/fw_offer.h FwOffer::build) written from a Homespeak offer: older ones are refused.
+constexpr const char* kNvsBuildFloor = "bfloor";
 bool s_app_trial = false;  // this boot is an app-level trial: the rollback is ours, not the bootloader's
 
 const char* my_board() { return kNsBoardMarker + 8; }  // past "NSBOARD="; ends at the ';'
@@ -549,6 +551,21 @@ int s_pull_pct_sent = -1;
 Sha256 s_pull_sha;
 uint32_t s_pull_restart_at = 0;
 
+uint32_t pull_build_floor() {
+  Preferences nvs;
+  if (!nvs.begin(kNvsNs, true)) return 0;
+  const uint32_t floor = nvs.getUInt(kNvsBuildFloor, 0);
+  nvs.end();
+  return floor;
+}
+
+void pull_build_floor_set(uint32_t build) {
+  Preferences nvs;
+  if (!nvs.begin(kNvsNs, false)) return;
+  nvs.putUInt(kNvsBuildFloor, build);
+  nvs.end();
+}
+
 void pull_fail(const std::string& why) {
   if (s_pull_error.empty()) s_pull_error = why;
   s_pull_stop = true;
@@ -637,12 +654,13 @@ void pull_task(void*) {
           }
           heard = millis();
           PullChunk ch{buf, static_cast<size_t>(n)};
-          while (xQueueSend(s_pull_q, &ch, pdMS_TO_TICKS(200)) != pdTRUE) {
+          bool sent = false;
+          while (!(sent = xQueueSend(s_pull_q, &ch, pdMS_TO_TICKS(200)) == pdTRUE)) {
             if (s_pull_stop) break;
           }
-          if (s_pull_stop) {
-            heap_caps_free(buf);
-            continue;  // reported as cancelled at the top
+          if (!sent) {
+            heap_caps_free(buf);  // never queued; a queued chunk is the loop task's to free
+            continue;             // reported as cancelled at the top
           }
           got += static_cast<uint32_t>(n);
         }
@@ -731,6 +749,7 @@ bool ota_pull_message(std::string_view m, bool busy) {
     else if (s_rollback_armed) c.error = "the running image isn't confirmed yet";
     else if (s_in_progress) c.error = "an upload is under way";
     else if (busy) c.error = "busy (a voice turn or the doorbell)";
+    else if (c.offer.build <= pull_build_floor()) c.error = "an older (or the same) release than the last one written";
     else if (!voice_fetch_target(&s_pull_target)) c.error = "the link isn't pinned https";
     if (!c.error.empty()) c.ok = false;
   }
@@ -802,6 +821,8 @@ void ota_pull_loop(bool busy) {
   }
   s_pull_began = false;
   note_trial_from_upload();
+  // A rollback from this image doesn't lower the floor: an older signed release is never offered back in.
+  pull_build_floor_set(s_pull.build);
   pull_send_result(true, "");
   s_pulling = false;
   s_pull_task = PullTask::Idle;

@@ -29,6 +29,7 @@ void test_good_offer() {
   TEST_ASSERT_EQUAL_STRING("v1.2-3-gabc", c.offer.version.c_str());
   TEST_ASSERT_EQUAL_STRING("/v1/firmware/offer-0123456789abcdef.bin", c.offer.path.c_str());
   TEST_ASSERT_EQUAL_UINT32(kImageSize, c.offer.size);
+  TEST_ASSERT_EQUAL_UINT32(7, c.offer.build);
   uint8_t sha[32];
   TEST_ASSERT_TRUE(fw_hex32(kImageSha, sha));
   TEST_ASSERT_EQUAL_MEMORY(sha, c.offer.sha256, 32);
@@ -40,6 +41,7 @@ void test_refusals() {
   TEST_ASSERT_FALSE(check(kWrongSize).ok);
   TEST_ASSERT_FALSE(check(kWrongVersion).ok);
   TEST_ASSERT_FALSE(check(kBadPath).ok);
+  TEST_ASSERT_FALSE(check(kNoBuild).ok);
   // The release key doesn't accept what the test key signed.
   TEST_ASSERT_FALSE(fw_check_offer(kGood, "sunton-4.3", "std", 1 << 20).ok);
   // Another board, another variant, an image that doesn't fit.

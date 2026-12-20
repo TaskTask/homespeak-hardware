@@ -23,7 +23,7 @@ def manifest() -> bytes:
         {"board": "crowpanel-7", "variant": "p2only", "version": "v1.2-3-gabc+p2only", "file": "b.bin",
          "size": 2000, "sha256": "ab" * 32, "app_rollback": True},
     ]
-    return json.dumps({"schema": 1, "source": "test", "channel": "main", "build": "7-1", "commit": "abc",
+    return json.dumps({"schema": 1, "source": "test", "channel": "main", "build": 7, "commit": "abc",
                        "built_at": "2026-12-20T00:00:00Z", "images": images}).encode()
 
 
@@ -51,6 +51,7 @@ def main() -> None:
         "kWrongSize": offer(m, size=len(IMAGE) + 1),
         "kWrongVersion": offer(m, version="v9"),
         "kBadPath": offer(m, path="/v1/firmware/../x.bin"),
+        "kNoBuild": offer(m.replace(b'"build": 7', b'"build": "7"')),
     }
     out = ["// Copyright (c) 2026 TaskTask LLC", "// SPDX-License-Identifier: MIT",
            "// Written by tools/fw_offer_fixture.py; a test key, not the release key.", "#pragma once",

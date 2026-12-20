@@ -152,6 +152,9 @@ FwCheck fw_check_offer(std::string_view json, std::string_view my_board, std::st
   }
   if (!fw_hex32(hex, c.offer.sha256)) return refuse(c, "bad sha256");
   if (size == 0 || size > max_size) return refuse(c, "the image doesn't fit the free slot");
+  // The CI run number, a JSON integer (scripts/fw_release.py --build).
+  c.offer.build = m["build"].is<uint32_t>() ? m["build"].as<uint32_t>() : 0;
+  if (c.offer.build == 0) return refuse(c, "the manifest has no build number");
   c.offer.version = version;
   c.offer.size = size;
   c.ok = true;
