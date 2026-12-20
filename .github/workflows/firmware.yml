@@ -34,12 +34,14 @@ jobs:
         with: {fetch-depth: 0}      # git describe (scripts/git_version.py) needs the history and tags
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
-      - run: pip install platformio
+      # 6.1.19, as the boards are built locally: 6.2.0 takes SCons 4.11, which lacks the Tool.FortranCommon the
+      # pioarduino HybridCompile build still imports.
+      - run: pip install platformio==6.1.19
       - uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: pio-${{ matrix.env }}-${{ hashFiles('platformio.ini') }}
-          restore-keys: pio-${{ matrix.env }}-
+          key: pio-6.1.19-${{ matrix.env }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: pio-6.1.19-${{ matrix.env }}-
       - run: pio run -e ${{ matrix.env }}
       # The image and what it is: the version is the one the screen reports as `fw` (scripts/git_version.py),
       # checked to be in the image and not a -dirty build.
