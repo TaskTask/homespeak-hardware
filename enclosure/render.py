@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Render an STL-like CadQuery part to PNG views with matplotlib (no GUI)."""
 import sys
 import matplotlib

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #include "ui/theme.h"
 
 #include <cstring>
@@ -45,7 +47,7 @@ namespace {
 
 // clang-format off
 const ThemeSpec kThemes[] = {
-    // Homespeak: the icon's amber house and deep teal tile (rgregg/homespeak style.css, dark scheme).
+    // Homespeak: the icon's amber house and deep teal tile (TaskTask/homespeak style.css, dark scheme).
     {"homespeak",
      0xF7C873, 0x123847,
      0xEEF3F4, 0xA3B4B9, 0x667A80,
@@ -227,7 +229,7 @@ void ui_pressable(lv_obj_t* obj) {
 
 namespace {
 
-// brand/homespeak.svg in rgregg/homespeak, on its 64-unit grid: a rounded tile with a vertical gradient, a house
+// brand/homespeak.svg in TaskTask/homespeak, on its 64-unit grid: a rounded tile with a vertical gradient, a house
 // (fill and a 3-unit round-joined stroke) and three level bars for its door.
 int32_t u(int px, int v10) { return (px * v10 + 320) / 640; }  // v10: tenths of a grid unit
 

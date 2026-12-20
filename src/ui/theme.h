@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // The design system: colour, type, spacing, radius and motion tokens, the fonts, and the Homespeak mark.
 // Every page and every board draws with these, so a look is changed here and nowhere else (docs/design-system.md).

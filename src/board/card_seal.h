@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // Opens a photo Homespeak sealed for this screen's card (docs/plans/2026-12-18-sd-cache.md, section 5): AES-256-GCM
 // with the key Homespeak sends on each link up (cacheKey, RAM only). The layout, written by Homespeak's

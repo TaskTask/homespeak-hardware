@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Capture golden CustomSend fixtures from a running NSPanel Lovelace UI add-on.
 
 The script plays the panel: it publishes events to tele/<panel>/RESULT and records

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // Draws pages with the firmware's own UI code on the desktop and saves them as images, for docs and
 // review without a board (env native-render; tools/render/README.md).
 //

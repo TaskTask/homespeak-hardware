@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 # Builds docs/slab-7b/slab-7b-measure.html from docs/slab-7b-measure.md (then print it to PDF with headless Chrome).
 import re, html, sys
 root = sys.argv[1]

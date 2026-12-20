@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #include <Arduino.h>
 #include <Wire.h>
 #include <esp_heap_caps.h>

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #include "core/icons.h"
 
 uint32_t icon_to_mdi(uint32_t nspanel_cp) { return nspanel_cp + 0xF0001u - 0xE000u; }

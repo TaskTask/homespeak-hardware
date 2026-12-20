@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #include "board/crash_note.h"
 
 #include <esp_attr.h>

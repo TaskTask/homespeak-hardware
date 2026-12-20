@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #include "core/net_watchdog.h"
 
 NetWatchdog::Action NetWatchdog::update(bool online, uint32_t now_ms) {

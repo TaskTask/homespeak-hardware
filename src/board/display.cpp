@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // RGB panel + LVGL 9 bring-up, ported from esp32-wireless-thermostat's
 // init_display_and_lvgl() (same Sunton ESP32-8048S043C board). The Waveshare ESP32-S3-Touch-LCD-7B
 // panel (1024x600, ST7262) uses the same code with its own pins and timings (panel_config() below).

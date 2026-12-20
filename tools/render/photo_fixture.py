@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Writes test/fixtures/photo.jpg: a made-up landscape for the photo page's snapshot (tools/render/pages.txt).
 
 An 800x480 baseline JPEG with the dark band along the bottom, as Homespeak sends a photo to the 800x480 boards.

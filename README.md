@@ -1,4 +1,9 @@
-# nightstand-screen
+# homespeak-hardware
+
+The screens' firmware, their enclosures and docs, part of [Homespeak](https://github.com/TaskTask/homespeak).
+This repo was `rgregg/nightstand-screen` until 2026-12-20; the screens still call themselves
+`nightstand-screen` (in `event,startup` and the boot log) and keep their device IDs.
+
 
 Firmware for an ESP32-S3 touch screen (a Sunton ESP32-8048S043C 4.3" 800x480, a Waveshare
 ESP32-S3-Touch-LCD-7B 7" 1024x600, or an Elecrow CrowPanel 7.0 800x480; see [Supported boards](#supported-boards)) that acts as an
@@ -175,8 +180,8 @@ boot report on `tele/<panel>/boot` says which happened. Details and the test pro
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The board bring-up code (display, touch, backlight, OTA, setup portal) was
-ported from the author's own [esp32-wireless-thermostat](https://github.com/rgregg/esp32-wireless-thermostat).
+MIT, Copyright (c) 2026 TaskTask LLC, see [LICENSE](LICENSE) and [NOTICE](NOTICE). The board bring-up code (display, touch, backlight, OTA, setup portal) was
+ported from the owner's own [esp32-wireless-thermostat](https://github.com/rgregg/esp32-wireless-thermostat).
 
 Bundled fonts, embedded in the firmware:
 
@@ -189,7 +194,7 @@ Bundled fonts, embedded in the firmware:
   ExtraBold by the Nunito Project Authors, SIL Open Font License 1.1, see
   [assets/LICENSE-nunito.txt](assets/LICENSE-nunito.txt) (`tools/brand_font.py`).
 
-The Homespeak mark is the icon of [rgregg/homespeak](https://github.com/rgregg/homespeak) (MIT, same author),
+The Homespeak mark is the icon of [TaskTask/homespeak](https://github.com/TaskTask/homespeak) (MIT, same owner),
 drawn in code (`src/ui/theme.cpp`), not embedded as an image.
 
 Libraries fetched at build time (not vendored): [LVGL](https://github.com/lvgl/lvgl) (MIT) and

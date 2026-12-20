@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // Detail popups: popupLight, popupShutter, popupNotify. The panel opens the first two
 // itself (pageOpenDetail); the add-on fills them with entityUpdateDetail.
 #include <cmath>

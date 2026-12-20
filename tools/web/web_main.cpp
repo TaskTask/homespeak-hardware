@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // The firmware's UI in a browser: src/ui and src/core built with Emscripten, with no display, touch or
 // network (tools/web/README.md). The host page feeds it what the add-on sends on cmnd/<panel>/CustomSend
 // and copies the frame to a canvas. One build per panel geometry (core/screen.h); the board's fonts are

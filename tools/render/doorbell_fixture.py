@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Writes test/fixtures/doorbell.jpg: a made-up porch for the doorbell page's snapshot (tools/render/pages.txt).
 
 An 800x450 baseline JPEG, as the add-on sends a 16:9 camera to an 800x480 panel. Drawn, not photographed, so

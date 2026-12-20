@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // The browser build drawing tools/render/pages.txt headless in Node, for tools/render/snapshots.py --web:
 // the same pages through the same directives as the desktop render program, so the snapshots check that
 // the build the editor uses draws what the firmware draws.

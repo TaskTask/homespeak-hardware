@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """The parts family (family.py, joint.py, docs/parts-family.md): every display enclosure sits on every plinth through
 joint J1, the joint is the same on each plinth, the printed parts did not change, and the new joint features (slot
 lead-in, base access holes) are where they should be."""

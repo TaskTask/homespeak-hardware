@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """The full plinth (plinth_flex.py): every part of the reSpeaker Flex Linear-4, the speaker and the rest fit in the
 body without touching it (except where they are meant to: pins, bosses, the speaker's clamp, the keepers' press on
 the strip), the strip can slide in, and plinth.py is back to the plain plinth after flex()."""

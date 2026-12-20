@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // Layout maths for cardData (the lab wall screen's data pages). Unlike the entity pages these use the
 // whole panel, in px designed for 800x480 and scaled with P() (core/screen.h). Portable, so tested

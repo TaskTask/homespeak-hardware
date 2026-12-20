@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Draw every page type for every board with the firmware's UI code and compare with test/snapshots.
 
     python3 tools/render/snapshots.py            # check: fails on a changed page or a new lint problem

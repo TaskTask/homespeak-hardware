@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Voice plinth: the two-piece plinth (plinth.py) grown to hold a Seeed ReSpeaker Lite (XIAO ESP32-S3 on its back)
 and Seeed's enclosed 4 ohm speaker, so the screen can be a Home Assistant voice satellite. Part dimensions and their
 sources are in respeaker.py. Desk frame as in plinth.py (X right seen from the front, Y back, Z up).

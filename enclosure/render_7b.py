@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Render the 7-inch slab's images (docs/slab-7b/img) from its STLs.
 
 Shaded pyvista renders of the print STLs (moved back from print orientation into place), with the board, tape, leads,

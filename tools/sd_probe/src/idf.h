@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // The card through ESP-IDF's own SPI SD driver, without mounting: its identity, size and speed, then sector 0
 // (partition table) and the first partition's boot sector, to name the filesystem. Read-only: sector reads only.
 // Runs first in each pass, before anything else puts the card in a different state.

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #include "board/pair_link.h"
 
 // Not in a build without pairing (NS_NO_PAIRING, core/panel_config.h kHasPairing): nothing calls it there.

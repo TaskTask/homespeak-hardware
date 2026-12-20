@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // LD_PRELOAD heap accounting: live/peak bytes by size class (< 16384 = internal RAM on the device, >= = PSRAM).
 #define _GNU_SOURCE
 #include <dlfcn.h>

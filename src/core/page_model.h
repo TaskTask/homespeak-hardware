@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // Typed models of what the add-on sends for each page. Field positions come from the
 // add-on (ha_cards.py, panel_cards.py, libs/panel_cmd.py) and the captured fixtures.

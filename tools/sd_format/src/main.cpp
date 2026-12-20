@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // One-off: formats the spare 4.3"'s SD card as FAT32, then mounts it and reports. Run only with Ryan's OK
 // (2026-12-18: the card came with no filesystem this firmware mounts; docs/plans/2026-12-18-sd-cache.md).
 //

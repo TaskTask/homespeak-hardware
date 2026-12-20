@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 # Generates docs/slab-7b/measure-sketch.svg (back view of the 7B, glass down, plus a side sketch). Numbers from
 # enclosure/board7b.py and Waveshare's outline drawing, converted to distances from the glass edges.
 import sys

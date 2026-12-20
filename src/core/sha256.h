@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // SHA-256 (FIPS 180-4), portable, for the card cache's item ids (core/card_cache.h). Small and plain: an item is
 // hashed once when it is written and once when it is read, a few hundred KB a minute at most.

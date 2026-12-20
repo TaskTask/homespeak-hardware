@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // Read-only SD probe. Never writes to the card: it mounts, reports, reads raw sectors, unmounts.
 // Prints no file names (the card may later hold private photos): only counts.
 #include <Arduino.h>

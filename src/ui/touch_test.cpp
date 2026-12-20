@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // The touch test (POST /touch-test): a ring in each corner that turns green when tapped, a dot and its x,y at
 // every touch, and a line of instructions. Drawn on the top layer, over whatever page is shown.
 #include <lvgl.h>

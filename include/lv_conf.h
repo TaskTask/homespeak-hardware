@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // LVGL 9 configuration for the nightstand screen. Anything not set here takes
 // LVGL's default from lv_conf_internal.h.
 #ifndef LV_CONF_H

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // Ported from esp32-wireless-thermostat's init_backlight/apply_backlight (Sunton);
 // the Waveshare 7B path is described in core/backlight_map.h; the CrowPanel 7.0 is on/off.
 #include "board/backlight.h"

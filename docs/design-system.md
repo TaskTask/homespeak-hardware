@@ -17,7 +17,7 @@ Every page for every board is in `test/snapshots/<board>/`, drawn by the firmwar
 
 ## Brand
 
-- **Mark.** The Homespeak icon from `rgregg/homespeak` (`brand/homespeak.svg`, MIT, same author): a house whose
+- **Mark.** The Homespeak icon from `TaskTask/homespeak` (`brand/homespeak.svg`, MIT, same author): a house whose
   door is a voice (three level bars) on a rounded deep-teal tile. The firmware draws it with LVGL shapes
   (`ui_brand_mark(parent, px)`: a gradient rounded rectangle, a triangle and lines for the roof, rounded bars),
   so it is sharp at any size and costs no image in flash and no buffer in RAM.

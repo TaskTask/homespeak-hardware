@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Checks for the 7-inch slab (slab7.py) on the unchanged plinth."""
 import itertools
 import math

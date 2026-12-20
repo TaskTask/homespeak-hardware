@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // Layout maths for the entity pages, in EU units (the 480x320 NSPanel grid the UI scales;
 // core/screen.h). Pixel figures in the comments are for the 4.3" panel (1.5x).

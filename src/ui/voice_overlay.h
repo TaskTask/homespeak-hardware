@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // The voice overlay (nightstand-voice): drawn on LVGL's top layer above whatever add-on page is
 // showing, from a VoiceState. The add-on doesn't know it exists. Inert until voice_ui_init().

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Protocol 2 size study: 1.0 payloads (fixtures, lab-wall capture, live MQTT capture) re-expressed as
 layout (sent once, cached) + state (initial) + deltas, then encoded six ways.
 

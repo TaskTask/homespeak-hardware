@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // Protocol 2: the screen's side (docs/protocol-2.md; the wire format as built is its section 6). The server sends a
 // page's layout once and the screen caches it by hash (LayoutCache); after that it sends `show` with the hash and

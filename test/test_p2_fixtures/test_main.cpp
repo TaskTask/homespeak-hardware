@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // Each 1.0 fixture, and the same pages encoded as protocol 2 by the reference encoder (tools/protocol2/p2enc.py,
 // test/fixtures/p2/*.p2), must give the same page model: the firmware and the encoder agree on the wire format.
 // Regenerate the .p2 files with `python3 -I tools/protocol2/p2enc.py fixtures`.

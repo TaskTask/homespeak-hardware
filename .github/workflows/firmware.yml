@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 # The firmware for every board, built on GitHub-hosted runners; on main, published as a GitHub Release with a signed
 # manifest (scripts/fw_release.py). Homespeak polls these releases and shows on its Devices page which screens run
 # older firmware (TaskTask/homespeak docs/plans/firmware-updates.md). Nothing here installs anything on a screen.

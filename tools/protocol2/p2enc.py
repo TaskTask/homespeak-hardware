@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Protocol 2 reference encoder (docs/protocol-2.md, section 6: the wire format as built).
 
 Two things in one file, standard library only:

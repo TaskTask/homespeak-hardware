@@ -5,10 +5,10 @@ on the network by itself, shows a 6-digit code, and waits for someone to approve
 Homespeak then gives it its own token, and the screen is driven over its encrypted link (screen protocol 2,
 [protocol-2.md](protocol-2.md)). Nothing else is typed into the screen.
 
-This is the firmware side of Homespeak's plan [screen-protocol-2-only.md](https://github.com/rgregg/homespeak/blob/main/docs/screen-protocol-2-only.md)
+This is the firmware side of Homespeak's plan [screen-protocol-2-only.md](https://github.com/TaskTask/homespeak/blob/main/docs/screen-protocol-2-only.md)
 (steps 2 and 3). The server side, and what to do on Homespeak's page, is Homespeak's
-[Adding a device](https://github.com/rgregg/homespeak/blob/main/docs/adding-a-device.md#adding-a-device) guide; the
-wire messages are in its [protocol.md, "Pairing"](https://github.com/rgregg/homespeak/blob/main/docs/protocol.md#pairing).
+[Adding a device](https://github.com/TaskTask/homespeak/blob/main/docs/adding-a-device.md#adding-a-device) guide; the
+wire messages are in its [protocol.md, "Pairing"](https://github.com/TaskTask/homespeak/blob/main/docs/protocol.md#pairing).
 
 - [Flash and pair a new screen](#flash-and-pair-a-new-screen) (step by step)
 - [The device ID](#the-device-id)
@@ -58,7 +58,7 @@ Homespeak server you can sign in to.
    would show a different pin. Pick the device (new or existing) and give it a friendly name there if you like
    ("Bedroom"), turn on its display slot, choose the area and approve; leave the screen's ID as the device ID
    (details: Homespeak's
-   [Adding a device](https://github.com/rgregg/homespeak/blob/main/docs/adding-a-device.md#adding-a-device)).
+   [Adding a device](https://github.com/TaskTask/homespeak/blob/main/docs/adding-a-device.md#adding-a-device)).
 
 6. **Done.** The screen says "Paired", restarts and connects. It gets its pages from Homespeak's screen engine
    once Homespeak has a screen configuration for it (`screens/<device ID>.yaml` with `protocol: 2`); until then it
@@ -133,7 +133,7 @@ After pairing, an advert can't move a screen to another server: the stored pin d
 elsewhere is tried and dropped if its certificate doesn't match, and only the stored address presenting another
 certificate (three times in a row) counts as a changed certificate.
 
-**The pair link** (Homespeak's [protocol.md, "Pairing"](https://github.com/rgregg/homespeak/blob/main/docs/protocol.md#pairing)):
+**The pair link** (Homespeak's [protocol.md, "Pairing"](https://github.com/TaskTask/homespeak/blob/main/docs/protocol.md#pairing)):
 
 1. The screen sends `hello` with `proto`, `kind: "display"`, `fw`, and its device ID as both `hw` and the suggested
    `name` (`nightstand-xxxxxx`).

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // Finding Homespeak and pairing with it (docs/pairing.md; Homespeak's docs/protocol.md, "Pairing").
 //

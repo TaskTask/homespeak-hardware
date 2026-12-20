@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Plinth (two pieces) and the board -> desk transform. Desk frame: X right (seen from the front), Y toward the back,
 Z up, desk at Z = 0, plinth centred on X = 0.
 

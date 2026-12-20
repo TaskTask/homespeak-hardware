@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // NSPanel Lovelace UI panel protocol: the add-on sends "keyword~field~field..."
 // payloads on cmnd/<panel>/CustomSend; the panel answers with comma-separated

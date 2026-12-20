@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // Panel geometry for the board the firmware is built for (platformio.ini picks the board):
 //

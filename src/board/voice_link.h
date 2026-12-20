@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // WebSocket link to the voice server (nightstand-voice), on its own task like MQTT, so the UI loop
 // never waits on the network. Optional: without a voice URL in the settings nothing starts.

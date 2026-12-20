@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // Touch and timer rules that sit between the touch panel, the UI and the add-on.
 #include <cstdint>

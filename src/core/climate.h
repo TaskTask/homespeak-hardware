@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // What the simplified climate page shows and sends, from the add-on's cardThermo data.
 #include <cstdint>

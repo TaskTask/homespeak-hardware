@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // The CBOR subset protocol 2 speaks (RFC 8949; docs/protocol-2.md, 3.3): unsigned and negative integers, byte
 // strings, text strings and arrays, with definite lengths only. No maps, tags, floats, simple values or

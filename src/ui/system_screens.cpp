@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // The firmware's own screens, in the Homespeak brand: the boot screen (the startup page, shown until the add-on
 // draws one), the setup portal, "finish setup" for a board with Wi-Fi only, and a full-screen message. Sizes are
 // P() px (laid out for 800x480, scaled to the panel), since these screens are not on the EU grid.

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 # Unit tests, and the UI built for the browser checked against the page snapshots (tools/web, tools/render).
 # The browser build uses the pinned Emscripten image, so its pixels do not depend on the runner's compiler.
 name: UI
@@ -16,6 +18,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - run: python3 tools/check_headers.py   # every source file carries the TaskTask LLC header
       - run: pip install platformio pillow
       - run: pio test -e native-tests -e native-tests-7b
       - run: tools/web/build.sh

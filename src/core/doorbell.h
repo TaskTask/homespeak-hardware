@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // The doorbell page's camera frames. The add-on fetches the doorbell camera from Home Assistant (the screen
 // never holds a Home Assistant token), scales each frame to fit the panel and sends it as a baseline JPEG on

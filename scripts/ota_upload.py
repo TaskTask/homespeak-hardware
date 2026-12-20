@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """OTA-upload a firmware image to the nightstand's /update (HTTP digest auth as `admin`).
 
 Usage (the admin password never goes on the command line):

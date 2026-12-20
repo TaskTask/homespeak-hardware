@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Slab: bezel (front, with a thin lip over the glass's border) + back cover, in the board frame (see board.py).
 
 Layout (board frame, seen from the back, USB-C edge at x = PCB_W, on the right):

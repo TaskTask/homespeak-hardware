@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // Pairing with Homespeak (docs/pairing.md; core/pairing.h has the messages): on its own task, like the voice link.
 // Finds the server (mDNS, or the typed URL), reads its certificate, checks it against the advert's pin (or the typed

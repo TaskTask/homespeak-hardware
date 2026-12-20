@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // This screen's device ID: "nightstand-" and the last three bytes of its Wi-Fi MAC, "nightstand-d1b804"
 // (core/pairing.h device_id_from_mac). It comes from the hardware only: nothing sets it and nothing stores it, so a

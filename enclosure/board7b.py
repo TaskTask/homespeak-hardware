@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Waveshare ESP32-S3-Touch-LCD-7B (touch version) geometry, from Waveshare's STEP model and outline drawing
 (waveshareteam/ESP32-S3-Touch-LCD-7B on GitHub, hardware/dimensions/: ESP32-S3-Touch-LCD-7B.stp and
 ESP32-S3-Touch-LCD-7B-20251025.pdf; read 2026-12-13), corrected with Ryan's measurements of the real board on

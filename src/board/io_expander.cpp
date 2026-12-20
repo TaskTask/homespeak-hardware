@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #include "board/io_expander.h"
 
 #if defined(NS_BOARD_WAVESHARE_7B)

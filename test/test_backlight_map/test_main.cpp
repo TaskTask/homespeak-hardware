@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // The Waveshare 7B backlight mapping (core/backlight_map.h): the firmware's duty (0 off .. 255 full)
 // onto the IO expander's inverted PWM register (0 brightest .. 247 dimmest) and enable pin.
 #include <unity.h>

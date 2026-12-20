@@ -29,7 +29,7 @@ LVGL 9.x with `tiny_ttf` for MDI icons, PubSubClient, Unity (native tests), Pyth
 - Dark room ⇒ backlight duty 0, even on the screensaver. The first tap on a dark or unreadable screen only
   wakes it.
 - The UI and main loop never block on the network.
-- Repo `rgregg/nightstand-screen`. Ask the owner for visibility (private is the default) before creating it. Keep
+- Repo `rgregg/nightstand-screen` (since 2026-12-20 `TaskTask/homespeak-hardware`). Ask the owner for visibility (private is the default) before creating it. Keep
   infra hostnames and IPs out of it.
 
 ## Review Focus

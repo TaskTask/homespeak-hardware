@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 # 1.0 parse cost on the ESP32 (32-bit std::string = 24 B, 15-char SSO), from a capture: python3 -I parsecost.py <capture.tsv> [fixture files]
 import sys
 def cost(payload):

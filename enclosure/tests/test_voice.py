@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Voice plinth (plinth_voice.py): the ReSpeaker Lite stands behind the front face with its mics sealed to holes in it,
 the LEDs are sealed in, the board drops into its grooves past everything, the speaker is clamped over its grille, the
 XIAO can be flashed from outside, every screw is reachable, and the plain plinth's checks still hold at the new

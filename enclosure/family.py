@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """The nightstand parts family (docs/parts-family.md): three plinths and the display enclosures, all on joint J1
 (joint.py). One place that names them, switches plinth.py to each plinth, builds them in the desk frame and in print
 orientation, and exports every print file.

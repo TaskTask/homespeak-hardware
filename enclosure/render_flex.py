@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Render the Flex fit study's images (docs/flex/img) from plinth_flex.py: shaded pyvista renders with feature edges,
 capped sections, numbered callouts (render_voice.py's style and helpers, copied here so the voice renders stay as
 they are).

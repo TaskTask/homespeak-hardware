@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Joint J1: the one joint between every display enclosure and every plinth of the parts family
 (docs/parts-family.md). It is the 4.3-inch back cover's tongue in the plinth's slot, as printed, written down here as
 the interface both sides must meet. The geometry itself stays where it was built (the tongue in slab.py, the slot,

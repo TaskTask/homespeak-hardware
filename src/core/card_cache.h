@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // The SD card cache's item store (docs/plans/2026-12-18-sd-cache.md). Homespeak sends a plan (the items this screen
 // should hold), the screen says which it lacks, and the items arrive in small chunks over the protocol 2 link while

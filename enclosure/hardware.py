@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Fasteners used, in one place. Measure the inserts with calipers and correct INSERT_OD / INSERT_LEN here;
 every insert hole (base inserts in the plinth body, tongue inserts in the back cover) follows.
 

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // Finding Homespeak on the LAN (mDNS) and reading the certificate a server presents, for pairing and the voice link
 // (docs/pairing.md). Call from a network task, never the UI loop: both block for seconds.

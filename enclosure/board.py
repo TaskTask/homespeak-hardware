@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Sunton ESP32-8048S043C board geometry, measured with calipers (2026-11-30).
 
 Board frame: seen from the BACK (component side), USB-C short edge on the RIGHT (x = PCB_W), BOOT/RST on the left,

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // The SD card under the photo cache (core/card_cache.h, docs/plans/2026-12-18-sd-cache.md). Sunton 4.3" only: its
 // TF slot is SPI on GPIO 10 CS, 11 MOSI, 12 SCK, 13 MISO, free of the panel, touch and light sensor. (The 7B's slot

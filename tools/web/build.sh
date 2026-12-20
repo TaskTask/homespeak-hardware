@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 # Builds the firmware's UI for the browser (tools/web/README.md) into tools/web/dist/:
 #   nightstand-ui-800x480.mjs/.wasm    the 4.3" Sunton and the CrowPanel 7.0
 #   nightstand-ui-1024x600.mjs/.wasm   the Waveshare 7B
@@ -85,7 +87,7 @@ DIRTY=false
 git -C "$ROOT" diff --quiet HEAD -- src include tools/web tools/render assets || DIRTY=true
 cat > "$DIST/build-info.json" <<JSON
 {
-  "repository": "rgregg/nightstand-screen",
+  "repository": "TaskTask/homespeak-hardware",
   "commit": "$COMMIT",
   "dirty": $DIRTY,
   "describe": "$(git -C "$ROOT" describe --tags --always --dirty 2>/dev/null || echo "$COMMIT")",

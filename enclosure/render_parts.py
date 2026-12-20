@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Parts diagrams for the parts family (docs/parts-family/img/parts_*.png): one exploded, shaded render per assembly
 (small, medium and full plinth; the 4.3-inch and the 7B display enclosures), every printed part, screw, insert, board
 and small part numbered, with the key drawn beside the render. Shapes come from the CadQuery model (family.py and the

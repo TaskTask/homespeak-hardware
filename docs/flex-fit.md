@@ -178,7 +178,7 @@ hand-soldered flat onto them. That's why the recommendation is the "with XIAO" v
   - So keep the design doc's plan: **the first bench test is an AEC test** with the speaker in the plinth.
 
 **What exists in our code today:**
-- No ESP32 code for either ReSpeaker exists yet in nightstand-screen, nightstand-voice or homespeak. The only use is
+- No ESP32 code for either ReSpeaker exists yet in homespeak-hardware (then nightstand-screen), nightstand-voice or homespeak. The only use is
   homespeak's laptop client, which opens the ReSpeaker Lite as a USB mic (2 channels, 16 kHz, channel 0).
 - The plan for the XIAO voice firmware (`docs/voice-assistant-design.md`) fits the Flex nearly unchanged: `audio_in`
   reads I2S from the XMOS, `audio_out` writes I2S to it, and the XMOS does AEC and drives the amp.

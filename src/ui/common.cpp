@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // Title bars and buttons shared by the pages.
 #include "core/protocol.h"
 #include "ui/ui_internal.h"

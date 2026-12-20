@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #include "core/doorbell.h"
 
 bool parse_frame(std::string_view payload, Frame* out) {

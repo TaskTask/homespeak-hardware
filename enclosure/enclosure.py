@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Build every part, place them in the desk frame, run the checks (--check), export STLs, render PNGs (--render).
 --cable builds the plinth's continuous-flat-cable variant instead of the default panel-mount socket.
 --sensor=slots|skin|open picks the cover over the light sensor (default plinth.SENS_COVER, "slots"); the default export

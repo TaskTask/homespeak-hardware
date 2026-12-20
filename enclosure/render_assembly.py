@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Render the assembly guide's images (docs/assembly/img) from the enclosure STLs.
 
 Shaded pyvista renders of the printed parts with inserts, screws and boards placed where they go; each step's

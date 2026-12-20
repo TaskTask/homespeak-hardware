@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Build assets/brand_wordmark.ttf: the letters of the "Homespeak" wordmark in Nunito ExtraBold.
 
 The Homespeak brand (homespeak.app) sets its name in a rounded display face; Nunito is the free one it names.

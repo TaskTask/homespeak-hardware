@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // LVGL's allocator on the board: PSRAM first, internal RAM only if PSRAM is full (include/lv_conf.h says why).
 #include <esp_heap_caps.h>
 #include <lvgl.h>

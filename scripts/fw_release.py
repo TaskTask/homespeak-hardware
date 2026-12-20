@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Write and sign a firmware release manifest (Homespeak's docs/plans/firmware-updates.md, the release feed).
 
 CI runs it after the firmware builds: each image sits in DIR beside a sidecar `<file>.json` with its `board`,
@@ -9,7 +11,7 @@ trusts, so a wrong secret fails the build here rather than on every Homespeak. T
 Pull requests pass --test-key instead: the same checks with a throwaway key, so unreviewed code never sees the
 real one.
 
-    python scripts/fw_release.py DIR --source rgregg/nightstand-screen --channel main --build 12 --commit <sha>
+    python scripts/fw_release.py DIR --source TaskTask/homespeak-hardware --channel main --build 12 --commit <sha>
 
 A copy of Homespeak's tools/firmware/release.py (TaskTask/homespeak); keep the two the same.
 """

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """7-inch slab: bezel + back cover for the Waveshare ESP32-S3-Touch-LCD-7B (board7b.py), on the unchanged plinth.
 
 It is built in the 4.3-inch slab's board frame (slab.py / board.py: x along the slab seen from the BACK, y up the slab,

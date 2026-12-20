@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // cardGrid and cardEntities, and the home page. Drawn at the screen's density (core/screen.h list_scale): the grid
 // reflows to as many tiles as fit and the entities page goes two columns on a wide panel (core/layout.h); at the
 // 4.3"'s comfortable density that is the 3 x 2 grid and the 4 rows it always had.

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Seeed reSpeaker Flex XVF3800 Linear-4 (SKU 100099135; with a XIAO ESP32-S3 pre-soldered: 100026178), as stand-ins
 for the Flex fit study (plinth_flex.py). Not measured: nothing has been bought (2026-12-17). Every number says where
 it came from; "estimate" ones are scaled from Seeed's photos.

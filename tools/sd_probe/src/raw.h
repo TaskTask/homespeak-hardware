@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // Raw diagnostics when the mount fails: is anything on these pins at all? Read-only: only CMD0 (go idle) and
 // CMD8 (interface condition), which change nothing on a card.
 #pragma once

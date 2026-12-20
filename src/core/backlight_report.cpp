@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #include "core/backlight_report.h"
 
 uint8_t backlight_pct(uint8_t duty) {

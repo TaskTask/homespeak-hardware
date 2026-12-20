@@ -970,7 +970,7 @@ The first set is about 80 cases: 40 HA (every room, "my", ambiguity, confirm, re
 ## Where it runs and the new repo
 
 - **Repo:** `rgregg/nightstand-voice` (private). It holds the server, the eval harness, `voice.yaml`,
-  `entities.yaml`, the eval cases and the laptop test client. Firmware stays here in `nightstand-screen`. The
+  `entities.yaml`, the eval cases and the laptop test client. Firmware stays here in `nightstand-screen` (now `TaskTask/homespeak-hardware`). The
   protocol is specified in the server repo (`docs/protocol.md`) and the firmware's parser tests use its examples as
   fixtures.
 - **Runs on:** Komodo, as one stack with one container (plus a named volume for SQLite and audio), on the Komodo

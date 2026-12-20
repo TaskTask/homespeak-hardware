@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // Screensaver: clock, date, current weather and the forecast row. A tap on it is handled
 // before the UI (TouchGate) and sends bExit.
 #include "core/clock_source.h"

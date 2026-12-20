@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Bezel test plate: the slab's front frame, opening and peg standoffs only, for a dry fit of the board.
 
 The glass sits flush with the bezel face (as on the marina stand): the opening is the full display-module outline

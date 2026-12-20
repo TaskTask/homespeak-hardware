@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // The firmware's UI in a browser page (or Node): draws what the NSPanel Lovelace UI add-on sends to a
 // nightstand-screen panel exactly as the panel does, with the firmware's own LVGL code built by
 // tools/web/build.sh. See tools/web/README.md.

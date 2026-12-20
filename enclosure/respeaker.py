@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Seeed ReSpeaker Lite (XU316 two-mic board, XIAO ESP32-S3 pre-soldered) and Seeed's Mono Enclosed Speaker 4R 5W
 (SKU 114993346), as stand-ins for the voice plinth (plinth_voice.py). Not measured yet: Ryan ordered the parts on
 2026-12-10. Every number below says where it came from; check the ones marked "estimate" with calipers.

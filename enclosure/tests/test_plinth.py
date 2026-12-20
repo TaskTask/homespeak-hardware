@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Two-piece plinth: the base fits and is held, every cable and part is enclosed, both rear exits work."""
 import math
 import os

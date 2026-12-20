@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Replays captured protocol 1.0 traffic through the protocol 2 reference encoder (p2enc.py) and checks the bytes
 against the design's numbers (docs/protocol-2.md, 1.1).
 

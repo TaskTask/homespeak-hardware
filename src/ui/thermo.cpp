@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // cardThermo, simplified: one status line, the setpoint between big -/+ buttons, an On/Off
 // button and a Mode button. Mode opens a local mode screen (the panel's own page; the add-on
 // still thinks cardThermo is shown) listing the entity's modes.

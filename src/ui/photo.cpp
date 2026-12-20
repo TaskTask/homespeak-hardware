@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // cardPhoto: the photo screensaver (Homespeak, protocol 2 page type 8). The server sends each photo as one
 // `frame` (a baseline JPEG it made for this board, with a dark band baked into its bottom); it is decoded into
 // the back of two RGB565 buffers in PSRAM while the front one shows, then the two swap with the page's

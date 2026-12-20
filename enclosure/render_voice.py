@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Render the voice plinth's images (docs/voice/img) from its STLs: the print files for the body and base, and the
 stand-ins (boards, speaker, foam, wires, screws, inserts) that `python enclosure.py --voice` writes next to them.
 

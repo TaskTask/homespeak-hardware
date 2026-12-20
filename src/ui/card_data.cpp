@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // cardData: the lab wall screen's read-only data pages (docs/lab-wall-screen.md). A header strip
 // (title, page dots, problem badge, clock) over up to four sections: stat tiles, status lists, a
 // trend, gauges and the problems list. The add-on formats every value and picks every level; this

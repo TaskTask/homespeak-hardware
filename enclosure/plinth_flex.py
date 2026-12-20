@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """The full plinth of the parts family (docs/parts-family.md): the medium (voice) plinth with a Seeed reSpeaker Flex
 XVF3800 Linear-4 + XIAO in place of the ReSpeaker Lite (fit study 2026-12-17, full plinth from phase 2). NOT TO BE
 PRINTED until the Flex's photo-estimated sizes (respeaker_flex.py, marked [PHOTO] / estimate) are measured on the

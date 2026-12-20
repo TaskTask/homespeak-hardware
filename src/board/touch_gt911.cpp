@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // GT911 polling, ported from esp32-wireless-thermostat's gt911_read/poll_touch.
 #include "board/touch_gt911.h"
 

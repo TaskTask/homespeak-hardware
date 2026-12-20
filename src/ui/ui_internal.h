@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // Shared between the page builders. Not part of the UI's public interface.
 #include <lvgl.h>

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // Waveshare ESP32-S3-Touch-LCD-7B only: the board's "IO EXTENSION" chip at I2C 0x24 (on the
 // shared bus, GPIO 8 SDA / 9 SCL). It drives the pins the RGB panel leaves no GPIOs for:

@@ -1,0 +1,57 @@
+Homespeak hardware (TaskTask/homespeak-hardware), Copyright (c) 2026 TaskTask LLC
+Licensed under the MIT License; see LICENSE. The third-party material below keeps its own notices.
+
+---
+
+The board bring-up code (display, touch, backlight, OTA, setup portal) was ported from esp32-wireless-thermostat
+(https://github.com/rgregg/esp32-wireless-thermostat):
+
+MIT License
+
+Copyright (c) 2026 Ryan Gregg
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+Fonts under assets/, embedded in the firmware and copied into the browser build (tools/web):
+- mdi.ttf and mdi_subset.ttf (a cut of it, tools/subset_mdi.py): Material Design Icons by Pictogrammers,
+  Pictogrammers Free License (icons and font under the Apache License 2.0); see assets/LICENSE-mdi.txt.
+- roboto_regular.ttf, roboto_medium.ttf: a Latin subset of Roboto by Google, Apache License 2.0; see
+  assets/LICENSE-roboto.txt.
+- brand_wordmark.ttf: the letters of "Homespeak" cut from Nunito ExtraBold by the Nunito Project Authors
+  (tools/brand_font.py), SIL Open Font License 1.1; see assets/LICENSE-nunito.txt.
+
+---
+
+certs/ca_bundle_min.pem holds a public root CA certificate (ISRG Root X1), as its issuer publishes
+it.
+
+---
+
+The Waveshare 7B display timings and IO-expander register map (src/board/display.cpp, src/board/io_expander.*)
+were taken from Waveshare's ESP32-S3-Touch-LCD-7B demo and wiki
+(https://github.com/waveshareteam/ESP32-S3-Touch-LCD-7B, Apache License 2.0); no code was copied, only those
+values, and the code is our own.
+
+---
+
+Libraries fetched at build time, not in this repository: LVGL (https://github.com/lvgl/lvgl, MIT, Copyright (c)
+LVGL Kft) and PubSubClient (https://github.com/knolleary/pubsubclient, MIT). A firmware image or a browser build
+statically links them.

@@ -1,3 +1,5 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Parts-family pictures (docs/parts-family/img): the shared slab-to-plinth joint J1 and every display/plinth
 combination, shaded pyvista renders of the real CadQuery parts (family.py) with feature edges and numbered callouts
 (the style of render_flex.py), plus a dimensioned drawing of the joint cut from the same solids (matplotlib).

@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // Baseline JPEG to RGB565 with LVGL's TJpgDec (LV_USE_TJPGD), shared by the doorbell camera (ui/doorbell.cpp)
 // and the photo screensaver (ui/photo.cpp). TJpgDec reads baseline only; the server sends nothing else.

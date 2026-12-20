@@ -147,7 +147,7 @@ Decision: A.
   brightness-only or position-only subset.
 - **Two screens, two panels:** identical firmware. Each screen's identity (topic name) comes from runtime
   config, not a build flag.
-- **Repo:** a new repo, `rgregg/nightstand-screen`. Board/display/touch/backlight/OTA/provisioning code is
+- **Repo:** a new repo, `rgregg/nightstand-screen` (since 2026-12-20 `TaskTask/homespeak-hardware`). Board/display/touch/backlight/OTA/provisioning code is
   copied from `esp32-wireless-thermostat` rather than shared as a library.
 
 ## Navigation: home and four pages (2026-12-09)

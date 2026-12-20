@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // Checks a drawn screen for text that does not show in full: a label cut off by its own box (in a
 // mode that does not add "..."), drawn outside the screen or outside a parent that clips it, or

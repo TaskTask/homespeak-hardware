@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // Extends esp32-wireless-thermostat's softap_provisioning.cpp with the full
 // panel settings form.
 #include "board/portal.h"

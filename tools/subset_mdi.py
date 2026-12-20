@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
 """Build assets/mdi_subset.ttf: the icons in assets/mdi_subset.txt plus every MDI codepoint the
 firmware draws itself (0xF0xxx constants under src/), cut from assets/mdi.ttf.
 

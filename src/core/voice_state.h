@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 #pragma once
 // What the voice overlay shows, built from the voice server's screen messages (nightstand-voice
 // docs/protocol.md, "Screen <-> server"). Portable: no LVGL or Arduino, unit tested natively.

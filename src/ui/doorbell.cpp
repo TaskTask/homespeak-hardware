@@ -1,3 +1,5 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
 // cardDoorbell: the doorbell camera, full screen, with a small caption. The add-on shows this page when the
 // doorbell rings and streams JPEG frames to it (core/doorbell.h); each is decoded here with LVGL's TJpgDec
 // into one RGB565 buffer that an lv_image shows. A tap anywhere, or the add-on's timeout, closes it (bExit:
