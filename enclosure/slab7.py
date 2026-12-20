@@ -153,14 +153,9 @@ ANT_PLATE = 1.2
 ANT_MARGIN = 4.0
 ANT_KEEP = 25.0                       # no screw or insert within this of the antenna
 
-# --- service opening in the back plate behind the 7B's "UART1" USB-C (logs and USB flashing; it is safe to plug a
-# computer in there with J9 powered, see docs/boards.md): a right-angle USB-C plug goes in through it, drops to the
-# port's level beside the PCB and slides sideways into the port. USB-C is reversible, so an angled plug of either hand
-# turns its cable toward the back.
-SERVICE_PORT = True
-SERVICE_X = (d.PCB_X1 + 0.5, d.PCB_X1 + 24.5)          # from the glass centre: right of the PCB's right edge
-SERVICE_H = 13.0                                        # along y, centred on the port
-SERVICE_R = 4.0
+# --- no service opening (Ryan, 2026-12-20): the back plate is solid behind the 7B's USB-C pair. Power comes from the
+# plinth's rear USB-C up the cable channel to J9 POWER, updates go over Wi-Fi, and USB (flashing, logs) is done with
+# the back cover off. See "Enclosure design rules" in docs/parts-family.md.
 
 # --- cables (stand-ins for the clearance checks) ---
 WIRE = 3.5                            # lead bundle, flat on the panel back
@@ -248,10 +243,6 @@ def back():
     ax0, ax1 = to_board(d.ANT_X[0], 0)[0] - ANT_MARGIN, to_board(d.ANT_X[1], 0)[0] + ANT_MARGIN
     ay0, ay1 = to_board(0, d.ANT_Y[0])[1] - ANT_MARGIN, min(to_board(0, d.ANT_Y[1])[1] + ANT_MARGIN, PY1)
     sh = sh.cut(_box(ax0, ax1, ay0, ay1, Z_BI - 0.1, Z_BO - ANT_PLATE))
-    if SERVICE_PORT:
-        sx0, sx1 = to_board(SERVICE_X[0], 0)[0], to_board(SERVICE_X[1], 0)[0]
-        sy = to_board(0, sum(d.USB_Y["UART1"]) / 2)[1]
-        sh = sh.cut(_rrect(sx0, sx1, sy - SERVICE_H / 2, sy + SERVICE_H / 2, Z_BI - 1.0, Z_BO + 1.0, SERVICE_R))
     # backup standoffs to the bracket's M3 points, with a clearance hole and the head's counterbore through the plate
     for x, y in backups():
         sh = sh.union(_cyl(x, y, BACKUP_D, Z_BACKUP_TIP, Z_BI + 0.01))

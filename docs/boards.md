@@ -180,7 +180,8 @@ it) and the PCB silkscreen (schematic page 2):
 - All the PH2.0 headers sit in one row along one edge of the controller PCB: J9 POWER (GND/5V), J7 RS-485, J6
   CAN, J8 GPIO, **H1 I2C** (light sensor), H3 UART2. Power and sensor leads leave from that edge.
 - The two USB-C ports ("USB" and "UART1"), the BOOT/RESET buttons and the microSD slot are on the opposite edge.
-  Keep "UART1" reachable for USB flashing and logs if you can, and the UART selection switch on UART1
+  The enclosure has no opening for them ([parts-family.md](parts-family.md#enclosure-design-rules)): USB flashing
+  and logs on "UART1" are done with the back cover off, with the UART selection switch on UART1
   ([USB ports](#usb-ports-flashing-and-logs)).
 - The ESP32-S3-WROOM-1 module (with its PCB antenna) sits in the corner next to the USB-C ports. Keep metal
   (ballast, screws, inserts) and thick plastic clear of the antenna end, as the wiki asks.

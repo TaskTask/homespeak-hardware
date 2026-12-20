@@ -298,18 +298,22 @@ def test_prints_flat_and_fits_the_bed():
         assert max(bb.xlen, bb.ylen) <= 215.0 and min(bb.xlen, bb.ylen) <= 215.0, name
 
 
-def test_uart1_service_opening(parts):
-    # an opening in the back plate beside the PCB's right edge, level with the "UART1" USB-C, and nothing of the back
-    # cover between it and the port
+def test_no_service_opening(parts):
+    # the back plate is solid behind the 7B's USB-C pair and right of the PCB (no USB or service opening: power comes up
+    # the cable channel to J9, updates go over Wi-Fi, see docs/parts-family.md "Enclosure design rules")
     bk = parts["back"]
-    y = s7.to_board(0, sum(d.USB_Y["UART1"]) / 2)[1]
-    x0, x1 = (s7.to_board(v, 0)[0] for v in s7.SERVICE_X)
-    for x in (x0 + 1, (x0 + x1) / 2, x1 - 1):
-        assert not inside(bk, (x, y, s7.Z_BO - 0.5)) and not inside(bk, (x, y, s7.Z_BI + 0.5))
-    lane = s7._box(s7.to_board(d.USB_X[1], 0)[0], x1, y - 5, y + 5, s7.Z_PANEL, s7.Z_BI - 0.01)
-    assert vol(bk, lane) < 0.01
-    # well away from the antenna and the screws
-    ax, ay = s7.to_board(sum(d.ANT_X) / 2, 0)[0], s7.to_board(0, sum(d.ANT_Y) / 2)[1]
-    assert math.hypot((x0 + x1) / 2 - ax, y - ay) > 30
-    for sx_, sy_ in s7.SCREWS:
-        assert math.hypot((x0 + x1) / 2 - sx_, y - sy_) > 20
+    z = (s7.Z_BI + s7.Z_BO) / 2
+    x0 = s7.to_board(d.USB_X[0], 0)[0]
+    x1 = s7.to_board(d.PCB_X1 + 24.5, 0)[0]
+    for usb in ("USB", "UART1"):
+        y = s7.to_board(0, sum(d.USB_Y[usb]) / 2)[1]
+        for x in (x0, (x0 + x1) / 2, x1):
+            assert inside(bk, (x, y, z)), (usb, x)
+    # the back cover's only through-holes: the six cover screws and the four backup screws
+    # (a thin layer just inside the back face, less the back cover: what's left inside the outline is the holes)
+    x0, x1, y0, y1 = s7.OX0 - 1, s7.OX1 + 1, s7.OYB - 1, s7.OY1 + 1
+    gaps = s7._box(x0, x1, y0, y1, s7.Z_BO - 0.3, s7.Z_BO - 0.1).cut(bk).solids().vals()
+    holes = [g for g in gaps if (lambda bb: bb.xmin > x0 + 0.5 and bb.xmax < x1 - 0.5 and bb.ymin > y0 + 0.5
+                                 and bb.ymax < y1 - 0.5)(g.BoundingBox())]
+    assert len(holes) == len(s7.SCREWS) + len(s7.backups())
+

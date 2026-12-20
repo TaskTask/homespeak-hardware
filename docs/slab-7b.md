@@ -10,7 +10,7 @@ The 4.3-inch slab (`slab.py`) is untouched and still builds; the plinth fits eit
 
 ![The 7-inch slab on the plinth](slab-7b/img/hero.png)
 
-![From behind: six screws, four backup holes, the USB service opening, the plinth's rear USB-C](slab-7b/img/back_view.png)
+![From behind: six screws, four backup holes, a solid back cover, the plinth's rear USB-C](slab-7b/img/back_view.png)
 
 **2** printed parts (+ a fit-check frame) · **8** M3 heat-set inserts · **6** M3 × 16 + **2** M3 × 12 button heads ·
 **4** VHB pads · 4 more M3 × 16 only as a backup
@@ -177,12 +177,13 @@ standoff and goes 1.5 into the bracket's M3 point, 1.0 short of the plate behind
 Both headers are vertical, so the plugs go in from the back and the wires leave backward. That, not the board,
 sets the slab's depth (see "Depth"). Bend the wires over toward the left edge of the PCB right at the plug.
 
-Power and logs over USB: the back cover has an opening behind the **UART1** USB-C (the lower of the two, on the right
-edge seen from the back). A right-angle USB-C cable goes in through it, down beside the PCB and sideways into the
-port. USB-C is reversible, so either hand of angled plug turns its cable toward the back. Use UART1, not the "USB"
-port, while J9 is powered (see [boards.md](boards.md#power-5-v-from-the-plinth)). The ordinary way to update is over
-Wi-Fi. UART1 reaches the ESP32 only with the board's UART selection switch on UART1
-([boards.md](boards.md#usb-ports-flashing-and-logs)); set it before closing the slab.
+No USB opening (Ryan, 2026-12-20): the back cover is solid behind the board's USB-C pair. All power comes from the
+plinth's rear USB-C, up the cable channel to J9 POWER, and updates go over Wi-Fi. If the board ever needs USB
+(flashing a board that won't boot, or logs), take the back cover off and plug into **UART1** (the lower USB-C on the
+right edge, seen from the back), not the "USB" port, while J9 is powered (see
+[boards.md](boards.md#power-5-v-from-the-plinth)). The board's UART selection switch matters only then: UART1 reaches
+the ESP32 only with it on UART1 ([boards.md](boards.md#usb-ports-flashing-and-logs)). The rule for every enclosure is
+in [parts-family.md](parts-family.md#enclosure-design-rules).
 
 ## Parts diagram
 
@@ -261,8 +262,7 @@ VHB reaches full strength in about a day; leave it face up until then.
    even before the last turn.
 2. Two M3 inserts in the tongue's bottom face, flush.
 3. Tongue: it goes into the plinth's slot.
-4. USB service opening behind UART1.
-5. Backup screw holes (empty unless the tape lets go).
+4. Backup screw holes (empty unless the tape lets go).
 
 ![Back cover, inside: the backup standoffs](slab-7b/img/inside.png)
 
@@ -327,6 +327,8 @@ the board's mass (230 g, estimate). The black border no longer matters: nothing 
   edge, stay exactly as they were.
 - Back-cover screws go into inserts in the frame rather than self-tapping as on the 4.3-inch slab. The frame (8.8)
   is set by a button head's counterbore with 1.3 of wall each side.
+- No USB, power or service opening in the back cover (Ryan, 2026-12-20; it had one behind UART1 for a right-angle
+  USB-C cable until then). Power comes up the cable channel to J9, updates over Wi-Fi, USB with the cover off.
 - The antenna keeps 25 mm from every screw and insert, and the back plate over it is 1.2. The backup standoffs are the
   exception (about 11 mm, the board's own mounting points, empty unless needed).
 
