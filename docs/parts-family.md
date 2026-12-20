@@ -60,6 +60,21 @@ Notes:
 - **The 7B's glass sits flush with the enclosure's front** (Ryan, 2026-12-18): nothing overlaps it. It sits on a
   ledge behind its overhang on four VHB pads, with 0.25 of gap round it ([slab-7b.md](slab-7b.md)).
 
+## Enclosure design rules
+
+These hold for every display enclosure in the family, the 4.3-inch and 7-inch slabs and any new one (Ryan,
+2026-12-20). Read them before designing or changing one.
+
+- **No USB, power or service openings in the display enclosure.** All power enters through the plinth's external
+  USB-C and goes up the cable channel to the board's power input (the 4.3's P1, the 7B's J9 POWER). The board's own
+  USB-C ports stay inside, unreached.
+- **Firmware updates are over Wi-Fi.** Flashing or logs over USB are done with the back cover off.
+- **Openings are only for what must be reached with the enclosure closed:** screws, sensors, the antenna edge. Each
+  one needs Ryan's OK before it goes into the CAD, and its reason goes in that enclosure's doc.
+
+The 7B's back cover had an opening behind its UART1 USB-C for a right-angle cable until 2026-12-20; it is solid now,
+and `test_no_service_opening` in `enclosure/tests/test_slab7.py` checks that its only through-holes are its screws.
+
 ## Parts diagrams
 
 Every printed part, screw, insert, board and small part, numbered, with the key beside each picture. Exploded; the

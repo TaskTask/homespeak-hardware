@@ -23,6 +23,9 @@ background; a "classic" Home Assistant blue theme too). See [docs/design-system.
 The 3D-printed enclosure (a screen "slab" on a weighted plinth) is modelled in CadQuery under `enclosure/`.
 To build one, follow the [assembly guide](docs/assembly/README.md); the 7" Waveshare board's slab, on the same plinth,
 is in [docs/slab-7b.md](docs/slab-7b.md).
+Every enclosure follows the [enclosure design rules](docs/parts-family.md#enclosure-design-rules): no USB, power or
+service openings in the display slab (power comes up from the plinth's USB-C, updates over Wi-Fi), and no opening at
+all without Ryan's OK.
 
 ## Supported boards
 
