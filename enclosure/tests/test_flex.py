@@ -4,6 +4,7 @@ the strip), the strip can slide in, and plinth.py is back to the plain plinth af
 import os
 import sys
 
+import cadquery as cq
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -56,6 +57,17 @@ def test_nothing_collides(fit):
         else:
             assert vol(p, base) < 0.01, n
         assert vol(p, slab["bezel"]) < 0.01 and vol(p, slab["back"]) < 0.01, n
+
+
+def test_no_xiao_port(fit):
+    # no opening for the XIAO's USB-C in the left wall (docs/parts-family.md "Enclosure design rules")
+    body = fit[0]
+    with f.flex():
+        _, y, z = f.xiao_mouth()
+        x_in = f.X_IN
+    for px in (-f.P_W / 2 + 0.2, -(f.P_W / 2 + x_in) / 2, -x_in - 0.2):
+        for dy, dz in ((0, 0), (3.0, 5.5), (-3.0, -5.5), (3.0, -5.5), (-3.0, 5.5)):
+            assert body.val().isInside(cq.Vector(px, y + dy, z + dz)), (px, dy, dz)
 
 
 def test_strip_fits_across_the_front(fit):

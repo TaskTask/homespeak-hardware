@@ -205,7 +205,9 @@ GPIO4 (D3), internal pull-up, switch to GND. **High = muted**, so a broken wire 
 
 The plinth has no screen. First setup is over USB: `scripts/provision_voice.py` writes the Wi-Fi SSID and
 password, the server URL, the device name and its device token into NVS over the serial port. Never on the command
-line (same rule as `ota_upload.py`): from a file, or from the environment.
+line (same rule as `ota_upload.py`): from a file, or from the environment. Do it before the board goes into the plinth: the
+plinth has no opening for the XIAO's USB-C ([parts-family.md](parts-family.md#enclosure-design-rules)), so later USB
+work means the base off and the board out.
 
 ### OTA
 

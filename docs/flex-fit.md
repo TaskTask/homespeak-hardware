@@ -216,14 +216,13 @@ The study keeps the plinth's depth (93) and everything outside the voice parts. 
 
 1. mic strip, logo side against the front wall
 2. core board, flat over the speaker, parts up, on 4 bosses from the top
-3. XIAO ESP32-S3
-4. XIAO USB-C, at a port in the left wall (Z 31)
-5. the top's solid underside clamps the speaker's back (as in the Lite design)
-6. the board's FPC connector, on its front edge
-7. 12 V terminal block (unused; the tallest part)
-8. jack and XMOS USB-C, in pockets in the back wall
-9. mute switch, moved to X −8
-10. rear USB-C socket
+3. XIAO ESP32-S3, its USB-C against the solid left wall (no port)
+4. the top's solid underside clamps the speaker's back (as in the Lite design)
+5. the board's FPC connector, on its front edge
+6. 12 V terminal block (unused; the tallest part)
+7. jack and XMOS USB-C, in blind pockets in the back wall
+8. mute switch, moved to X −8
+9. rear USB-C socket
 
 ![X-ray from the front](flex/img/flex_fit_xray.png)
 
@@ -286,9 +285,10 @@ The plain and Lite plinth tests still pass.
 5. **The board's mount.** Four Ø7 bosses hang from the top, each with an M3 heat-set insert (5 mm), and M3 × 8 button
    heads go up through the board. Fit the board before the speaker: the right-hand screws sit over it.
 6. **The back wall and the left wall.**
-   - Pockets for the jack and the XMOS USB-C. The board tips in back edge first.
-   - A port in the left wall for the XIAO's USB-C.
-   - Optionally, open the XMOS USB-C pocket through the wall for DFU recovery.
+   - Blind pockets for the jack and the XMOS USB-C, not through the wall. The board tips in back edge first.
+   - No port for the XIAO's USB-C, and the XMOS USB-C pocket isn't opened through the wall either (Ryan,
+     2026-12-20, [parts-family.md](parts-family.md#enclosure-design-rules)): the left and back walls stay solid. USB
+     flashing or DFU recovery is done with the base off and the board out.
 7. **The speaker's lead.** Use the speaker solder pads Seeed leaves on the board, not the top-entry JST. A JST plug
    and its wires would stand about 9.5 above the PCB, into the top.
 8. Speaker 26.85 to the right, mute switch at X −8, base screws moved.

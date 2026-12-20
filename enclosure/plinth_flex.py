@@ -17,7 +17,7 @@ What it shows, and what had to change from the Lite voice plinth (plinth_voice.p
   sensor sits 2.6 further back than before so its guides stay out of that band. The pins engage the strip's holes
   only 0.6 (PIN_IN), so the strip slides in over its own parts; a relief behind its FPC connector lets that pass, and
   two keeper fingers on the base press the strip against the gasket when the base goes on.
-- Core board: XIAO end at the left wall (its USB-C in a port there, Z 31), FPC edge forward, jack / XMOS USB-C edge
+- Core board: XIAO end at the left wall (solid: no port for its USB-C, Ryan 2026-12-20), FPC edge forward, jack / XMOS USB-C edge
   in pockets in the back wall. Four M3 screws up into heat-set inserts in bosses hanging from the top.
 - FPC: from the strip's connector (bottom edge, centre) down the band, back through a channel under the slot, up in
   front of the board to its connector. About 9 cm of the 20 cm cable is used; the rest folds under the board.
@@ -198,15 +198,6 @@ def bosses():
     return out
 
 
-def port_cut(face, yc, zc, w, h, depth, r=1.5):
-    """A rounded opening (w across, h tall) through a wall: face 'left' (X = -P_W/2) or 'back' (Y = P_D1)."""
-    if face == "left":
-        return (cq.Workplane("YZ").workplane(offset=-P_W / 2 - 1).center(yc, zc).rect(w, h).extrude(depth + 1)
-                .edges("|X").fillet(r))
-    return (cq.Workplane("XZ").workplane(offset=-(pl.P_D1 + 1)).center(yc, zc).rect(w, h).extrude(depth + 1)
-            .edges("|Y").fillet(r))
-
-
 def slide_relief():
     """Room behind the strip's FPC connector along the band while the strip slides in, offset STRIP_SLIDE back."""
     (fx0, fx1), _, fh = fx.STRIP_FPC
@@ -247,10 +238,9 @@ def body():
     # past the band)
     p = p.cut(slide_relief())
     p = p.union(bosses())
-    # the XIAO's USB-C through the left wall
-    _, yc, zc = xiao_mouth()
-    p = p.cut(port_cut("left", yc, zc, v.XIAO_PORT[0], v.XIAO_PORT[1], P_W / 2 - X_IN + 0.5))
-    # back wall: pockets for the jack and the XMOS USB-C that overhang the board's back edge (0.3 round them)
+    # no port for the XIAO's USB-C: the left wall stays solid (docs/parts-family.md "Enclosure design rules")
+    # back wall: blind pockets (not through) for the jack and the XMOS USB-C that overhang the board's back edge
+    # (0.3 round them)
     for k in ("jack", "usb"):
         x0, x1, y0, y1, z0, z1 = fx.CORE_PARTS[k]
         (ax, ay, az), (bx, by, bz) = core_pt(x0, y0, z0), core_pt(x1, y1, z1)

@@ -156,7 +156,7 @@ res = {}
 INSIDE = STRIP + CORE + ["spk_speaker", "spk_cone", "gasket", "fpc", "mute_switch", "sensor", "port", "screws",
                          "inserts"]
 mics = f.mic_xz()
-_, yu, zu = f.xiao_mouth()
+_, yu, _ = f.xiao_mouth()
 (cx0, cx1), (cy0, cy1) = f.core_xy()
 zc_top = f.CORE_Z0 + fx.CORE_T
 
@@ -192,7 +192,7 @@ part(p, MESH["body_cut"], BODY)
 part(p, MESH["base"], BASE)
 parts(p, INSIDE)
 P = {"strip": (30.0, f.Y_STRIP + fx.STRIP_T, f.STRIP_ZC + 5.5), "core": (-5.0, 30.0, zc_top),
-     "xiao": (cx0 + 10.0, yu, zc_top + 3.0), "xport": (-f.P_W / 2, yu, zu),
+     "xiao": (cx0 + 10.0, yu, zc_top + 3.0),
      "spk": (40.0, 30.0, v.Z_SPK_TOP), "fpc": (f.CORE_XC + 4, -0.5, 22.0),
      "term": f.core_pt(18.0, 22.0, fx.CORE_T + 8.5), "jack": f.core_pt(22.5, -27.0, 6.0),
      "sw": (f.SW_X, v.CAV_Y1 - 4, v.SW_Z + 6), "rear": (pl.PORT_X, pl.P_D1, pl.PORT_ZC)}
@@ -245,7 +245,7 @@ CALLOUTS = [
     ("front", "flex_front", [("mic0", (-30, 50), 1), ("mic1", (0, 50), 0), ("mic2", (0, 50), 0),
                              ("mic3", (30, 50), 0), ("sens", (-40, 45), 1)]),
     ("fit_cut", "flex_fit_cut", [("strip", (40, -45), 1), ("core", (-40, -45), 1), ("xiao", (-45, -35), 1),
-                                 ("xport", (-55, 10), 1), ("spk", (45, -30), 1), ("fpc", (-45, -40), 1),
+                                 ("spk", (45, -30), 1), ("fpc", (-45, -40), 1),
                                  ("term", (30, -50), 1), ("jack", (45, 35), 1), ("sw", (45, 35), 1),
                                  ("rear", (-40, 40), 1)]),
     ("fit_xray", "flex_fit_xray", [("mic0", (-35, -45), 1), ("mic3", (40, -45), 0), ("fpc", (-45, 40), 1),

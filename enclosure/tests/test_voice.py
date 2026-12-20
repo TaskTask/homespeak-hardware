@@ -143,7 +143,7 @@ def test_board_held(vx):
     for z in [pl.BASE_T + 1 + k * (v.Z_CEIL - pl.BASE_T - 2) / 10 for k in range(11)]:
         assert inside(body, (x0 - v.END_CLR - 0.4, yc, z))
         assert not inside(body, (x0 - v.END_CLR + 0.1, yc, z))
-        if abs(z - zu) > v.XIAO_PORT[1] / 2 + 0.2:
+        if abs(z - zu) > v.XIAO_GAP_Z / 2 + 0.2:
             assert inside(body, (x1 + v.END_CLR + 0.4, yc, z))
         assert not inside(body, (x1 + v.END_CLR - 0.1, yc, z))
 
@@ -337,19 +337,19 @@ def test_speaker_clamped_over_grille(vx):
     assert v.FEET_H >= 4.0
 
 
-def test_xiao_flashable_from_outside(vx):
+def test_xiao_usb_not_reachable_from_outside(vx):
+    # no opening for the XIAO's USB-C (docs/parts-family.md "Enclosure design rules"): the right wall is solid outside
+    # the receptacle's mouth, which sits in a blind relief on the wall's inside, and nothing of the board hits the body
     asm, parts = vx
     body = asm["plinth"]
     x, y, z = v.xiao_usb_mouth()
-    py, pz, _ = v.XIAO_PORT
-    assert pz >= 12.4 and py >= 6.5 + 1.5                         # a typical USB-C overmold (12.4 x 6.5) passes
-    assert pl.P_W / 2 - x <= 4.0                                  # the plug's 6.6 mm metal reaches the receptacle
-    for k in range(12):
-        px = x + 0.1 + k * (pl.P_W / 2 + 1 - x) / 11
+    for px in (v.CAV_X + v.XIAO_SWEEP + 0.2, (v.CAV_X + pl.P_W / 2) / 2 + 0.4, pl.P_W / 2 - 0.2):
         for dy, dz in ((0, 0), (3.0, 5.5), (-3.0, -5.5), (3.0, -5.5), (-3.0, 5.5)):
-            assert not inside(body, (px, y + dy, z + dz)), (px, dy, dz)
-    # the port sits in front of the slot, low on the right side, clear of the front-right base screw's boss
-    assert y + py / 2 <= v.BOARD_CAV[3] + 2.5 and pl.P_D0 + 5 <= y - py / 2
+            assert inside(body, (px, y + dy, z + dz)), (px, dy, dz)
+    assert pl.P_W / 2 - (v.CAV_X + v.XIAO_SWEEP) >= 1.5
+    assert x > v.CAV_X and not inside(body, (x - 0.05, y, z))
+    for n in BOARD_PARTS:
+        assert vol(parts[n], body) < 0.01, n
 
 
 def test_wire_channels(vx):
@@ -496,16 +496,13 @@ def test_underside_closed_voice(vx):
     assert not bad, bad
 
 
-def test_right_wall_closed_but_xiao_port(vx):
+def test_right_wall_closed(vx):
+    # the right wall has no opening at all (the XIAO's USB-C port is gone, 2026-12-20)
     asm, _ = vx
     body = asm["plinth"]
-    _, yc, zc = v.xiao_usb_mouth()
-    py, pz, _ = v.XIAO_PORT
     for k in range(25):
         y = pl.P_D0 + pl.P_R + k * (pl.P_D1 - pl.P_D0 - 2 * pl.P_R) / 24
         for z in [0.5 + 1.5 * i for i in range(int((v.P_H - 8.0) / 1.5) + 1)]:   # below the slab's notch
-            if abs(y - yc) <= py / 2 + 0.1 and abs(z - zc) <= pz / 2 + 0.1:
-                continue
             if abs(z - pl.BASE_T) < 0.6:
                 continue
             assert inside(body, (pl.P_W / 2 - 0.4, y, z)) or inside(asm["base"], (pl.P_W / 2 - 0.4, y, z)), (y, z)

@@ -40,7 +40,8 @@ There is no ballast. The plain plinth stands fine without it, and the voice one 
 
 1. mic holes (Ø2, 71 apart)
 2. light-sensor louvres
-3. XIAO USB-C port (right wall)
+
+The right wall is solid: no port for the XIAO's USB-C (Ryan, 2026-12-20; see "Flashing").
 
 The front has no mute hole any more: mute is the switch on the back.
 
@@ -84,7 +85,7 @@ Y −35, the back at +58), Z up from the desk.
 | Mute and Usr buttons | X 47.0, Z 8.9 and X 39.3, Z 9.0 | Covered: recesses in the wall's inside only. Both still work with the plinth open. |
 | Mute switch | Back face, X 37.0 (right of centre seen from the front, so left seen from behind), Z 14.3 | MTS-102 toggle through a Ø6.4 hole, nut outside, ribs inside stop it turning. 74 mm from the rear USB-C socket. |
 | Mute pads | XIAO_D3 at X 42.2, Z 5.0 and GND at X 36.0, Z 5.0, on the board's bottom-edge breakout row | Through-hole: solder from the board's back (XMOS side) |
-| XIAO USB-C | Faces an 8.5 × 13 opening in the right wall, centre Y −23.9, Z 20.2 | Flash without opening anything |
+| XIAO USB-C | Against the solid right wall, its mouth (0.16 past the wall's inside face) in a blind 0.6 relief, centre Y −23.9, Z 20.2 | Not reachable from outside: flash over Wi-Fi (ESPHome OTA), or with the base off and the board out |
 | Light sensor | Front-left corner. Window X −41.4, Z 12.3; louvres X −44.2 to −38.7, Z 9.8 to 14.8 | 11.7 mm from the left mic hole. Same pocket, guides and lead path as the plain plinth, moved 42.9 left |
 | Speaker | X −19.2 to 25.5, Y −2.8 to 46.8, cone face 2.6 up | Cone down in a recess in the base, firing at the desk through a Ø34 grille. The body's underside clamps its back. |
 | Board mount | Grooves at top (0.6 deep) and bottom (0.8 deep), end blocks at each end | No screws in the board |
@@ -97,13 +98,12 @@ Y −35, the back at +58), Z up from the desk.
 
 1. ReSpeaker Lite, upright behind the front face
 2. XIAO ESP32-S3
-3. XIAO port in the right wall
-4. speaker, cone down
-5. 5 V / GND wires from the XIAO to the rear socket
-6. light sensor in the front-left corner
-7. rear USB-C socket
-8. mute switch on the back wall, between its ribs
-9. mute pair from the D3 / GND pads to the switch
+3. speaker, cone down
+4. 5 V / GND wires from the XIAO to the rear socket
+5. light sensor in the front-left corner
+6. rear USB-C socket
+7. mute switch on the back wall, between its ribs
+8. mute pair from the D3 / GND pads to the switch
 
 ![Fit check, x-ray from the front](voice/img/voice_fit_xray.png)
 
@@ -190,8 +190,10 @@ mute switch: common lug ── XIAO_D3 pad (GPIO4, internal pull-up)
 - **Why not the USB-C pigtail from the first design:** with the board upright, its USB-C points left, and the plug
   needs 15 mm past the board's end. That space is now the light sensor's pocket, and the plug can't be put in once
   the board sits in its grooves.
-- **Flashing:** do not back-feed. The XIAO's USB-C and the rear socket now share one 5 V rail. Unplug the rear
-  supply before plugging a computer into the XIAO's USB-C. After the first flash, use ESPHome OTA.
+- **Flashing:** the XIAO's USB-C isn't reachable with the plinth closed (no opening for it, Ryan, 2026-12-20). Do the
+  first flash before assembly, then use ESPHome OTA. If it ever needs USB again, take the base off and lift the board
+  out. Do not back-feed: the XIAO's USB-C and the rear socket share one 5 V rail, so unplug the rear supply before
+  plugging a computer into the XIAO.
 - **Current at 5 V:**
 
 | Load | A |
@@ -264,7 +266,7 @@ The picture shows the body the right way up, seen from behind, with the board li
 3. top groove
 4. end blocks
 5. Usr button recess
-6. relief under the XIAO port
+6. relief for the XIAO's USB-C mouth (blind: the wall is solid outside it)
 7. ReSpeaker Lite
 8. XIAO ESP32-S3
 9. 5V / GND pads
@@ -286,7 +288,7 @@ The picture shows the body the right way up, seen from behind, with the board li
 
 **D. Base.**
 1. Put the base on. Its recess drops over the speaker, its groove takes the board's other edge, and its tabs fill the
-   rim notches in front of the board and at the XIAO port.
+   rim notches in front of the board and at the XIAO's USB-C mouth.
 2. Fit the 7 M3 × 10 screws.
 3. Press the TPU feet into the base's foot recesses (a drop of glue if they're loose).
 
@@ -322,11 +324,11 @@ The picture shows the body the right way up, seen from behind, with the board li
 - Light sensor: in the front-left corner, its louvres clear of the mic holes, light-tight, lead path clear.
 - Front face: no openings other than the mics and louvres.
 - Speaker: clamped over the grille.
-- XIAO: its USB-C can be reached from outside.
+- XIAO: its USB-C sits in a blind relief on the right wall's inside; nothing of it reaches outside.
 - Wire channels are clear.
 - The tongue screws' driver clears the board.
 - Base screws clear the speaker, the feet and every lip.
-- The underside is closed, and the right wall has no openings except the XIAO port.
+- The underside is closed, and the right wall has no openings.
 - Print orientation is unchanged.
 - **Tip-over:** with no ballast, a push at the screen centre needs 1.49 N to tip the voice plinth back, against
   0.96 N for the plain plinth. It is taller, but the solid top over the speaker, the board and the speaker add weight
@@ -345,12 +347,13 @@ The picture shows the body the right way up, seen from behind, with the board li
    print one ring first and press a board on it. If it doesn't seal or pushes the board back out of its grooves, print
    the rings in a softer TPU (85A) from the same STL.
 5. **XIAO header height.** The header stand-off and the XIAO's USB-C height are estimates. *Recommend:* measure the
-   board you get. The right-wall port is 8.5 × 13, sized for a cable's overmold, so 1–2 mm of error still lets a plug
-   in.
+   board you get. The receptacle's mouth reaches 0.16 into the right wall, into a blind relief with 0.4 round it, so
+   an error over about 0.4 in the header height needs the relief moved (`xiao_usb_mouth()` in `plinth_voice.py`)
+   before printing.
 6. **LED window.** *Recommend none (built).* The LED now faces the bed, so any window would glow at you at night.
    Show the assistant state on the screen instead. `LED_WINDOW = "skin"` or `"slot"` in `plinth_voice.py` opens one.
-7. **Keep the XIAO port open?** *Recommend yes.* It is a small hole on the right side and lets you flash without
-   opening the plinth.
+7. **XIAO port: removed** (Ryan, 2026-12-20). The plinth has one USB-C, the rear power socket, and no other opening
+   for a board's USB ([parts-family.md](parts-family.md#enclosure-design-rules)).
 8. **Back-feed when flashing.** *Recommend:* unplug the rear supply before connecting a computer. A Schottky diode
    in the red wire would make it safe, but it drops about 0.3 V. Leave it out unless back-feeding becomes a problem.
 9. **Mute GPIO.** D3 (GPIO4) is the only free pin you can reach, and only because the front mute hole is closed.

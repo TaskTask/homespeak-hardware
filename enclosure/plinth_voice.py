@@ -15,8 +15,8 @@ Why 39.2 tall (was 30): the board is 34.0 tall standing up. Its bottom edge sits
 
 Layout (seen from the front; drawn for the slab's channel on the left, SIDE = -1, as built):
 - Board: mic face 2.2 behind a 2.0 front wall (Y -30.8), centre 9.5 right of centre and 20.2 up. XIAO end on the
-  right: its USB-C faces a 8.5 x 13 opening in the right wall, so it can be flashed without opening anything. XMOS
-  end (USB-C, jack, speaker connector) on the left.
+  right, its USB-C against the right wall, which is solid (Ryan, 2026-12-20: no board USB-C reachable from outside;
+  flash over Wi-Fi, or with the base off and the board out). XMOS end (USB-C, jack, speaker connector) on the left.
 - Mics: 71 apart at 20.2 up, each behind a 2.0 hole in the front face, sealed by a printed collar and a TPU seal
   ring (on the PCB).
 - RGB LED (and the small red LED): sealed like a mic, by a collar and a TPU seal ring round both, so no light gets into
@@ -118,10 +118,10 @@ LED_SLOT = (1.6, 4.4)                 # X, Z
 BTN_RECESS = (5.6, 4.2, 0.7)          # over each button (4.6 x 3.2, 2.59 tall: 0.39 past the gap): X, Z, depth;
                                       # run down to the underside so the button passes as the board drops in
 
-# XIAO USB-C opening in the right wall
-XIAO_PORT = (8.5, 13.0, 1.5)          # Y, Z, corner radius (passes a USB-C plug's overmold, 6.5 x 12.4)
-XIAO_SWEEP = 0.6                      # relief in the right wall's inside under the port: the receptacle's mouth
-                                      # (0.16 past the wall's face) passes it as the board drops into its groove
+# XIAO USB-C: no opening in the right wall (Ryan, 2026-12-20, docs/parts-family.md "Enclosure design rules")
+XIAO_GAP_Z = 13.0                     # the right end block's gap round the XIAO's USB-C receptacle (Z)
+XIAO_SWEEP = 0.6                      # blind relief in the right wall's inside: the receptacle's mouth (0.16 past the
+                                      # wall's face) passes down it as the board drops into its groove, and sits in it
 
 # --- mute switch on the back face (Ryan, 2026-12-10): position = state, lever DOWN = muted ---
 # MTS-102: the common SPDT on-on mini toggle (6 mm bushing), used as SPST (common lug + one end lug) between the XIAO's
@@ -292,7 +292,7 @@ def end_blocks():
     y0, y1 = Y_FRONT_IN - 0.01, Y_PCB_B - 0.1
     left = _box(x0 - END_CLR - 0.8, x0 - END_CLR, y0, y1, pl.BASE_T, Z_CEIL + 0.01)
     _, _, zc = xiao_usb_mouth()
-    hz = XIAO_PORT[1] / 2
+    hz = XIAO_GAP_Z / 2
     right = _box(x1 + END_CLR, CAV_X + 0.1, y0, y1, pl.BASE_T, zc - hz).union(
         _box(x1 + END_CLR, CAV_X + 0.1, y0, y1, zc + hz, Z_CEIL + 0.01))
     return left.union(right)
@@ -339,14 +339,10 @@ def body():
     p = p.cut(_ycyl(SW_X, SW_Z, SW_HOLE_D, CAV_Y1 - 1, pl.P_D1 + 1))
     p = p.union(sw_ribs())
     p = p.cut(sw_label())
-    # the XIAO's USB-C, through the right wall, and the relief its mouth drops past
+    # the relief the XIAO's USB-C mouth drops down and sits in (blind: the right wall stays solid outside it)
     _, yc, zc = xiao_usb_mouth()
-    py, pz, pr = XIAO_PORT
-    hole = (cq.Workplane("YZ").workplane(offset=CAV_X - 1).center(yc, zc).rect(py, pz).extrude(pl.P_W / 2 - CAV_X + 3)
-            .edges("|X").fillet(pr))
-    p = p.cut(hole)
-    uw = rs.XIAO_USB[1]
-    p = p.cut(_box(CAV_X - 0.1, CAV_X + XIAO_SWEEP, yc - uw / 2 - 0.4, yc + uw / 2 + 0.4, pl.Z_CAV, zc))
+    uw, uh = rs.XIAO_USB[1], rs.XIAO_USB[0]
+    p = p.cut(_box(CAV_X - 0.1, CAV_X + XIAO_SWEEP, yc - uw / 2 - 0.4, yc + uw / 2 + 0.4, pl.Z_CAV, zc + uh / 2 + 0.4))
     return p
 
 

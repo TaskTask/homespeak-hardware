@@ -175,7 +175,7 @@ part(p, base_mesh(), BASE)
 _, yu, zu = v.xiao_usb_mouth()
 (mrx, mrz), (mlx, mlz) = v.mic_xz()
 P = {"mic_r": (mrx, pl.P_D0, mrz), "mic_l": (mlx, pl.P_D0, mlz),
-     "sens": (pl.SENS_WIN_X, pl.P_D0, pl.SENS_WIN_Z), "xport": (pl.P_W / 2, yu, zu)}
+     "sens": (pl.SENS_WIN_X, pl.P_D0, pl.SENS_WIN_Z)}
 res["front"] = finish(p, "front", P, {"pos": [(170, -300, 110), (0, -10, 25), (0, 0, 1)], "zoom": 1.45})
 
 
@@ -198,7 +198,7 @@ part(p, cutaway_mesh(), BODY)
 part(p, base_mesh(), BASE)
 add_standins(p, BOARD + ["spk_speaker", "foam_mic", "sensor", "port", "mute_switch"] + WIRES)
 P = {"board": (-5.0, v.Y_PCB_B + rs.CAP_H, 34.0), "xiao": (40.0, v.Y_PCB_B + rs.XIAO_DROP, 24.0),
-     "xport": (pl.P_W / 2, yu, zu + 5.0), "spk": (v.SPK_X - 10, v.SPK_Y + 10, v.Z_SPK_TOP),
+     "spk": (v.SPK_X - 10, v.SPK_Y + 10, v.Z_SPK_TOP),
      "wpwr": (34.5, v.CAV_Y0 + 3.0, 10.5), "wspk": (-19.5, v.CAV_Y0_SPK - 0.3, 17.5),
      "sens": (pl.SENS_X, pl.SENS_Y0 + pl.SENS_GAP + 1.6, 18.0), "rear": (pl.PORT_X, pl.P_D1, pl.PORT_ZC),
      "sw": (v.SW_X, v.CAV_Y1 - v.SW_BODY[1] / 2, v.SW_Z + v.SW_BODY[2] / 2),
@@ -364,8 +364,8 @@ CALLOUTS = [
     ("tpu", "voice_tpu_parts", [("tfeet", (-40, -40), 1), ("tseal", (-30, -50), 1), ("tseal2", (30, -50), 0),
                                 ("tgasket", (45, 30), 1), ("tlip", (40, -45), 1)]),
     ("front", "voice_front", [("mic_l", (-40, 40), 1), ("mic_r", (40, 40), 0),
-                              ("sens", (-45, 40), 1), ("xport", (50, -20), 1)]),
-    ("fit_cut", "voice_fit_cut", [("board", (-40, -45), 1), ("xiao", (45, -40), 1), ("xport", (50, 20), 1),
+                              ("sens", (-45, 40), 1)]),
+    ("fit_cut", "voice_fit_cut", [("board", (-40, -45), 1), ("xiao", (45, -40), 1),
                                   ("spk", (-40, -40), 1), ("wpwr", (45, 30), 1),
                                   ("sens", (-45, -30), 1), ("rear", (-40, 40), 1), ("sw", (40, -40), 1),
                                   ("wmute", (45, 35), 1)]),
