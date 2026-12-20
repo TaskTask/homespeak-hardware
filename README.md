@@ -133,6 +133,11 @@ A crash or reset before that, or no confirmation within 5 minutes, boots the pre
 boot report on `tele/<panel>/boot` says which happened. Details and the test procedure:
 [docs/ota-rollback.md](docs/ota-rollback.md).
 
+On Wi-Fi the board scans every channel and joins the strongest access point (never a fixed one), with modem
+sleep off (`src/core/wifi_join.h`). Offline for 3 minutes, it drops Wi-Fi and joins again, and after 15 minutes it
+restarts. Offline means MQTT down on a board with a broker. On a paired screen with no broker, it means Wi-Fi down
+or no Homespeak link (`src/core/net_health.h`).
+
 ## Security
 
 - First setup runs a WPA2 SoftAP portal (`nightstand-XXXX`) whose random passphrase is new every boot and

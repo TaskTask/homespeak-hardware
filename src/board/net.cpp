@@ -22,7 +22,9 @@
 #include "core/backlight_report.h"
 #include "core/doorbell.h"
 #include "core/lux_report.h"
+#include "core/net_health.h"
 #include "core/net_watchdog.h"
+#include "core/wifi_join.h"
 #include "core/mqtt_framer.h"
 #include "core/protocol.h"
 #include "core/screen.h"
@@ -211,12 +213,21 @@ void net_task(void*) {
   for (;;) {
     const uint32_t now = millis();
     const bool wifi = WiFi.status() == WL_CONNECTED;
-    // Off MQTT for minutes: rejoin Wi-Fi, then restart (core/net_watchdog.h). Wi-Fi only boards: off Wi-Fi.
-    const bool online = (!kHasMqtt || g_cfg.mqtt_host.empty()) ? wifi : g_mqtt_up.load();
+    // Off MQTT, or for a screen without a broker off Wi-Fi or its Homespeak link, for minutes: rejoin Wi-Fi, then
+    // restart (core/net_health.h, core/net_watchdog.h).
+    NetHealth health;
+    health.wifi = wifi;
+    health.has_mqtt = kHasMqtt && !g_cfg.mqtt_host.empty();
+    health.mqtt_up = g_mqtt_up.load();
+    health.voice_expected = voice_enabled() && !voice_halted() && !voice_token_refused() && !voice_pin_mismatch();
+    health.voice_up = voice_link_up();
+    const bool online = net_online(health);
     const NetWatchdog::Action act = watchdog.update(online, now);
     if (act != NetWatchdog::Action::kNone) {
-      Serial.printf("[net] offline %u s (wifi %s, ip %s): %s; internal heap %u free (lowest %u), largest %u\n",
+      Serial.printf("[net] offline %u s (wifi %s, voice link %s, ip %s): %s; internal heap %u free (lowest %u), "
+                    "largest %u\n",
                     static_cast<unsigned>(watchdog.offline_ms(now) / 1000), wifi ? "up" : "down",
+                    health.voice_expected ? (health.voice_up ? "up" : "down") : "not used",
                     WiFi.localIP().toString().c_str(),
                     act == NetWatchdog::Action::kRestart ? "restarting" : "rejoining Wi-Fi",
                     static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
@@ -241,7 +252,8 @@ void net_task(void*) {
       g_wifi_up = wifi;
       if (wifi) {
         snprintf(g_ip, sizeof(g_ip), "%s", WiFi.localIP().toString().c_str());
-        Serial.printf("[net] wifi up %s rssi %d\n", g_ip, WiFi.RSSI());
+        Serial.printf("[net] wifi up %s rssi %d bssid %s ch %d\n", g_ip, WiFi.RSSI(), WiFi.BSSIDstr().c_str(),
+                      static_cast<int>(WiFi.channel()));
         wifi_backoff = kMinBackoffMs;
         next_mqtt_ms = now;
       } else {
@@ -257,7 +269,12 @@ void net_task(void*) {
           // No modem sleep: waking the radio re-initialises the PHY, which allocates from internal RAM
           // (phy_track_pll_init -> esp_timer_create); with internal RAM low that aborted with ESP_ERR_NO_MEM
           // (voice_dev, a893733, 2026-12-15). The screens are mains powered.
-          if (!WiFi.setSleep(false)) Serial.println("[net] couldn't turn Wi-Fi modem sleep off");
+          if (!WiFi.setSleep(kWifiJoin.modem_sleep)) Serial.println("[net] couldn't turn Wi-Fi modem sleep off");
+          // Every channel scanned, the strongest AP joined (core/wifi_join.h). Applies to every later begin() and
+          // reconnect() too; the watchdog's rejoin below goes through the same scan.
+          WiFi.setScanMethod(kWifiJoin.scan == WifiScan::kAllChannels ? WIFI_ALL_CHANNEL_SCAN : WIFI_FAST_SCAN);
+          WiFi.setSortMethod(kWifiJoin.sort == WifiSort::kBySignal ? WIFI_CONNECT_AP_BY_SIGNAL
+                                                                  : WIFI_CONNECT_AP_BY_SECURITY);
           WiFi.setAutoReconnect(true);
           WiFi.begin(g_cfg.wifi_ssid.c_str(), g_cfg.wifi_pass.c_str());
           wifi_started = true;

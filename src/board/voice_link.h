@@ -24,6 +24,8 @@ std::string voice_status();
 // Stops the link for good (until reboot): the server speaks another protocol major.
 void voice_halt(const char* why);
 bool voice_enabled();
+// voice_halt() was called: the link stays down until an update.
+bool voice_halted();
 // Before a deliberate restart: has the link task close its TLS session and park, waiting up to timeout_ms.
 // Restarting mid-close (esp_restart() stops Wi-Fi, the task starts closing on core 0 as the core is reset) left
 // the restart hanging until the RTC watchdog reset the board (rst:0x10 RTCWDT_RTC_RST, docs/ota-rollback.md).

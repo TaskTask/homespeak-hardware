@@ -367,6 +367,8 @@ bool voice_fetch_target(VoiceFetchTarget* out) {
   out->auth = g_auth;
   return true;
 }
+
+bool voice_halted() { return g_halt.load(); }
 bool voice_pin_mismatch() { return g_pin_mismatch.load(); }
 bool voice_token_refused() { return g_token_refused.load(); }
 
