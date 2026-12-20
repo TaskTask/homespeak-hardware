@@ -36,6 +36,9 @@
 #ifndef NS_FIRMWARE_VERSION
 #define NS_FIRMWARE_VERSION "dev"
 #endif
+#ifndef NS_FIRMWARE_BUILD
+#define NS_FIRMWARE_BUILD 0u
+#endif
 
 // The board marker (core/ota_guard.h): in every image, and what /update expects to find in a new one.
 extern "C" __attribute__((used)) const char kNsBoardMarker[] = "NSBOARD=" NS_BOARD_ID ";";
@@ -551,19 +554,22 @@ int s_pull_pct_sent = -1;
 Sha256 s_pull_sha;
 uint32_t s_pull_restart_at = 0;
 
+// The lowest build that may not be offered: the highest written from an offer (NVS) or this image's own CI run,
+// whichever is higher. NVS that can't be read refuses every offer rather than forget the floor.
 uint32_t pull_build_floor() {
   Preferences nvs;
-  if (!nvs.begin(kNvsNs, true)) return 0;
+  if (!nvs.begin(kNvsNs, false)) return UINT32_MAX;  // read-write: creates the namespace on a fresh board
   const uint32_t floor = nvs.getUInt(kNvsBuildFloor, 0);
   nvs.end();
-  return floor;
+  return std::max<uint32_t>(floor, NS_FIRMWARE_BUILD);
 }
 
-void pull_build_floor_set(uint32_t build) {
+bool pull_build_floor_set(uint32_t build) {
   Preferences nvs;
-  if (!nvs.begin(kNvsNs, false)) return;
-  nvs.putUInt(kNvsBuildFloor, build);
+  if (!nvs.begin(kNvsNs, false)) return false;
+  const bool ok = nvs.putUInt(kNvsBuildFloor, build) == sizeof(uint32_t);
   nvs.end();
+  return ok;
 }
 
 void pull_fail(const std::string& why) {
@@ -812,6 +818,13 @@ void ota_pull_loop(bool busy) {
     pull_finish_failed();
     return;
   }
+  // The floor goes up before the image becomes bootable: a rollback from it never lowers the floor again.
+  if (!pull_build_floor_set(s_pull.build)) {
+    pull_fail("can't record the release's build number");
+    s_pull_task = PullTask::Failed;
+    pull_finish_failed();
+    return;
+  }
   if (!Update.end(true)) {
     pull_fail(std::string("can't finish the update: ") + Update.errorString());
     s_pull_began = false;  // end() failed: nothing left to abort
@@ -821,8 +834,6 @@ void ota_pull_loop(bool busy) {
   }
   s_pull_began = false;
   note_trial_from_upload();
-  // A rollback from this image doesn't lower the floor: an older signed release is never offered back in.
-  pull_build_floor_set(s_pull.build);
   pull_send_result(true, "");
   s_pulling = false;
   s_pull_task = PullTask::Idle;

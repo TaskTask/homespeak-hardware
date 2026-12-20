@@ -146,8 +146,9 @@ checked as tightly as an upload, and the same rollback guard follows:
    `src/core/monocypher`), so Homespeak decides when an update happens, never what the image is. It then finds the
    image for this board and variant in the manifest and requires the offer's version, size and sha256 to be that
    image's.
-2. The screen keeps the highest release build (the manifest's CI run number) it has written in NVS, and refuses
-   an offer at or below it. That way an older signed release can't be replayed to downgrade it, and a release
+2. The screen refuses an offer whose release build (the manifest's CI run number) is at or below its floor: the
+   highest build it has written from an offer (NVS, raised before `Update.end()`), or its own image's CI run
+   (`NS_FIRMWARE_BUILD`, from `scripts/git_version.py`), whichever is higher. If NVS can't be read it refuses. That way an older signed release can't be replayed to downgrade it, and a release
    that rolled back isn't offered again. It also refuses when the running image isn't confirmed yet, during an upload, during a voice turn or on the
    doorbell page, or when the link isn't pinned `wss://`. Otherwise it downloads `/v1/firmware/<offer>.bin` from the
    link's own address and port, with the pinned certificate as the only trust anchor and its own token. Homespeak
