@@ -4,7 +4,9 @@
 // transition: a dip of the backlight (0.3 s down, swap, 0.3 s up), a cross-fade, or a cut. The swap waits while a
 // voice reply covers the screen. The screen acks a photo (frameAck) once it is on the panel, so the server sends
 // the next one only after that. The clock and date are the screen's own (as on the screensaver), bottom left;
-// the weather, when the photo was taken and where, bottom right. A tap anywhere is the screensaver's: bExit.
+// the weather, when the photo was taken and where, bottom right. A tap anywhere is the screensaver's: bExit, on
+// lift. A swipe across (core/interaction.h TouchGate, 70 px) asks for the next photo (right to left) or the one
+// before (left to right) and stays here: buttonPress2 screensaver,swipe,next|prev (protocol 2: a tap message).
 #include <cstring>
 
 #include "core/clock_source.h"

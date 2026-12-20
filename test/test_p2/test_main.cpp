@@ -440,6 +440,21 @@ static void test_ui_events_become_protocol_2() {
   expect(g_sent[4], "82182601");    // [38, 1]
   expect(g_sent[5], "821827182a");  // [39, 42]
   expect(g_sent[6], "82182301");    // [35, 1]
+  // A swipe on the photo page: a tap message on the screensaver, action "swipe", the way as its value.
+  g_sent.clear();
+  TEST_ASSERT_TRUE(f.s.send_event(ev_button("screensaver", "swipe", "prev")));
+  TEST_ASSERT_EQUAL(1, g_sent.size());
+  {
+    cbor::Reader r(u8(g_sent[0]), g_sent[0].size());
+    uint32_t n, k, page;
+    std::string_view target, action, value;
+    TEST_ASSERT_TRUE(r.read_array(&n) && r.read_uint(&k) && r.read_uint(&page) && r.read_text(&target) &&
+                     r.read_text(&action) && r.read_text(&value));
+    TEST_ASSERT_EQUAL(p2::kTap, k);
+    TEST_ASSERT_EQUAL_STRING("screensaver", std::string(target).c_str());
+    TEST_ASSERT_EQUAL_STRING("swipe", std::string(action).c_str());
+    TEST_ASSERT_EQUAL_STRING("prev", std::string(value).c_str());
+  }
 }
 
 static void test_falls_back_to_1_0_after_a_minute_down() {

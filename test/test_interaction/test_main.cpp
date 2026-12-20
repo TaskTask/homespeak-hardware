@@ -49,6 +49,60 @@ static void test_gate_dark_screensaver_wakes_first() {
   TEST_ASSERT_TRUE(a == TouchAction::ExitScreensaver);
 }
 
+static void test_gate_photo_tap_exits_on_lift() {
+  TouchGate g;
+  TouchAction a;
+  const TouchMode P = TouchMode::Photo;
+  TEST_ASSERT_FALSE(g.sample(true, 400, 240, 255, 20, P, &a));
+  TEST_ASSERT_TRUE(a == TouchAction::None);  // down: not yet a tap or a swipe
+  TEST_ASSERT_FALSE(g.sample(true, 420, 250, 255, 20, P, &a));  // a small wobble
+  TEST_ASSERT_TRUE(a == TouchAction::None);
+  TEST_ASSERT_FALSE(g.sample(false, 0, 0, 255, 20, P, &a));  // the panel says nothing on lift
+  TEST_ASSERT_TRUE(a == TouchAction::ExitScreensaver);
+}
+
+static void test_gate_photo_swipes_left_and_right() {
+  TouchGate g;
+  TouchAction a;
+  const TouchMode P = TouchMode::Photo;
+  g.sample(true, 600, 240, 255, 20, P, &a);
+  g.sample(true, 560, 245, 255, 20, P, &a);
+  TEST_ASSERT_TRUE(a == TouchAction::None);
+  g.sample(true, 500, 250, 255, 20, P, &a);  // 100 px right to left
+  TEST_ASSERT_TRUE(a == TouchAction::SwipeNext);
+  g.sample(true, 300, 250, 255, 20, P, &a);  // one swipe per press
+  TEST_ASSERT_TRUE(a == TouchAction::None);
+  TEST_ASSERT_FALSE(g.sample(false, 0, 0, 255, 20, P, &a));
+  TEST_ASSERT_TRUE(a == TouchAction::None);  // and no tap after it: the page stays
+  g.sample(true, 200, 240, 255, 20, P, &a);
+  g.sample(true, 300, 230, 255, 20, P, &a);
+  TEST_ASSERT_TRUE(a == TouchAction::SwipePrev);
+  g.sample(false, 0, 0, 255, 20, P, &a);
+}
+
+static void test_gate_photo_vertical_drag_is_neither() {
+  TouchGate g;
+  TouchAction a;
+  const TouchMode P = TouchMode::Photo;
+  g.sample(true, 400, 100, 255, 20, P, &a);
+  g.sample(true, 460, 300, 255, 20, P, &a);  // mostly down: no swipe
+  TEST_ASSERT_TRUE(a == TouchAction::None);
+  g.sample(false, 0, 0, 255, 20, P, &a);
+  TEST_ASSERT_TRUE(a == TouchAction::None);  // moved too far for a tap
+}
+
+static void test_gate_dark_photo_page_only_wakes() {
+  TouchGate g;
+  TouchAction a;
+  const TouchMode P = TouchMode::Photo;
+  g.sample(true, 600, 240, 0, 20, P, &a);
+  TEST_ASSERT_TRUE(a == TouchAction::Wake);
+  g.sample(true, 400, 240, 255, 20, P, &a);  // the waking finger moves on: still swallowed, no swipe
+  TEST_ASSERT_TRUE(a == TouchAction::None);
+  g.sample(false, 0, 0, 255, 20, P, &a);
+  TEST_ASSERT_TRUE(a == TouchAction::None);
+}
+
 static void test_gate_lit_screen_left_alone_takes_the_first_tap() {
   // A page untouched past the timeout but still visibly lit: the first tap acts.
   TouchGate g;
@@ -181,6 +235,10 @@ int main(int, char**) {
   RUN_TEST(test_gate_dark_tap_only_wakes);
   RUN_TEST(test_gate_screensaver_tap_exits_and_is_swallowed);
   RUN_TEST(test_gate_dark_screensaver_wakes_first);
+  RUN_TEST(test_gate_photo_tap_exits_on_lift);
+  RUN_TEST(test_gate_photo_swipes_left_and_right);
+  RUN_TEST(test_gate_photo_vertical_drag_is_neither);
+  RUN_TEST(test_gate_dark_photo_page_only_wakes);
   RUN_TEST(test_gate_lit_screen_left_alone_takes_the_first_tap);
   RUN_TEST(test_gate_dark_room_first_tap_only_wakes);
   RUN_TEST(test_gate_lit_screensaver_still_exits);

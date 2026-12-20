@@ -248,10 +248,14 @@ void touch_indev_cb(lv_indev_t*, lv_indev_data_t* data) {
     TouchAction act = TouchAction::None;
     // Over the voice overlay (a held reply above the screensaver), a touch scrolls or closes it instead.
     const bool covered = voice_ui_covers_screen();
-    // The photo page is a screensaver too: a tap leaves it (bExit) and is not delivered to it.
-    const bool screensaver = (g_state.page() == "screensaver" || g_state.page() == "cardPhoto") && !covered;
+    // The photo page is a screensaver too: a tap leaves it (bExit) and is not delivered to it; a swipe across it
+    // asks for the next or the previous photo and stays on it.
+    const TouchMode mode = covered                             ? TouchMode::Page
+                           : g_state.page() == "cardPhoto"     ? TouchMode::Photo
+                           : g_state.page() == "screensaver"   ? TouchMode::Screensaver
+                                                               : TouchMode::Page;
     // Wake-only is decided by the backlight when the finger goes down, not by idle time.
-    const bool deliver = g_gate.sample(pressed, backlight_duty(), g_brightness.readable_duty(), screensaver, &act);
+    const bool deliver = g_gate.sample(pressed, x, y, backlight_duty(), g_brightness.readable_duty(), mode, &act);
     if (pressed) {
       g_sleep.on_touch(now);
       g_awake_until = now + awake_ms();
@@ -260,6 +264,10 @@ void touch_indev_cb(lv_indev_t*, lv_indev_data_t* data) {
       Serial.println("[ui] tap woke the screen (swallowed)");
     } else if (act == TouchAction::ExitScreensaver) {
       send_event(ev_button("screensaver", "bExit", "1"));
+    } else if (act == TouchAction::SwipeNext || act == TouchAction::SwipePrev) {
+      const bool next = act == TouchAction::SwipeNext;
+      Serial.printf("[photo] swipe %s\n", next ? "next" : "prev");
+      send_event(ev_button("screensaver", "swipe", next ? "next" : "prev"));
     }
     // The header's dead band, and a settle time after a new screen (core/interaction.h). Neither applies
     // to the voice overlay: the page's header and its new screen are under it.

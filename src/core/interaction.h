@@ -10,7 +10,13 @@ enum class TouchAction {
   Deliver,          // a press the UI should handle
   Wake,             // swallowed: the backlight was off or below the readable floor; brighten it
   ExitScreensaver,  // swallowed: a tap on the screensaver leaves it (bExit)
+  SwipeNext,        // swallowed: a swipe left on the photo page, the next photo (the page stays)
+  SwipePrev,        // swallowed: a swipe right on the photo page, the photo before
 };
+
+// What the screen under the finger is: a page (the UI takes the touch), the clock screensaver (a press leaves
+// it at once), or the photo page, where a press is a tap (leave, on lift) or a horizontal swipe (another photo).
+enum class TouchMode { Page, Screensaver, Photo };
 // Only the backlight decides Wake, as it is when the finger goes down: a screen you can see
 // (at or above the readable floor) takes the tap however long it was left alone; a dark one
 // (off in a dark room) only wakes.
@@ -21,12 +27,23 @@ class TouchGate {
  public:
   // Returns true when the UI should see the touch as pressed. `action` reports what a
   // new press (the press edge) did; it is None otherwise.
-  bool sample(bool pressed, uint8_t duty, uint8_t readable_duty, bool screensaver, TouchAction* action);
+  bool sample(bool pressed, uint8_t duty, uint8_t readable_duty, bool screensaver, TouchAction* action) {
+    return sample(pressed, 0, 0, duty, readable_duty, screensaver ? TouchMode::Screensaver : TouchMode::Page, action);
+  }
+  // With where the finger is (panel px), for the photo page: there a press says nothing when it goes down. It is a
+  // swipe once it has moved kSwipePx sideways, more across than up or down (SwipeNext for right to left, said
+  // while the finger is still down), else a tap when it lifts (ExitScreensaver) unless it wandered off as far
+  // without being a swipe (then nothing).
+  bool sample(bool pressed, int x, int y, uint8_t duty, uint8_t readable_duty, TouchMode mode, TouchAction* action);
+
+  static constexpr int kSwipePx = 70;   // about a tenth of the panel's width: a deliberate move, not a wobbly tap
 
  private:
   WakeGuard guard_;
   bool down_ = false;
   bool swallow_ = false;
+  bool photo_press_ = false;  // a press on the photo page, not yet a tap or a swipe
+  int x0_ = 0, y0_ = 0, x_ = 0, y_ = 0;
 };
 
 // Presses the UI sees, after TouchGate. On a page with a title bar a press that starts in the
