@@ -62,18 +62,26 @@ Notes:
 
 ## Enclosure design rules
 
-These hold for every display enclosure in the family, the 4.3-inch and 7-inch slabs and any new one (Ryan,
-2026-12-20). Read them before designing or changing one.
+These hold for the whole enclosure, every part of the family: the display slabs (4.3-inch, 7-inch and any new one)
+and the plinths (small, medium, full and any new one) (Ryan, 2026-12-20). Read them before designing or changing any
+part.
 
-- **No USB, power or service openings in the display enclosure.** All power enters through the plinth's external
-  USB-C and goes up the cable channel to the board's power input (the 4.3's P1, the 7B's J9 POWER). The board's own
-  USB-C ports stay inside, unreached.
-- **Firmware updates are over Wi-Fi.** Flashing or logs over USB are done with the back cover off.
-- **Openings are only for what must be reached with the enclosure closed:** screws, sensors, the antenna edge. Each
-  one needs Ryan's OK before it goes into the CAD, and its reason goes in that enclosure's doc.
+- **One USB-C, for power, on the plinth.** The plinth's external rear USB-C socket is the only USB opening anywhere.
+  All power enters there and goes up the cable channel to the screen board's power input (the 4.3's P1, the 7B's J9
+  POWER) and, in a voice plinth, to its board's 5 V pads.
+- **No other USB, power or service openings, in the slab or the plinth.** No board's own USB-C (the screen board's,
+  the XIAO's, the XMOS's) is reachable from outside; pockets round them stay blind.
+- **Firmware updates are over Wi-Fi** (the screen's OTA, ESPHome OTA on the voice boards). Flashing, DFU or logs over
+  USB are done with the enclosure taken apart: the slab's back cover off, or the plinth's base off and the board out.
+- **Openings are only for what must work or be reached with the enclosure closed:** screws, the light sensor's
+  louvres, mic holes, the speaker grille, the mute switch, the antenna edge. Each one needs Ryan's OK before it goes
+  into the CAD, and its reason goes in that part's doc.
 
-The 7B's back cover had an opening behind its UART1 USB-C for a right-angle cable until 2026-12-20; it is solid now,
-and `test_no_service_opening` in `enclosure/tests/test_slab7.py` checks that its only through-holes are its screws.
+Removed under these rules on 2026-12-20: the 7B back cover's opening behind its UART1 USB-C (`test_no_service_opening`
+in `enclosure/tests/test_slab7.py` checks its only through-holes are its screws), the medium plinth's XIAO USB-C port
+in its right wall (`test_xiao_usb_not_reachable_from_outside`, `test_right_wall_closed` in `test_voice.py`) and the
+full plinth's XIAO USB-C port in its left wall (`test_no_xiao_port` in `test_flex.py`). Still open: the printed 4.3-inch
+back cover's BOOT / RST press tabs and their pinholes, waiting on Ryan.
 
 ## Parts diagrams
 
@@ -322,7 +330,7 @@ plinth isn't printed until they're checked.
    40.0 = 37.2 + 1.2 air + 1.6 top.
 2. **The core board's FPC connector:** position and height (`CORE_PARTS_EST["fpc"]`, 2.5 tall, on the +y edge).
 3. **The XIAO on the core board:** its outline position (`XIAO`), its shield height (`XIAO_PARTS_H`, 2.5), and how far
-   its USB-C sticks out past the edge (`XIAO_USB_OUT`, 1.5). They set the left-wall port.
+   its USB-C sticks out past the edge (`XIAO_USB_OUT`, 1.5). They set its clearance to the (solid) left wall.
 4. **Strip PCB thickness** (`STRIP_T`): the DXF says 1.2 and the STEP says 1.51; 1.5 is used.
 5. **The 5V_IN / GND header holes and the free XIAO pads** (`PAD_5V_IN`, `PAD_XIAO_GPIO`), for the wire runs.
 6. **The jack and XMOS USB-C overhangs past the board edge** (2.0 and 1.3, from the STEP). They size the back-wall
