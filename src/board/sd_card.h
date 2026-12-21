@@ -14,8 +14,11 @@
 // there or does not mount is tried again after 30 s, 2 min, 10 min and then every 10 min, so a card pushed in later
 // is found without a reboot. (On 2026-12-18 the spare's card answered only after a power cycle; a retry also sends
 // the card's reset command, which covers a card that is merely confused, but not one that needs its power cut.)
-// The firmware never formats a card: one with no FAT filesystem is reported as unsupported and left alone.
+// The firmware never formats a card on its own: one with no FAT filesystem is reported as unsupported and left alone.
+// Only the admin's "Erase and format the SD card" on the settings page (sd_card_format) does, and it erases the whole
+// card: one FAT32 partition over all of it, whatever partitions it had.
 #include <cstdint>
+#include <string>
 
 #include "core/card_cache.h"
 
@@ -30,5 +33,11 @@ void sd_card_begin();
 // Call every pass of the main loop: attaches the cache to a card that just mounted, and detaches it (and unmounts,
 // so the task tries again) after the cache had a read or write fail. True when the cache's status changed.
 bool sd_card_loop(CardCache* cache);
+// Erase and format the card (the settings page's admin action): the cache lets go of it, then the mount task makes the
+// whole card one FAT32 partition and mounts it again. False on a board without a slot or with one already under way.
+bool sd_card_format();
 // The card's state for the status page and the log.
 const char* sd_card_state();
+// One line for the settings page: the state, and after a mount the FAT volume's size and free space and the card's
+// own size and partition table ("" on a board without a slot). Main loop only.
+std::string sd_card_summary();

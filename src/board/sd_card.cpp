@@ -46,6 +46,9 @@ bool g_bus = false;  // the SPI bus, set up once
 #endif
 const char* g_state = "not tried";
 std::string g_layout;  // the card's size and partition table, written by the task before it reports kMounted
+// An erase-and-format the admin asked for (sd_card_format): 1 asked (main loop detaches the cache), 2 the task's turn.
+std::atomic<uint8_t> g_format{0};
+std::string g_summary;  // the last mount's volume and layout, for the settings page (main loop only)
 
 std::string path(const std::string& name) { return std::string(kDir) + "/" + name; }
 
@@ -133,14 +136,8 @@ esp_err_t mount(const esp_vfs_fat_sdmmc_mount_config_t& cfg) {
 }
 #endif
 
-uint8_t try_mount() {
-  esp_vfs_fat_sdmmc_mount_config_t cfg = {};
-  cfg.format_if_mount_failed = false;  // never: Ryan's rule
-  cfg.max_files = 2;
-  cfg.allocation_unit_size = 32 * 1024;
-  const esp_err_t e = mount(cfg);
-  if (e == ESP_FAIL) return kNoFs;  // the card answered, but holds no FAT filesystem
-  if (e != ESP_OK) return kNoCard;
+// After a mount (or a format): read the layout for the log, and make the cache's folder.
+uint8_t finish_mount() {
   // Read-only: the card's own size and sector 0's partition table, for the log (core/card_layout.h).
   g_layout.clear();
   if (uint8_t* s0 = static_cast<uint8_t*>(heap_caps_malloc(512, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL))) {
@@ -160,9 +157,62 @@ uint8_t try_mount() {
   return kMounted;
 }
 
+esp_vfs_fat_sdmmc_mount_config_t mount_config(bool format) {
+  esp_vfs_fat_sdmmc_mount_config_t cfg = {};
+  // Never on its own (Ryan's rule): only when the admin asks for it on the settings page (sd_card_format).
+  cfg.format_if_mount_failed = format;
+  cfg.max_files = 2;
+  cfg.allocation_unit_size = 32 * 1024;  // FAT32 with 32 KB clusters on a large card
+  return cfg;
+}
+
+uint8_t try_mount(bool format = false) {
+  const esp_err_t e = mount(mount_config(format));
+  if (e == ESP_FAIL) return kNoFs;  // the card answered, but holds no FAT filesystem
+  if (e != ESP_OK) return kNoCard;
+  return finish_mount();
+}
+
+// Erase and format: the whole card becomes one FAT32 partition (a new MBR; any other partitions are gone). A card
+// that is mounted is formatted in place (esp_vfs_fat_sdcard_format: FatFs f_mkfs on the whole drive, then mounted
+// back); one whose filesystem did not mount is mounted with format_if_mount_failed. A card that does not answer
+// stays as it is.
+uint8_t format_card() {
+  if (!g_mounted.load()) {
+    Serial.println("[card] erase and format asked: mounting with format");
+    return try_mount(true);
+  }
+  Serial.printf("[card] erase and format asked: %llu MB card, formatting it as one FAT32 volume\n",
+                static_cast<unsigned long long>(static_cast<uint64_t>(g_card->csd.capacity) * 512 >> 20));
+  const uint32_t t0 = millis();
+  esp_vfs_fat_sdmmc_mount_config_t cfg = mount_config(false);
+  const esp_err_t e = esp_vfs_fat_sdcard_format_cfg(kMount, g_card, &cfg);
+  uint64_t total = 0, free_b = 0;
+  const bool mounted = esp_vfs_fat_info(kMount, &total, &free_b) == ESP_OK;
+  Serial.printf("[card] format %s in %lu ms\n", e == ESP_OK ? "done" : esp_err_to_name(e),
+                static_cast<unsigned long>(millis() - t0));
+  if (!mounted) {  // not mounted back: the driver has let the card go
+    g_card = nullptr;
+    g_mounted.store(false);
+    return kNoCard;
+  }
+  const uint8_t r = finish_mount();
+  if (r != kMounted) g_mounted.store(false);
+  return r;
+}
+
 void task(void*) {
   size_t tries = 0;
   for (;;) {
+    if (g_format.load() == 2) {
+      const uint8_t r = format_card();
+      if (r == kMounted) g_mounted.store(true);
+      g_format.store(0);
+      g_result.store(r);
+      tries = 0;
+      if (r != kMounted) ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(kRetryMs[0]));
+      continue;
+    }
     if (!g_mounted.load()) {
       const uint8_t r = try_mount();
       if (r == kMounted) g_mounted.store(true);
@@ -193,8 +243,23 @@ void sd_card_begin() {
   xTaskCreatePinnedToCore(task, "sdcard", kStack, nullptr, 1, &g_task, 0);
 }
 
+bool sd_card_format() {
+  if (!kHasSdCard || g_task == nullptr) return false;
+  uint8_t idle = 0;
+  return g_format.compare_exchange_strong(idle, 1);
+}
+
 bool sd_card_loop(CardCache* cache) {
   if (!kHasSdCard || cache == nullptr) return false;
+  if (g_format.load() == 1) {
+    // Let go of the card first (nothing reads or writes it from here on), then hand it to the task.
+    cache->detach(CardCache::kNoCard);
+    g_state = "erasing and formatting";
+    g_summary.clear();
+    g_format.store(2);
+    xTaskNotifyGive(g_task);
+    return true;
+  }
   const uint8_t r = g_result.exchange(kIdle);
   if (r == kMounted) {
     uint64_t total = 0, free_b = 0;
@@ -204,6 +269,9 @@ bool sd_card_loop(CardCache* cache) {
       Serial.printf("[card] mounted: %llu MB, %llu MB free; %u photos held\n", total >> 20, free_b >> 20,
                     static_cast<unsigned>(cache->held_count()));
       if (!g_layout.empty()) Serial.printf("[card] %s\n", g_layout.c_str());
+      char vol[64];
+      snprintf(vol, sizeof(vol), "FAT volume %llu MB, %llu MB free", total >> 20, free_b >> 20);
+      g_summary = std::string(vol) + (g_layout.empty() ? "" : "; " + g_layout);
     } else {
       g_state = "failed";
       Serial.println("[card] mounted, but its cache folder could not be read");
@@ -236,3 +304,10 @@ bool sd_card_loop(CardCache* cache) {
 }
 
 const char* sd_card_state() { return g_state; }
+
+std::string sd_card_summary() {
+  if (!kHasSdCard) return "";
+  std::string out = std::string("SD card: ") + g_state;
+  if (g_mounted.load() && !g_summary.empty()) out += " (" + g_summary + ")";
+  return out + ". ";
+}

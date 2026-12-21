@@ -36,7 +36,11 @@ The 4.3" has a microSD slot wired for SPI: **CS GPIO 10, MOSI 11, SCK 12, MISO 1
 light sensor and backlight. 10, 11 and 13 carry the slot's pull-ups; 12 floats. The protocol 2 firmware uses it for
 the photo cache (`src/board/sd_card.*`, `core/card_cache.*`, [plan](plans/2026-12-18-sd-cache.md)): a FAT card
 (FAT32; exFAT is not built into this framework's FatFs) mounted in its own task at 20 MHz, retried after 30 s,
-2 min, 10 min and then every 10 min, never formatted. Photos live under `/nscache/photos/`, sealed, named by id.
+2 min, 10 min and then every 10 min, never formatted on its own. The settings page shows the card's state, its FAT
+volume and free space, and the card's own size and partition table (also logged after each mount: `[card] card N MB;
+partitions: ...`). Its **Erase and format the SD card** button (admin, `POST /card-format` with `confirm=ERASE`)
+makes the whole card one FAT32 partition with 32 KB clusters, whatever it held, and mounts it again: the 7B's card
+came with an old Linux install whose 16 MB boot partition was all the firmware could mount (2026-12-20). Photos live under `/nscache/photos/`, sealed, named by id.
 A card that stops answering may need the board unplugged: an EN reset (USB flashing) does not cut the card's power.
 `tools/sd_probe` (read-only) and `tools/sd_format` (one-off FAT32, only a card that does not mount) are the bench
 tools; flash either to app0 over USB and flash the firmware back (both are 4.3"-only: SPI with CS on GPIO 10).

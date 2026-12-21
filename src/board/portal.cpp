@@ -13,6 +13,7 @@
 #include "board/config_store.h"
 #include "board/device_id.h"
 #include "board/restart.h"
+#include "board/sd_card.h"
 #include "board/voice_link.h"
 #include "core/pairing.h"
 #include "core/voice_state.h"
@@ -201,8 +202,15 @@ String form_html(const String& error) {
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     b += "<p class=hint id=status>";
     b += mem;
+    b += esc(sd_card_summary());
     b += esc(voice_status());
     b += "</p>";
+    if (kHasSdCard) {
+      b += "<form method=POST action=/card-format onsubmit=\"return confirm('Erase the whole SD card and format it as "
+           "one FAT32 volume for photos? Everything on it, every partition, is lost.')\"><input type=hidden "
+           "name=confirm value=ERASE><button type=submit style=\"background:#a33\">Erase and format the SD card"
+           "</button></form>";
+    }
   }
   b += "</body></html>";
   return b;
@@ -271,6 +279,23 @@ void handle_unpair() {
   s_reboot_at_ms = millis() + 1500;
 }
 
+// The SD card's erase and format (board/sd_card.h): admin only, a POST with confirm=ERASE, never on its own.
+void handle_card_format() {
+  if (!portal_guard(true)) return;
+  if (s_web.arg("confirm") != "ERASE") {
+    s_web.send(400, "text/plain", "confirm=ERASE is required: this erases the whole SD card");
+    return;
+  }
+  if (!sd_card_format()) {
+    s_web.send(409, "text/plain", "no SD card slot, or a format is already under way");
+    return;
+  }
+  Serial.println("[portal] SD card erase and format asked");
+  s_web.send(200, "text/html",
+             "<html><body><h3>Erasing and formatting the SD card.</h3><p>It takes up to a minute; the card's state "
+             "is on the <a href=/>settings page</a>.</p></body></html>");
+}
+
 void handle_not_found();
 
 void register_routes() {
@@ -280,6 +305,7 @@ void register_routes() {
   s_web.on("/config", handle_form);
   s_web.on("/save", HTTP_POST, handle_save);
   if (!s_setup) s_web.on("/unpair", HTTP_POST, handle_unpair);
+  if (!s_setup && kHasSdCard) s_web.on("/card-format", HTTP_POST, handle_card_format);
   s_web.onNotFound(handle_not_found);
   s_web.begin();
 }
