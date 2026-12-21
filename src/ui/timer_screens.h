@@ -7,6 +7,7 @@
 #include <string>
 
 #include "core/voice_state.h"
+#include <lvgl.h>
 
 using TimerSend = void (*)(const std::string& msg);
 
@@ -21,6 +22,11 @@ bool timer_ui_covers();
 bool timer_ui_wakes(uint32_t now_ms);
 // The header chip band's height in panel px while it holds chips, else 0: the home page keeps its clock below it.
 int timer_ui_band_px();
+// The next alarm within 12 hours as a small row (alarm icon and "6:30 AM") for the clock and the photos (#94):
+// alarm_row makes it (hidden with no alarm), alarm_row_update refreshes it; the timer screens refresh the rows
+// themselves when the alarms change.
+lv_obj_t* timer_ui_alarm_row(lv_obj_t* parent, int px, lv_color_t color);
+void timer_ui_alarm_row_update(lv_obj_t* row);
 // The ringing view is up.
 bool timer_ui_ringing();
 // The render tool's taps (tools/render, `@tap`): "chip" <id> (a timer chip, "" for all), "rings" (a ring chip),

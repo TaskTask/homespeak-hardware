@@ -48,6 +48,7 @@ lv_obj_t* g_view = nullptr;   // the timer or ringing view (top layer, full scre
 std::string g_chips_sig, g_view_sig;
 int g_band_px = 0;  // the chip band's height while it holds chips (timer_ui_band_px)
 TimerScreen g_shown = TimerScreen::None;
+std::string g_alarm_shown;  // the next alarm as last drawn on the clock and the photos
 bool g_view_link = false, g_view_sent = false;  // `view{timers, on}` as last sent on this link
 std::string g_alert_id;  // the alert full screen, when g_shown is Alert
 
@@ -110,6 +111,14 @@ std::string local_hm(double server_epoch) {
   char buf[16];
   snprintf(buf, sizeof(buf), "%d:%02d", tm.tm_hour % 12 == 0 ? 12 : tm.tm_hour % 12, tm.tm_min);
   return buf;
+}
+
+// The next alarm within 12 hours, "6:30 AM", or "" (#94).
+std::string next_alarm_text(uint32_t now) {
+  if (g_vs == nullptr) return "";
+  const VoiceTimer* a = TimerViews::next_alarm(*g_vs, now);
+  if (a == nullptr) return "";
+  return !a->clock.empty() ? a->clock : local_hm(a->ends_at);
 }
 
 lv_obj_t* text(lv_obj_t* parent, const lv_font_t* f, lv_color_t c, const std::string& t) {
@@ -681,6 +690,12 @@ void timer_ui_render(uint32_t now) {
     if (s == TimerScreen::Alert) build_alert(*alert);
     if (g_view != nullptr) lv_obj_move_foreground(g_view);
   }
+  // The next alarm on the clock and the photos: redrawn there when it changes (#94).
+  const std::string alarm = next_alarm_text(now);
+  if (alarm != g_alarm_shown) {
+    g_alarm_shown = alarm;
+    ui::refresh_idle_clock();
+  }
   // The chips: over pages, held replies and the doorbell; not over a full view (it has its own).
   const std::string csig = chips_signature(rs, now);
   if (csig != g_chips_sig) {
@@ -737,6 +752,29 @@ bool timer_ui_wakes(uint32_t now) {
   // an urgent alert lights a dark room (D105); a normal or info one waits as a chip
   if (g_av.urgent(*g_vs, now) != nullptr) return true;
   return g_tv.wakes(*g_vs, now, page_idle(), g_dark, ui::doorbell_shown());
+}
+
+lv_obj_t* timer_ui_alarm_row(lv_obj_t* parent, int px, lv_color_t color) {
+  lv_obj_t* row = ui_box(parent, 0, 0, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(row, px / 4, 0);
+  lv_obj_remove_flag(row, LV_OBJ_FLAG_CLICKABLE);
+  ui_icon(row, px, icon::kAlarm, color);
+  ui_label(row, ui_font(px), color, "");
+  timer_ui_alarm_row_update(row);
+  return row;
+}
+
+void timer_ui_alarm_row_update(lv_obj_t* row) {
+  if (row == nullptr || lv_obj_get_child_count(row) < 2) return;
+  const std::string at = next_alarm_text(g_now);
+  lv_label_set_text(lv_obj_get_child(row, 1), at.c_str());
+  if (at.empty()) {
+    lv_obj_add_flag(row, LV_OBJ_FLAG_HIDDEN);
+  } else {
+    lv_obj_remove_flag(row, LV_OBJ_FLAG_HIDDEN);
+  }
 }
 
 bool timer_ui_ringing() { return g_shown == TimerScreen::Ringing; }

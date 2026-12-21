@@ -44,6 +44,9 @@ class TimerViews {
 
   // The timers that run (kind timer, not ringing), in the order they were set.
   static std::vector<const VoiceTimer*> running(const VoiceState& v);
+  // The next alarm set on this screen's device within `within_s` (12 hours), not ringing; nullptr if none. It shows
+  // as a small line on the clock and the photos (#94).
+  static const VoiceTimer* next_alarm(const VoiceState& v, uint32_t now_ms, double within_s = 12 * 3600.0);
   // The rings this screen knows of: `rings` when the server sends it, else its own device's ringing timers.
   // `own` marks this device's.
   static std::vector<ShownRing> rings(const VoiceState& v);

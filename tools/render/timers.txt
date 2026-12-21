@@ -5,6 +5,9 @@
 time~10:58 PM~
 @voice {"t":"hello","server_time":1000000.0}
 @voice {"t":"satellite","online":true}
+# An alarm set for the morning, no timers: a small line under the date (#94).
+@voice {"t":"timers","list":[{"id":"a0","kind":"alarm","label":"","name":"6:30 AM alarm","clock":"6:30 AM","duration_s":0,"ends_at":1027000.0,"ringing":false}]}
+@shot clock-next-alarm.ppm
 # One timer over the clock: the timer view is the idle screen.
 @voice {"t":"timers","list":[{"id":"t1","kind":"timer","label":"pasta","name":"pasta timer","duration_s":600,"ends_at":1000420.0,"ringing":false}]}
 @shot timers-idle-one.ppm

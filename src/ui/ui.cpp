@@ -198,6 +198,11 @@ void ui_init(PanelState* state, UiSend send) {
   rebuild();
 }
 
+void ui::refresh_idle_clock() {
+  if (g_built_page == "screensaver") ui::update_screensaver_clock();
+  if (g_built_page == "cardPhoto" && ui::photo_shown()) ui::update_photo_clock();
+}
+
 namespace {
 void render(uint32_t now_ms, bool even_under_finger) {
   if (g_st == nullptr) return;

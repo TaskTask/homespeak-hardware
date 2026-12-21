@@ -154,6 +154,23 @@ static void test_asked_by_voice_counts_from_the_turns_end() {
   TEST_ASSERT_EQUAL(int(TimerScreen::None), int(tv.screen(v, 35500, false, false, false)));
 }
 
+static void test_next_alarm_within_12_hours() {
+  VoiceState v = linked();
+  TEST_ASSERT_NULL(TimerViews::next_alarm(v, 0));
+  v.apply(R"({"t":"timers","list":[)"
+          R"({"id":"far","kind":"alarm","clock":"7:00 PM","ends_at":1050000.0},)"
+          R"({"id":"b","kind":"alarm","clock":"6:30 AM","ends_at":1020000.0},)"
+          R"({"id":"a","kind":"alarm","clock":"5:00 AM","ends_at":1010000.0},)"
+          R"({"id":"t","kind":"timer","name":"tea timer","ends_at":1000100.0}]})", 0);
+  const VoiceTimer* a = TimerViews::next_alarm(v, 0);
+  TEST_ASSERT_NOT_NULL(a);
+  TEST_ASSERT_EQUAL_STRING("a", a->id.c_str());  // the soonest; "far" is 13.9 hours off and timers never count
+  v.apply(R"({"t":"timers","list":[{"id":"a","kind":"alarm","clock":"5:00 AM","ends_at":1000000.0,"ringing":true},)"
+          R"({"id":"far","kind":"alarm","clock":"7:00 PM","ends_at":1050000.0}]})", 0);
+  TEST_ASSERT_NULL(TimerViews::next_alarm(v, 0));  // ringing is the ringing view's; the other is too far off
+  TEST_ASSERT_NOT_NULL(TimerViews::next_alarm(v, 10000000));  // 10000 s later it is within 12 hours
+}
+
 static void test_a_ring_that_runs_out_is_missed_for_30_minutes() {
   VoiceState v = linked();
   TimerViews tv;
@@ -220,6 +237,7 @@ int main(int, char**) {
   RUN_TEST(test_doorbell_is_above_a_ring_and_a_users_turn_covers_it);
   RUN_TEST(test_show_asked_and_set_from_the_server);
   RUN_TEST(test_asked_by_voice_counts_from_the_turns_end);
+  RUN_TEST(test_next_alarm_within_12_hours);
   RUN_TEST(test_a_ring_that_runs_out_is_missed_for_30_minutes);
   RUN_TEST(test_messages);
   RUN_TEST(test_a_link_drop_is_not_a_missed_ring);

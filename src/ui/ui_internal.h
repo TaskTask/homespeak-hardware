@@ -53,6 +53,9 @@ lv_obj_t* icon_chip(lv_obj_t* parent, int px, uint32_t icon, lv_color_t color, b
 void build_boot(lv_obj_t* scr);  // ui/system_screens.cpp: the startup page
 void build_screensaver(lv_obj_t* scr);
 void update_screensaver_clock();
+// The clock or the photos as built now: redraw their clock lines (the next alarm changed, #94). Nothing on any
+// other page.
+void refresh_idle_clock();
 void build_card_list(lv_obj_t* scr);
 // True while the shown card is the home page (a lone cardGrid drawn with the clock).
 bool home_shown();

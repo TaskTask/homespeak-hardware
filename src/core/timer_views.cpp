@@ -31,6 +31,17 @@ std::vector<ShownRing> TimerViews::rings(const VoiceState& v) {
   return out;
 }
 
+const VoiceTimer* TimerViews::next_alarm(const VoiceState& v, uint32_t now_ms, double within_s) {
+  const double now = v.server_now(now_ms);
+  if (now <= 0) return nullptr;
+  const VoiceTimer* best = nullptr;
+  for (const VoiceTimer& t : v.timers()) {
+    if (!t.alarm() || t.ringing || t.ends_at <= now || t.ends_at - now > within_s) continue;
+    if (best == nullptr || t.ends_at < best->ends_at) best = &t;
+  }
+  return best;
+}
+
 void TimerViews::open(const std::string& focus, uint32_t now_ms, uint32_t open_ms) {
   focus_ = focus;
   opened_ = true;

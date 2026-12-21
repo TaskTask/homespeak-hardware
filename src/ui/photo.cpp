@@ -15,6 +15,7 @@
 
 #include "core/clock_source.h"
 #include "ui/jpeg_decode.h"
+#include "ui/timer_screens.h"
 #include "ui/ui_internal.h"
 
 namespace ui {
@@ -43,6 +44,7 @@ lv_obj_t* g_next = nullptr;  // the next photo, over it while cross-fading
 lv_obj_t* g_time = nullptr;
 lv_obj_t* g_ampm = nullptr;
 lv_obj_t* g_date = nullptr;
+lv_obj_t* g_alarm = nullptr;  // the next alarm within 12 hours (#94), over the time
 
 void describe(int i) {
   std::memset(&g_dsc[i], 0, sizeof(g_dsc[i]));
@@ -144,6 +146,8 @@ void build_photo(lv_obj_t* scr) {
   g_ampm = shadowed(ui_label(scr, ui_font_medium(P(26)), lv_color_white(), ""));
   set_clock();
   if (!p.show_date) lv_obj_align(g_time, LV_ALIGN_BOTTOM_LEFT, P(20), -P(10));
+  g_alarm = timer_ui_alarm_row(scr, P(22), lv_color_white());
+  lv_obj_align_to(g_alarm, g_time, LV_ALIGN_OUT_TOP_LEFT, P(4), 0);
 
   // Bottom right: the weather on top, then when and where the photo was taken, smaller and dimmer. A line with
   // nothing to say is left out.
@@ -172,7 +176,10 @@ void build_photo(lv_obj_t* scr) {
   lv_obj_align(col, LV_ALIGN_BOTTOM_RIGHT, -P(24), -P(18));
 }
 
-void update_photo_clock() { set_clock(); }
+void update_photo_clock() {
+  set_clock();
+  timer_ui_alarm_row_update(g_alarm);
+}
 
 void photo_loop(uint32_t now_ms) {
   if (!g_shown) return;

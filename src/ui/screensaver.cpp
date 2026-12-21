@@ -3,6 +3,7 @@
 // Screensaver: clock, date, current weather and the forecast row. A tap on it is handled
 // before the UI (TouchGate) and sends bExit.
 #include "core/clock_source.h"
+#include "ui/timer_screens.h"
 #include "ui/ui_internal.h"
 
 namespace ui {
@@ -13,6 +14,7 @@ lv_obj_t* g_time = nullptr;
 lv_obj_t* g_ampm = nullptr;  // AM/PM, small beside the clock (as on the home page); empty for a 24-hour clock
 lv_obj_t* g_extra = nullptr;
 lv_obj_t* g_date = nullptr;
+lv_obj_t* g_alarm = nullptr;  // the next alarm within 12 hours (#94), under the date
 
 void weather_icon(lv_obj_t* parent, const WeatherSlot& w, int px) {
   if (w.icon != 0) {
@@ -52,6 +54,8 @@ void build_screensaver(lv_obj_t* scr) {
   set_time(s);
   g_date = ui_label(scr, ui_font(S(26)), theme_accent(), s.date.c_str());
   lv_obj_set_pos(g_date, X(18), S(122));
+  g_alarm = timer_ui_alarm_row(scr, S(22), theme_text_dim());
+  lv_obj_set_pos(g_alarm, X(18), S(152));
 
   // Status icons (screensaver statusIcon1/2) in the top corners.
   for (int k = 0; k < 2; ++k) {
@@ -86,6 +90,7 @@ void update_screensaver_clock() {
   const Screensaver& s = state().screensaver();
   if (g_time != nullptr && g_ampm != nullptr && g_extra != nullptr) set_time(s);
   if (g_date != nullptr) lv_label_set_text(g_date, s.date.c_str());
+  timer_ui_alarm_row_update(g_alarm);
 }
 
 }  // namespace ui
