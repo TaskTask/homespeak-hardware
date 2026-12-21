@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <esp_heap_caps.h>
+#include <esp_log.h>
 #include <esp_mac.h>
 #include <lvgl.h>
 
@@ -811,6 +812,13 @@ void check_boot_wipe() {
 void setup() {
   Serial.begin(115200);
   delay(200);
+  // The Wi-Fi driver logs errors only. The framework's prebuilt linker script puts its info and warning format strings
+  // (.rodata_wlog_info / _warning) in .flash.rodata_noload, which is not in the image, while the runtime log level
+  // still lets it print them: it printed whatever sits at those addresses. With rodata in PSRAM that is the start of
+  // the PSRAM heap, the panel's framebuffer, so every "I (...) wifi:" line was pixels until a zero byte; on 83e18f9
+  // the 7B's layout put none in reach and the Wi-Fi task printed for a minute until the task watchdog fired, on every
+  // boot (2026-12-20). Even when it ends, it holds the Wi-Fi task on the UART for as long as it prints.
+  esp_log_level_set("wifi", ESP_LOG_ERROR);
   system_restart_init();
   // Before anything that could hang (I2C, touch, the panel, Wi-Fi): an image on trial gets its 5-minute rollback
   // deadline now, and a hang anywhere from here on trips the task watchdog (the restart rolls a trial image back).

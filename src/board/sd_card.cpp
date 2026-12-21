@@ -234,7 +234,8 @@ void task(void*) {
 void sd_card_begin() {
   if (!kHasSdCard || g_task != nullptr) return;
   // Core 0, below the main loop and Wi-Fi: a card that takes its time only delays itself.
-  // The 7B's SDMMC card init runs deeper than sdspi's: 6 KB there, from the internal heap's ~100 KB free.
+  // The 7B's SDMMC card init runs deeper than sdspi's: 6 KB there, from the internal heap's ~100 KB free (about 3 KB
+  // used, 2026-12-20: the mount line logs the high-water mark).
 #if defined(NS_BOARD_WAVESHARE_7B)
   constexpr uint32_t kStack = 6144;
 #else
@@ -266,8 +267,9 @@ bool sd_card_loop(CardCache* cache) {
     esp_vfs_fat_info(kMount, &total, &free_b);
     if (cache->attach(&g_folder)) {
       g_state = "ready";
-      Serial.printf("[card] mounted: %llu MB, %llu MB free; %u photos held\n", total >> 20, free_b >> 20,
-                    static_cast<unsigned>(cache->held_count()));
+      Serial.printf("[card] mounted: %llu MB, %llu MB free; %u photos held (task stack %u bytes never used)\n",
+                    total >> 20, free_b >> 20, static_cast<unsigned>(cache->held_count()),
+                    static_cast<unsigned>(uxTaskGetStackHighWaterMark(g_task)));
       if (!g_layout.empty()) Serial.printf("[card] %s\n", g_layout.c_str());
       char vol[64];
       snprintf(vol, sizeof(vol), "FAT volume %llu MB, %llu MB free", total >> 20, free_b >> 20);
