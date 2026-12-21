@@ -82,7 +82,9 @@ The screen shows the timers and alarms Homespeak keeps for its voice device (Hom
 [built-in screens design](https://github.com/TaskTask/homespeak/blob/main/docs/ux/2026-12-20-screen-builtins.md),
 D103 to D105). A running timer is a chip in the header; a tap opens the timer view (one timer with its ring, cards
 for two to four, rows for more), with +1 min and a cancel that asks for a second tap. While a timer runs over the
-clock or the photos, the timer view is the idle screen. When a timer ends the screen takes over: 0:00 and its name,
+clock or the photos, the timer view is the idle screen. Asked "how much time is left?", the view comes up for 15 s
+after the answer (over the clock it stays), a timer set by voice shows for 5 s, and "close the timer" or "done" take
+it down (Homespeak protocol 1.6 `show` / `hide`, #89; **not tried in the room**). When a timer ends the screen takes over: 0:00 and its name,
 Stop and +1 min; an alarm shows its time on black with Snooze 9 min and Stop. A ring on another voice device in the
 house shows too, with its room and Stop (stopping it anywhere stops it everywhere); in a dark room it waits as a chip
 and doesn't light the screen. A ring nobody stopped leaves a dim chip for 30 minutes. Needs Homespeak's `rings`

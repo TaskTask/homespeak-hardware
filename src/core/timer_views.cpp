@@ -31,10 +31,20 @@ std::vector<ShownRing> TimerViews::rings(const VoiceState& v) {
   return out;
 }
 
-void TimerViews::open(const std::string& focus, uint32_t now_ms) {
+void TimerViews::open(const std::string& focus, uint32_t now_ms, uint32_t open_ms) {
   focus_ = focus;
   opened_ = true;
   touch_ms_ = now_ms;
+  open_ms_ = open_ms;
+}
+
+void TimerViews::show(const std::string& focus, const std::string& reason, uint32_t now_ms) {
+  if (reason == "set") {
+    open(focus, now_ms, kSetMs);
+  } else {
+    idle_minimised_ = false;
+    open(focus, now_ms, kOpenMs);
+  }
 }
 
 void TimerViews::open_rings(uint32_t now_ms) {
@@ -93,6 +103,9 @@ void TimerViews::update(const VoiceState& v, uint32_t now_ms) {
     if (std::none_of(run.begin(), run.end(), [&](const VoiceTimer* t) { return t->id == focus_; })) focus_.clear();
   }
   if (opened_ && running(v).empty()) opened_ = false;
+  // A turn the person started covers the view: its time counts from the turn's end (asked by voice, it opens
+  // while the answer is said).
+  if (opened_ && v.turn_active() && !v.alert_turn() && now_ms - touch_ms_ < open_ms_) touch_ms_ = now_ms;
 }
 
 void TimerViews::set_idle(bool idle) {
@@ -115,7 +128,7 @@ TimerScreen TimerViews::screen(const VoiceState& v, uint32_t now_ms, bool idle, 
   }
   if (running(v).empty()) return TimerScreen::None;
   if (doorbell) return TimerScreen::None;
-  if (opened_ && now_ms - touch_ms_ < kOpenMs) return TimerScreen::Timers;
+  if (opened(now_ms)) return TimerScreen::Timers;
   if (idle && !idle_minimised_) return TimerScreen::Timers;
   return TimerScreen::None;
 }

@@ -48,6 +48,7 @@ lv_obj_t* g_view = nullptr;   // the timer or ringing view (top layer, full scre
 std::string g_chips_sig, g_view_sig;
 int g_band_px = 0;  // the chip band's height while it holds chips (timer_ui_band_px)
 TimerScreen g_shown = TimerScreen::None;
+bool g_view_link = false, g_view_sent = false;  // `view{timers, on}` as last sent on this link
 std::string g_alert_id;  // the alert full screen, when g_shown is Alert
 
 // Labels whose text is a time left, refreshed each second.
@@ -643,6 +644,15 @@ void timer_ui_render(uint32_t now) {
   g_now = now;
   const bool idle = page_idle();
   g_tv.set_idle(idle);
+  // The server's `show` / `hide` (1.6, #89): "how much time is left?" brings the timer view up, "close" takes it down.
+  for (const VoiceViewRequest& r : g_vs->take_view_requests()) {
+    if (r.view != "timers") continue;
+    if (r.show) {
+      g_tv.show(r.focus, r.reason, now);
+    } else {
+      g_tv.minimise(now);
+    }
+  }
   g_tv.update(*g_vs, now);
   g_av.update(*g_vs, now);
   const bool doorbell = ui::doorbell_shown();
@@ -682,6 +692,18 @@ void timer_ui_render(uint32_t now) {
       g_band_px = band;
       if (ui::state().page() == "cardGrid") ui::request_rebuild();
     }
+  }
+  // Tell the server whether the timer view is up (or opened under the person's turn), so "close" can close it;
+  // again after a reconnect.
+  const bool link = g_vs->link_up();
+  if (link != g_view_link) {
+    g_view_link = link;
+    g_view_sent = false;
+  }
+  const bool view_up = s == TimerScreen::Timers || (person_turn && g_tv.opened(now));
+  if (link && view_up != g_view_sent) {
+    g_view_sent = view_up;
+    send(voice_msg_view("timers", view_up));
   }
   if (g_view == nullptr) {
     lv_obj_remove_flag(g_chips, LV_OBJ_FLAG_HIDDEN);

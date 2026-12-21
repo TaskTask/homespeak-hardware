@@ -204,6 +204,15 @@ bool VoiceState::apply(std::string_view json, uint32_t now_ms) {
     } else {
       notices_.push_back(n);
     }
+  } else if (t == "show" || t == "hide") {
+    VoiceViewRequest r;
+    r.view = str(doc["view"]);
+    if (r.view.empty()) return false;
+    r.focus = str(doc["focus"]);
+    r.reason = str(doc["reason"]);
+    r.show = t == "show";
+    if (view_requests_.size() >= 4) view_requests_.erase(view_requests_.begin());
+    view_requests_.push_back(std::move(r));
   } else if (t == "notice.close") {
     drop_notice(str(doc["id"]));
   } else if (t == "rings") {
@@ -509,6 +518,16 @@ std::string voice_msg_notice_ack(const std::string& id) {
 
 std::string voice_msg_reading(bool on) {
   return on ? "{\"t\":\"reading\",\"on\":true}" : "{\"t\":\"reading\",\"on\":false}";
+}
+
+std::string voice_msg_view(const std::string& name, bool on) {
+  JsonDocument doc;
+  doc["t"] = "view";
+  doc["name"] = name;
+  doc["on"] = on;
+  std::string out;
+  serializeJson(doc, out);
+  return out;
 }
 
 std::string voice_msg_mute_set(bool on) {

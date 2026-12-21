@@ -588,6 +588,23 @@ static void test_steps_detection() {
   TEST_ASSERT_EQUAL_STRING(R"({"t":"reading","on":false})", voice_msg_reading(false).c_str());
 }
 
+static void test_show_and_hide_queue_view_requests() {
+  VoiceState v;
+  v.apply(R"({"t":"show","view":"timers","focus":"t1","reason":"asked"})", 0);
+  v.apply(R"({"t":"hide","view":"timers"})", 0);
+  v.apply(R"({"t":"show","focus":"x"})", 0);  // no view: ignored
+  auto rs = v.take_view_requests();
+  TEST_ASSERT_EQUAL(2, rs.size());
+  TEST_ASSERT_TRUE(rs[0].show);
+  TEST_ASSERT_EQUAL_STRING("t1", rs[0].focus.c_str());
+  TEST_ASSERT_EQUAL_STRING("asked", rs[0].reason.c_str());
+  TEST_ASSERT_FALSE(rs[1].show);
+  TEST_ASSERT_TRUE(v.take_view_requests().empty());
+  for (int i = 0; i < 9; ++i) v.apply(R"({"t":"show","view":"timers"})", 0);
+  TEST_ASSERT_EQUAL(4, v.take_view_requests().size());  // a few kept, never a pile
+  TEST_ASSERT_EQUAL_STRING(R"({"t":"view","name":"timers","on":true})", voice_msg_view("timers", true).c_str());
+}
+
 // ---- the follow-up that hears nothing (Ryan, Dec 14: "when the mic times out the instructions disappear") ----
 
 static const char* kRefusal = "I can't show recipes on a screen, but I can read one out loud. Want me to?";
@@ -862,5 +879,6 @@ int main(int, char**) {
   RUN_TEST(test_recipe_with_no_spoken_reply_is_held);
   RUN_TEST(test_recipe_follow_ups);
   RUN_TEST(test_recipe_robustness);
+  RUN_TEST(test_show_and_hide_queue_view_requests);
   return UNITY_END();
 }

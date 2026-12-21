@@ -41,6 +41,13 @@ struct VoiceNotice {
   bool info() const { return severity == "info"; }
 };
 
+// The server asks for a built-in view (`show` / `hide`, Homespeak protocol 1.6, #89): the timers when asked
+// "how much time is left?" (reason "asked") or a timer was just set ("set"). The timer screens take them.
+struct VoiceViewRequest {
+  std::string view, focus, reason;
+  bool show = true;  // false: `hide`
+};
+
 struct VoiceSound {
   std::string id, display, icon;  // icon: "mdi:waves"
   bool offline = false;
@@ -129,6 +136,8 @@ class VoiceState {
   // The alerts up for this screen, in the order they came (`notice`, taken down by `notice.close`). Cleared when
   // the server says hello: it sends again what is up, so one acknowledged while the link was down goes.
   const std::vector<VoiceNotice>& notices() const { return notices_; }
+  // The `show` / `hide` requests since the last call, oldest first (at most a few kept).
+  std::vector<VoiceViewRequest> take_view_requests() { return std::move(view_requests_); }
   // Got it here: gone at once, before the server's notice.close.
   void drop_notice(const std::string& id);
   // This turn was opened by the server for a ringing timer or alarm (an alert turn: "stop" needs no wake word).
@@ -213,6 +222,7 @@ class VoiceState {
   std::vector<VoiceRing> rings_;
   bool have_rings_ = false;
   std::vector<VoiceNotice> notices_;
+  std::vector<VoiceViewRequest> view_requests_;
   std::vector<VoiceSound> catalog_;
   std::string default_, last_;
   VoicePlaying sound_;
@@ -254,6 +264,7 @@ std::string voice_msg_timer_stop(const std::vector<std::string>& ids);  // {"t":
 std::string voice_msg_timer_extend(const std::string& id, int seconds);  // +1 min: {"t":"timer.extend",...}
 std::string voice_msg_notice_ack(const std::string& id);  // Got it on an alert: {"t":"notice.ack","id":...}
 std::string voice_msg_reading(bool on);
+std::string voice_msg_view(const std::string& name, bool on);  // {"t":"view","name":"timers","on":true} (1.6)
 std::string voice_msg_mute_set(bool on);  // {"t":"mute.set","state":true}: the screen's mute button (1.1)  // {"t":"reading","on":true}: a held reply is up (or not)
 
 // "mdi:waves" -> its Material Design Icons code point, for the icons the voice catalog uses; 0 if unknown.

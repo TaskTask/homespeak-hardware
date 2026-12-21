@@ -116,6 +116,44 @@ static void test_doorbell_is_above_a_ring_and_a_users_turn_covers_it() {
   TEST_ASSERT_EQUAL(int(TimerScreen::Ringing), int(tv.screen(v, 0, false, false, false)));  // the alert turn's own
 }
 
+static void test_show_asked_and_set_from_the_server() {
+  VoiceState v = linked();
+  v.apply(kTwo, 0);
+  TimerViews tv;
+  // "set": 5 s over a page
+  tv.show("t", "set", 1000);
+  TEST_ASSERT_EQUAL(int(TimerScreen::Timers), int(tv.screen(v, 5900, false, false, false)));
+  TEST_ASSERT_EQUAL(int(TimerScreen::None), int(tv.screen(v, 6000, false, false, false)));
+  // a finger on it: the full 15 s
+  tv.show("t", "set", 10000);
+  tv.touch(12000);
+  TEST_ASSERT_EQUAL(int(TimerScreen::Timers), int(tv.screen(v, 26000, false, false, false)));
+  // "asked" over idle after a minimise: back, and no timeout there
+  tv.set_idle(true);
+  tv.minimise(30000);
+  TEST_ASSERT_EQUAL(int(TimerScreen::None), int(tv.screen(v, 30000, true, false, false)));
+  tv.show("p", "asked", 31000);
+  TEST_ASSERT_EQUAL(int(TimerScreen::Timers), int(tv.screen(v, 100000, true, false, false)));
+  TEST_ASSERT_EQUAL_STRING("p", tv.focus().c_str());
+  tv.minimise(100000);  // `hide`
+  TEST_ASSERT_EQUAL(int(TimerScreen::None), int(tv.screen(v, 100000, true, false, false)));
+}
+
+static void test_asked_by_voice_counts_from_the_turns_end() {
+  VoiceState v = linked();
+  v.apply(kTwo, 0);
+  TimerViews tv;
+  v.apply(R"({"t":"state","phase":"speaking","turn":3})", 1000);
+  tv.show("", "asked", 1000);
+  for (uint32_t t = 1000; t <= 20000; t += 1000) tv.update(v, t);  // a long answer
+  TEST_ASSERT_EQUAL(int(TimerScreen::None), int(tv.screen(v, 20000, false, false, false)));  // the turn covers it
+  TEST_ASSERT_TRUE(tv.opened(20000));
+  v.apply(R"({"t":"state","phase":"idle","turn":3})", 20000);
+  tv.update(v, 20000);
+  TEST_ASSERT_EQUAL(int(TimerScreen::Timers), int(tv.screen(v, 34000, false, false, false)));
+  TEST_ASSERT_EQUAL(int(TimerScreen::None), int(tv.screen(v, 35500, false, false, false)));
+}
+
 static void test_a_ring_that_runs_out_is_missed_for_30_minutes() {
   VoiceState v = linked();
   TimerViews tv;
@@ -180,6 +218,8 @@ int main(int, char**) {
   RUN_TEST(test_own_ring_takes_over_even_in_the_dark_and_wakes);
   RUN_TEST(test_another_devices_ring_waits_in_the_dark_until_tapped);
   RUN_TEST(test_doorbell_is_above_a_ring_and_a_users_turn_covers_it);
+  RUN_TEST(test_show_asked_and_set_from_the_server);
+  RUN_TEST(test_asked_by_voice_counts_from_the_turns_end);
   RUN_TEST(test_a_ring_that_runs_out_is_missed_for_30_minutes);
   RUN_TEST(test_messages);
   RUN_TEST(test_a_link_drop_is_not_a_missed_ring);

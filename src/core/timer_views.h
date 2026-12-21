@@ -48,14 +48,24 @@ class TimerViews {
   // `own` marks this device's.
   static std::vector<ShownRing> rings(const VoiceState& v);
 
-  // A tap on a timer chip, or on a card: the view opens, focused on that timer ("" for all of them).
-  void open(const std::string& focus, uint32_t now_ms);
+  static constexpr uint32_t kSetMs = 5000;          // a timer just set by voice shows this long (`show` "set")
+  // A tap on a timer chip, or on a card: the view opens, focused on that timer ("" for all of them), for open_ms
+  // after the last touch (a turn the person started holds it: the time counts from the turn's end).
+  void open(const std::string& focus, uint32_t now_ms, uint32_t open_ms = kOpenMs);
+  // The server's `show{view: timers}` (#89): "asked" opens it for 15 s, and over idle brings it back if minimised;
+  // "set" opens it for 5 s.
+  void show(const std::string& focus, const std::string& reason, uint32_t now_ms);
+  // The view is opened and not timed out (whether or not something covers it now): what `view{timers}` reports.
+  bool opened(uint32_t now_ms) const { return opened_ && now_ms - touch_ms_ < open_ms_; }
   // A tap on a ring chip: the ringing view shows even in a dark room or over the doorbell.
   void open_rings(uint32_t now_ms);
   // Minimise, or a swipe down: back to what was under it. Over idle it stays down until the page leaves idle.
   void minimise(uint32_t now_ms);
   // A finger on the view: its 15 s start again.
-  void touch(uint32_t now_ms) { touch_ms_ = now_ms; }
+  void touch(uint32_t now_ms) {
+    touch_ms_ = now_ms;
+    if (open_ms_ < kOpenMs) open_ms_ = kOpenMs;
+  }
   // The × on a timer: true when this tap confirms (a second tap on the same timer within kArmMs).
   bool cancel_tap(const std::string& id, uint32_t now_ms);
   // The timer whose × waits for its second tap ("" if none).
@@ -80,6 +90,7 @@ class TimerViews {
   std::string focus_;
   bool opened_ = false;
   uint32_t touch_ms_ = 0;
+  uint32_t open_ms_ = kOpenMs;
   bool idle_minimised_ = false;   // minimised over idle: no idle timer view until the page leaves idle
   bool rings_opened_ = false;
   std::vector<std::string> rings_seen_;  // the ring ids shown when they were tapped open
