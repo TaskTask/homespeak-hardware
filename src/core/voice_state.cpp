@@ -4,6 +4,7 @@
 
 #include <ArduinoJson.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -63,6 +64,7 @@ bool VoiceState::apply(std::string_view json, uint32_t now_ms) {
 
   if (t == "hello") {
     voice_ = false;  // a new session: a voice screen gets its satellite message right after
+    notices_.clear();  // the server sends again what is up
     if (doc["proto"]["major"].is<int>()) server_major_ = doc["proto"]["major"].as<int>();
     if (doc["server_time"].is<double>()) {
       have_clock_ = true;
@@ -183,6 +185,27 @@ bool VoiceState::apply(std::string_view json, uint32_t now_ms) {
       tm.ringing = v["ringing"].as<bool>();
       if (!tm.id.empty()) timers_.push_back(tm);
     }
+  } else if (t == "notice") {
+    VoiceNotice n;
+    n.id = str(doc["id"]);
+    if (n.id.empty()) return false;
+    n.kind = str(doc["kind"]);
+    n.severity = doc["severity"].is<const char*>() ? str(doc["severity"]) : "normal";
+    n.title = str(doc["title"]);
+    n.text = str(doc["text"]);
+    n.icon = str(doc["icon"]);
+    n.category = str(doc["category"]);
+    n.source = str(doc["source"]);
+    n.ack = str(doc["ack"]);
+    n.expires_at = doc["expires_at"].as<double>();
+    auto it = std::find_if(notices_.begin(), notices_.end(), [&](const VoiceNotice& x) { return x.id == n.id; });
+    if (it != notices_.end()) {
+      *it = n;
+    } else {
+      notices_.push_back(n);
+    }
+  } else if (t == "notice.close") {
+    drop_notice(str(doc["id"]));
   } else if (t == "rings") {
     have_rings_ = true;
     rings_.clear();
@@ -475,6 +498,15 @@ std::string voice_msg_timer_extend(const std::string& id, int seconds) {
   return "{\"t\":\"timer.extend\",\"id\":\"" + escape(id) + "\",\"s\":" + std::to_string(seconds) + "}";
 }
 
+void VoiceState::drop_notice(const std::string& id) {
+  notices_.erase(std::remove_if(notices_.begin(), notices_.end(), [&](const VoiceNotice& n) { return n.id == id; }),
+                 notices_.end());
+}
+
+std::string voice_msg_notice_ack(const std::string& id) {
+  return "{\"t\":\"notice.ack\",\"id\":\"" + escape(id) + "\"}";
+}
+
 std::string voice_msg_reading(bool on) {
   return on ? "{\"t\":\"reading\",\"on\":true}" : "{\"t\":\"reading\",\"on\":false}";
 }
@@ -492,6 +524,21 @@ uint32_t voice_icon_cp(std::string_view name) {
       {"mdi:waves", 0xF078D},     {"mdi:weather-pouring", 0xF0596}, {"mdi:wave", 0xF0F2E},
       {"mdi:fan", 0xF0210},       {"mdi:sine-wave", 0xF095B},       {"mdi:music-note", 0xF0388},
       {"mdi:weather-night", 0xF0594},
+      // alerts (`notice` icons, #92): the ones automations are likely to send; anything else gets the
+      // severity's own icon
+      {"mdi:alert", 0xF0026},             {"mdi:alert-circle", 0xF0028},    {"mdi:alert-octagon", 0xF0029},
+      {"mdi:information", 0xF02FC},       {"mdi:information-outline", 0xF02FD},
+      {"mdi:weather-windy", 0xF059D},     {"mdi:weather-lightning", 0xF0593}, {"mdi:weather-snowy-heavy", 0xF0F36},
+      {"mdi:weather-hurricane", 0xF0898}, {"mdi:weather-tornado", 0xF0F38}, {"mdi:fire", 0xF0238},
+      {"mdi:smoke-detector-alert", 0xF192E}, {"mdi:smoke-detector", 0xF0392}, {"mdi:molecule-co", 0xF12FE},
+      {"mdi:water-alert", 0xF1502},       {"mdi:home-flood", 0xF0EFA},      {"mdi:thermometer-alert", 0xF0E01},
+      {"mdi:thermometer", 0xF050F},       {"mdi:snowflake-alert", 0xF0F29}, {"mdi:garage-open", 0xF06DA},
+      {"mdi:garage-alert", 0xF0872},      {"mdi:door-open", 0xF081C},       {"mdi:lock-open-alert", 0xF139B},
+      {"mdi:shield-alert", 0xF0ECC},      {"mdi:car", 0xF010B},             {"mdi:package-variant", 0xF03D6},
+      {"mdi:doorbell", 0xF12E6},          {"mdi:bell", 0xF009A},            {"mdi:washing-machine", 0xF072A},
+      {"mdi:dishwasher", 0xF0AAC},        {"mdi:trash-can", 0xF0A79},       {"mdi:battery-alert", 0xF0083},
+      {"mdi:power-plug-off", 0xF06A6},    {"mdi:wifi-off", 0xF05AA},        {"mdi:flash-alert", 0xF0EF7},
+      {"mdi:calendar-clock", 0xF00F0},
   };
   for (const auto& e : kIcons) {
     if (name == e.name) return e.cp;

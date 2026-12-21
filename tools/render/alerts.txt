@@ -1,0 +1,23 @@
+# Text alerts on the screen (Homespeak #92, docs/ux/2026-12-20-screen-builtins.md section 3), from the voice
+# server's `notice` messages. Not part of the snapshots: the page beneath lints as covered.
+#   .pio/build/native-render-sunton/program tools/render/alerts.txt /tmp/alerts
+pageType~cardGrid
+entityUpd~Bedroom~delete~~~~~~delete~~~~~~light~iid.sg8XG2AMR2~~17299~Left Lamp~0~light~iid.4KNJFZloCy~~17299~Right Lamp~0~light~iid.YdRpvtCteV~~17299~Room Lights~0~switch~iid.V0GIPHvClF~~65222~Tree~1
+time~9:14 PM~
+@voice {"t":"hello","server_time":1798000000.0}
+@voice {"t":"satellite","online":true}
+# Urgent: takes over until Got it.
+@voice {"t":"notice","id":"w1","kind":"alert","severity":"urgent","title":"High Wind Warning","text":"Southwest winds 35 to 45 mph with gusts to 65 mph. Trees and power lines may come down; expect outages. Bring in or tie down anything loose outside.","icon":"mdi:weather-windy","category":"weather","source":"National Weather Service, via Home Assistant","expires_at":1798024800.0,"ack":"required"}
+@shot alert-urgent.ppm
+# A long body scrolls; the title is cut with "...".
+@voice {"t":"notice","id":"w1","kind":"alert","severity":"urgent","title":"Tornado Warning for northern Mason County until 10:15 PM tonight","text":"At 9:02 PM, a severe thunderstorm capable of producing a tornado was located near Belfair, moving northeast at 30 mph. Flying debris will be dangerous to those caught without shelter. Mobile homes will be damaged or destroyed. Damage to roofs, windows, and vehicles will occur. Tree damage is likely. Take cover now. Move to a basement or an interior room on the lowest floor of a sturdy building. Avoid windows.","icon":"mdi:weather-tornado","category":"weather","source":"National Weather Service, via Home Assistant","expires_at":1798003000.0,"ack":"required"}
+@shot alert-urgent-long.ppm
+@tap gotit w1
+# Normal: takes over for 60 s, with Minimise, then a chip.
+@voice {"t":"notice","id":"g1","kind":"alert","severity":"normal","title":"Garage door open","text":"The garage door has been open for 30 minutes.","icon":"mdi:garage-open","category":"home","source":"via Home Assistant","expires_at":1798003600.0,"ack":"optional"}
+@shot alert-normal.ppm
+@wait 61000
+@voice {"t":"notice","id":"i1","kind":"alert","severity":"info","title":"Laundry done","text":"","icon":"mdi:washing-machine","category":"","source":"via Home Assistant","expires_at":1798003600.0,"ack":"optional"}
+@shot alert-chips.ppm
+@tap alert i1
+@shot alert-info-opened.ppm

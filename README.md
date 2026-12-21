@@ -93,6 +93,20 @@ message (Dec 2026); with an older server the screen shows only its own device's 
 |---|---|---|---|
 | ![Timer view](docs/screenshots/timers/sunton-4.3/timers-idle-one.png) | ![Timer ringing](docs/screenshots/timers/sunton-4.3/ring-timer.png) | ![Alarm ringing](docs/screenshots/timers/sunton-4.3/ring-alarm.png) | ![Ringing in the kitchen](docs/screenshots/timers/sunton-4.3/ring-elsewhere.png) |
 
+## Text alerts
+
+Homespeak's text alerts (`notice`, protocol 1.5; Homespeak `POST /api/events`, #92) show as the design's card: a
+severity stripe, the icon, "URGENT · WEATHER", the title, "Until 4:00 AM · National Weather Service, via Home
+Assistant", the body (it scrolls when long) and Got it. Urgent takes over everything (the doorbell, a ring and a
+voice turn too) until Got it or its expiry, and lights a dark room; normal takes over for 60 s with Minimise, then
+waits as a chip (only the chip in a dark room); info is a chip only. A tap on a chip opens it again. Got it on any
+screen, or "got it" said to the voice device, takes it down on every screen. The alert's words are shown as they
+came, from the server. Renders: `tools/render/alerts.txt`.
+
+| Urgent | Normal | Chips |
+|---|---|---|
+| ![Urgent alert](docs/screenshots/alerts/sunton-4.3/alert-urgent.png) | ![Normal alert](docs/screenshots/alerts/sunton-4.3/alert-normal.png) | ![Alert chips](docs/screenshots/alerts/sunton-4.3/alert-chips.png) |
+
 ## Protocol 2 (in progress)
 
 A smaller screen protocol: each page's layout is sent once and cached on the screen by hash, then only state

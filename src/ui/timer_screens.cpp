@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "core/protocol.h"
+#include "core/alert_views.h"
 #include "core/timer_views.h"
 #include "ui/ui_internal.h"
 
@@ -30,11 +31,15 @@ constexpr uint32_t kBellRing = 0xF009E;     // bell-ring
 constexpr uint32_t kChevronDown = 0xF0140;  // chevron-down
 constexpr uint32_t kStop = 0xF04DB;         // stop
 constexpr uint32_t kTimerOff = 0xF051E;     // timer-off-outline
+constexpr uint32_t kAlert = 0xF0026;        // alert: an urgent or normal alert with no icon of its own
+constexpr uint32_t kInfo = 0xF02FC;         // information: an info alert's
+constexpr uint32_t kCheck = 0xF012C;        // check: Got it
 }  // namespace icon
 
 VoiceState* g_vs = nullptr;
 TimerSend g_send = nullptr;
 TimerViews g_tv;
+AlertViews g_av;
 bool g_dark = false;
 uint32_t g_now = 0;  // the last render's clock: what the taps go by
 
@@ -42,6 +47,7 @@ lv_obj_t* g_chips = nullptr;  // the header chip row (top layer)
 lv_obj_t* g_view = nullptr;   // the timer or ringing view (top layer, full screen)
 std::string g_chips_sig, g_view_sig;
 TimerScreen g_shown = TimerScreen::None;
+std::string g_alert_id;  // the alert full screen, when g_shown is Alert
 
 // Labels whose text is a time left, refreshed each second.
 struct Live {
@@ -168,7 +174,24 @@ void gesture_cb(lv_event_t* e) {
   lv_indev_t* in = lv_indev_active();
   if (in != nullptr && lv_indev_get_gesture_dir(in) == LV_DIR_BOTTOM && g_shown == TimerScreen::Timers) minimise_cb(e);
 }
-void view_touch_cb(lv_event_t*) { g_tv.touch(g_now); }
+void view_touch_cb(lv_event_t*) {
+  g_tv.touch(g_now);
+  g_av.touch(g_now);
+}
+void chip_alert_cb(lv_event_t* e) {
+  g_av.open(static_cast<const char*>(lv_event_get_user_data(e)), g_now);
+  g_view_sig.clear();
+}
+void got_it_cb(lv_event_t* e) {
+  const std::string id = static_cast<const char*>(lv_event_get_user_data(e));
+  send(voice_msg_notice_ack(id));
+  g_vs->drop_notice(id);  // gone here at once; the server takes it down on every other screen
+  g_view_sig.clear();
+}
+void alert_minimise_cb(lv_event_t*) {
+  g_av.minimise();
+  g_view_sig.clear();
+}
 void card_open_cb(lv_event_t* e) {
   g_tv.open(static_cast<const char*>(lv_event_get_user_data(e)), g_now);
   g_view_sig.clear();
@@ -189,6 +212,23 @@ void stop_all_cb(lv_event_t*) {
   send(voice_msg_timer_stop(ids));
 }
 void snooze_cb(lv_event_t*) { send(voice_msg("timer.snooze")); }
+
+// ---- alerts ----
+lv_color_t severity_color(const VoiceNotice& n) {
+  return n.urgent() ? theme_bad() : n.info() ? theme_text_dim() : theme_warn();
+}
+
+uint32_t alert_icon(const VoiceNotice& n) {
+  const uint32_t cp = voice_icon_cp(n.icon);
+  return cp != 0 ? cp : n.info() ? icon::kInfo : icon::kAlert;
+}
+
+std::string upper(std::string s) {
+  for (char& c : s) {
+    if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+  }
+  return s;
+}
 
 // ---- chips ----
 int max_chips() { return kDisplayWidth >= 1024 ? 4 : 3; }
@@ -234,7 +274,8 @@ void rebuild_chips(const std::vector<ShownRing>& rings, uint32_t now) {
   int room = max_chips();
   const auto run = TimerViews::running(*g_vs);
   const auto& missed = g_tv.missed();
-  const int total = static_cast<int>(rings.size() + run.size() + missed.size());
+  const auto alerts = AlertViews::chips(*g_vs, now, nullptr);
+  const int total = static_cast<int>(rings.size() + alerts.size() + run.size() + missed.size());
   const int shown = total > room ? room - 1 : total;  // the last place becomes "+N"
   int n = 0;
   // Rings first (they need a finger now), then running timers in the order set, then missed rings.
@@ -242,6 +283,11 @@ void rebuild_chips(const std::vector<ShownRing>& rings, uint32_t now) {
     if (n++ >= shown) break;
     std::string nm = short_name(r.label, r.name) + (r.own || r.room.empty() ? "" : " \xC2\xB7 " + r.room);
     chip(icon::kBellRing, theme_accent(), nm, true, false, chip_rings_cb, nullptr);
+  }
+  // Alerts next, in the order they came: a tap opens one.
+  for (const VoiceNotice* a : alerts) {
+    if (n++ >= shown) break;
+    chip(alert_icon(*a), severity_color(*a), a->title, false, false, chip_alert_cb, keep_id(g_chip_ids, a->id));
   }
   for (const VoiceTimer* t : run) {
     if (n++ >= shown) break;
@@ -260,12 +306,12 @@ void rebuild_chips(const std::vector<ShownRing>& rings, uint32_t now) {
                        keep_id(g_chip_ids, ""));
     (void)c;
   }
-  (void)now;
 }
 
-std::string chips_signature(const std::vector<ShownRing>& rings) {
+std::string chips_signature(const std::vector<ShownRing>& rings, uint32_t now) {
   std::string s;
   for (const auto& r : rings) s += "r" + r.id + r.room;
+  for (const VoiceNotice* a : AlertViews::chips(*g_vs, now, nullptr)) s += "n" + a->id + a->severity + a->title;
   for (const VoiceTimer* t : TimerViews::running(*g_vs)) s += "t" + t->id + t->label + t->name;
   for (const auto& m : g_tv.missed()) s += "m" + m.id;
   return s;
@@ -482,9 +528,65 @@ void build_rings(const std::vector<ShownRing>& rs) {
   }
 }
 
+// ---- an alert, full screen (the design's card: a severity stripe, the icon, "URGENT · WEATHER", the title,
+// "Until 4:00 AM · source", the body, Got it) ----
+void build_alert(const VoiceNotice& n) {
+  g_view = new_view(g_dark && n.urgent() ? lv_color_black() : theme_bg());
+  lv_obj_t* l = g_view;
+  const lv_color_t col = severity_color(n);
+  lv_obj_t* stripe = ui_box(l, 0, 0, S(8), kDisplayHeight);
+  lv_obj_set_style_bg_color(stripe, col, 0);
+  lv_obj_set_style_bg_opa(stripe, LV_OPA_COVER, 0);
+  chrome(l, false);
+  const bool can_minimise = !n.urgent();
+  int left = X(8);
+  if (can_minimise) {
+    lv_obj_t* b = ui::make_button(l, kSideMargin - S(8), S(8), S(52), S(44), alert_minimise_cb, nullptr);
+    lv_obj_center(ui_icon(b, S(28), icon::kChevronDown, theme_text()));
+    left = X(8) + S(52);
+  }
+  lv_obj_t* ic = ui::icon_chip(l, S(56), alert_icon(n), col, true);
+  lv_obj_set_pos(ic, left, S(20));
+  const int tx = left + S(68);
+  const int tw = kDisplayWidth - tx - kSideMargin - S(96);  // the clock top right
+  std::string over = upper(n.severity);
+  if (!n.category.empty()) over += "  \xC2\xB7  " + upper(n.category);
+  lv_obj_t* o = text(l, ui_font_medium(S(type::kCaption)), col, over);
+  lv_obj_set_pos(o, tx, S(20));
+  lv_obj_t* title = text(l, ui_font_medium(S(type::kHeadline)), theme_text(), n.title);
+  lv_label_set_long_mode(title, LV_LABEL_LONG_MODE_DOTS);
+  lv_obj_set_size(title, tw, lv_font_get_line_height(ui_font_medium(S(type::kHeadline))));
+  lv_obj_set_pos(title, tx, S(40));
+  std::string meta;
+  const std::string until = local_hm(n.expires_at);
+  if (!until.empty()) meta = "Until " + until;
+  if (!n.source.empty()) meta += (meta.empty() ? "" : "  \xC2\xB7  ") + n.source;
+  const int bw = kDisplayWidth - X(8) - kSideMargin;
+  if (!meta.empty()) {
+    lv_obj_t* m = text(l, ui_font(S(type::kCaption)), theme_text_dim(), meta);
+    lv_label_set_long_mode(m, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_size(m, bw, lv_font_get_line_height(ui_font(S(type::kCaption))));
+    lv_obj_set_pos(m, X(8), S(92));
+  }
+  // The body scrolls when it is long; Got it stays put.
+  lv_obj_t* box = ui_box(l, X(8), S(120), bw, S(128));
+  lv_obj_add_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(box, LV_DIR_VER);
+  lv_obj_t* body = text(box, ui_font(S(type::kBody)), theme_text(), n.text);
+  lv_obj_set_width(body, bw - S(8));
+  lv_label_set_long_mode(body, LV_LABEL_LONG_MODE_WRAP);
+  button(l, kDisplayWidth - kSideMargin - S(160), S(258), S(160), S(52), icon::kCheck, "Got it", true, got_it_cb,
+         keep_id(g_view_ids, n.id));
+}
+
 std::string view_signature(TimerScreen s, const std::vector<ShownRing>& rs, uint32_t now) {
   std::string sig = std::to_string(static_cast<int>(s)) + (g_dark ? "d" : "l");
-  if (s == TimerScreen::Ringing) {
+  if (s == TimerScreen::Alert) {
+    sig += "n" + g_alert_id;
+    for (const auto& n : g_vs->notices()) {
+      if (n.id == g_alert_id) sig += n.severity + n.title + n.text + n.source + n.category + n.icon;
+    }
+  } else if (s == TimerScreen::Ringing) {
     for (const auto& r : rs) sig += "r" + r.id + (r.own ? "o" : "x") + r.room;
   } else if (s == TimerScreen::Timers) {
     sig += "f" + g_tv.focus() + "a" + g_tv.armed(now);
@@ -528,8 +630,17 @@ void timer_ui_render(uint32_t now) {
   const bool idle = page_idle();
   g_tv.set_idle(idle);
   g_tv.update(*g_vs, now);
+  g_av.update(*g_vs, now);
   const bool doorbell = ui::doorbell_shown();
-  const TimerScreen s = g_tv.screen(*g_vs, now, idle, g_dark, doorbell);
+  TimerScreen s = g_tv.screen(*g_vs, now, idle, g_dark, doorbell);
+  // The takeover order (D103): an urgent alert, the doorbell, a ring, a normal alert. A turn the person started
+  // covers a normal alert, never an urgent one.
+  const VoiceNotice* alert = g_av.urgent(*g_vs, now);
+  if (alert == nullptr && s != TimerScreen::Ringing && !doorbell && !(g_vs->turn_active() && !g_vs->alert_turn())) {
+    alert = g_av.shown(*g_vs, now, g_dark);
+  }
+  if (alert != nullptr) s = TimerScreen::Alert;
+  g_alert_id = alert != nullptr ? alert->id : std::string();
   const std::vector<ShownRing> rs = TimerViews::rings(*g_vs);
   const std::string vsig = view_signature(s, rs, now);
   if (vsig != g_view_sig || s != g_shown) {
@@ -539,10 +650,11 @@ void timer_ui_render(uint32_t now) {
     g_shown = s;
     if (s == TimerScreen::Timers) build_timers(now);
     if (s == TimerScreen::Ringing) build_rings(rs);
+    if (s == TimerScreen::Alert) build_alert(*alert);
     if (g_view != nullptr) lv_obj_move_foreground(g_view);
   }
   // The chips: over pages, held replies and the doorbell; not over a full view (it has its own).
-  const std::string csig = chips_signature(rs);
+  const std::string csig = chips_signature(rs, now);
   if (csig != g_chips_sig) {
     g_chips_sig = csig;
     rebuild_chips(rs, now);
@@ -574,6 +686,8 @@ bool timer_ui_covers() { return g_view != nullptr; }
 
 bool timer_ui_wakes(uint32_t now) {
   if (g_vs == nullptr) return false;
+  // an urgent alert lights a dark room (D105); a normal or info one waits as a chip
+  if (g_av.urgent(*g_vs, now) != nullptr) return true;
   return g_tv.wakes(*g_vs, now, page_idle(), g_dark, ui::doorbell_shown());
 }
 
@@ -584,5 +698,11 @@ void timer_ui_tap(const std::string& what, const std::string& id) {
   if (what == "rings") g_tv.open_rings(g_now);
   if (what == "cancel" && g_tv.cancel_tap(id, g_now)) send(voice_msg_timer_cancel(id));
   if (what == "minimise") minimise_cb(nullptr);
+  if (what == "alert") g_av.open(id, g_now);
+  if (what == "gotit") {
+    send(voice_msg_notice_ack(id));
+    g_vs->drop_notice(id);
+  }
+  if (what == "alert-minimise") g_av.minimise();
   g_view_sig.clear();
 }

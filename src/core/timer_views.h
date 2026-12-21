@@ -31,7 +31,8 @@ struct MissedRing {
   uint32_t until_ms = 0;   // the chip goes at this local ms
 };
 
-enum class TimerScreen { None, Timers, Ringing };
+// Alert: a text alert full screen (core/alert_views.h decides which; the timer screens draw it).
+enum class TimerScreen { None, Timers, Ringing, Alert };
 
 class TimerViews {
  public:

@@ -22,5 +22,6 @@ bool timer_ui_wakes(uint32_t now_ms);
 // The ringing view is up.
 bool timer_ui_ringing();
 // The render tool's taps (tools/render, `@tap`): "chip" <id> (a timer chip, "" for all), "rings" (a ring chip),
-// "cancel" <id> (a timer's ×) or "minimise", as a finger would.
+// "cancel" <id> (a timer's ×), "minimise", "alert" <id> (an alert's chip), "gotit" <id> or "alert-minimise", as a
+// finger would.
 void timer_ui_tap(const std::string& what, const std::string& id);

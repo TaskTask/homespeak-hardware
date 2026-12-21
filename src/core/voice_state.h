@@ -32,6 +32,15 @@ struct VoiceRing {
   bool alarm() const { return kind == "alarm"; }
 };
 
+// A text alert for this screen (`notice`, Homespeak protocol 1.5, #92). Title and text are untrusted: shown as
+// they are. `ack` "required": it stays up until Got it (urgent).
+struct VoiceNotice {
+  std::string id, kind, severity, title, text, icon, category, source, ack;
+  double expires_at = 0;  // server clock
+  bool urgent() const { return severity == "urgent"; }
+  bool info() const { return severity == "info"; }
+};
+
 struct VoiceSound {
   std::string id, display, icon;  // icon: "mdi:waves"
   bool offline = false;
@@ -117,6 +126,11 @@ class VoiceState {
   // Every ring in the house (`rings`); has_rings() is false until a server that sends them has.
   const std::vector<VoiceRing>& rings() const { return rings_; }
   bool has_rings() const { return have_rings_; }
+  // The alerts up for this screen, in the order they came (`notice`, taken down by `notice.close`). Cleared when
+  // the server says hello: it sends again what is up, so one acknowledged while the link was down goes.
+  const std::vector<VoiceNotice>& notices() const { return notices_; }
+  // Got it here: gone at once, before the server's notice.close.
+  void drop_notice(const std::string& id);
   // This turn was opened by the server for a ringing timer or alarm (an alert turn: "stop" needs no wake word).
   bool alert_turn() const { return alert_turn_ && turn_active(); }
   const std::vector<VoiceSound>& catalog() const { return catalog_; }
@@ -198,6 +212,7 @@ class VoiceState {
   std::vector<VoiceTimer> timers_;
   std::vector<VoiceRing> rings_;
   bool have_rings_ = false;
+  std::vector<VoiceNotice> notices_;
   std::vector<VoiceSound> catalog_;
   std::string default_, last_;
   VoicePlaying sound_;
@@ -237,6 +252,7 @@ std::string voice_msg_sound_minutes(int minutes);  // 0 clears the sleep timer (
 std::string voice_msg_timer_cancel(const std::string& id);
 std::string voice_msg_timer_stop(const std::vector<std::string>& ids);  // {"t":"timer.stop","ids":[...]}
 std::string voice_msg_timer_extend(const std::string& id, int seconds);  // +1 min: {"t":"timer.extend",...}
+std::string voice_msg_notice_ack(const std::string& id);  // Got it on an alert: {"t":"notice.ack","id":...}
 std::string voice_msg_reading(bool on);
 std::string voice_msg_mute_set(bool on);  // {"t":"mute.set","state":true}: the screen's mute button (1.1)  // {"t":"reading","on":true}: a held reply is up (or not)
 
