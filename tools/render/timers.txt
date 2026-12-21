@@ -1,0 +1,51 @@
+# The built-in timer screens (Homespeak docs/ux/2026-12-20-screen-builtins.md, D103 to D105), from the voice
+# server's `timers` and `rings` messages. Not part of the snapshots: the page beneath lints as covered.
+#   .pio/build/native-render-sunton/program tools/render/timers.txt /tmp/timers
+@include test/fixtures/screensaver.txt
+time~10:58 PM~
+@voice {"t":"hello","server_time":1000000.0}
+@voice {"t":"satellite","online":true}
+# One timer over the clock: the timer view is the idle screen.
+@voice {"t":"timers","list":[{"id":"t1","kind":"timer","label":"pasta","name":"pasta timer","duration_s":600,"ends_at":1000420.0,"ringing":false}]}
+@shot timers-idle-one.ppm
+@tap cancel t1
+@shot timers-cancel-armed.ppm
+@wait 3500
+# Over a page: chips in the header; a tap opens the view.
+pageType~cardGrid
+entityUpd~Bedroom~delete~~~~~~delete~~~~~~light~iid.sg8XG2AMR2~~17299~Left Lamp~0~light~iid.4KNJFZloCy~~17299~Right Lamp~0~light~iid.YdRpvtCteV~~17299~Room Lights~0~switch~iid.V0GIPHvClF~~65222~Tree~1
+time~10:58 PM~
+@voice {"t":"timers","list":[{"id":"t1","kind":"timer","label":"pasta","name":"pasta timer","duration_s":600,"ends_at":1000420.0,"ringing":false},{"id":"t2","kind":"timer","label":"","name":"10 minute timer","duration_s":600,"ends_at":1000530.0,"ringing":false},{"id":"t3","kind":"timer","label":"eggs","name":"eggs timer","duration_s":360,"ends_at":1000300.0,"ringing":false}]}
+@shot timers-chips.ppm
+@tap chip t1
+@shot timers-focus.ppm
+@tap minimise
+@tap chip
+@shot timers-cards.ppm
+@tap minimise
+@voice {"t":"timers","list":[{"id":"t1","kind":"timer","label":"pasta","name":"pasta timer","duration_s":600,"ends_at":1000420.0,"ringing":false},{"id":"t2","kind":"timer","label":"","name":"10 minute timer","duration_s":600,"ends_at":1000530.0,"ringing":false},{"id":"t3","kind":"timer","label":"eggs","name":"eggs timer","duration_s":360,"ends_at":1000300.0,"ringing":false},{"id":"t4","kind":"timer","label":"bread","name":"bread timer","duration_s":3600,"ends_at":1003000.0,"ringing":false},{"id":"t5","kind":"timer","label":"laundry","name":"laundry timer","duration_s":2700,"ends_at":1002400.0,"ringing":false},{"id":"t6","kind":"timer","label":"","name":"5 minute timer","duration_s":300,"ends_at":1000200.0,"ringing":false}]}
+@shot timers-chips-more.ppm
+@tap chip
+@shot timers-rows.ppm
+@tap minimise
+# This device's timer rings: 0:00 and its name, Stop and +1 min.
+@voice {"t":"timers","list":[{"id":"t9","kind":"timer","label":"tea","name":"tea timer","duration_s":240,"ends_at":999990.0,"ringing":true}]}
+@voice {"t":"rings","list":[{"id":"t9","kind":"timer","label":"tea","name":"tea timer","duration_s":240,"ends_at":999990.0,"device":"voice-left","room":"Bedroom"}]}
+@shot ring-timer.ppm
+# An alarm: Snooze 9 min and Stop, on black.
+@voice {"t":"timers","list":[{"id":"a1","kind":"alarm","label":"","name":"6:30 AM alarm","clock":"6:30 AM","duration_s":0,"ends_at":999990.0,"ringing":true}]}
+@voice {"t":"rings","list":[{"id":"a1","kind":"alarm","label":"","name":"6:30 AM alarm","clock":"6:30 AM","duration_s":0,"ends_at":999990.0,"device":"voice-left","room":"Bedroom"}]}
+@shot ring-alarm.ppm
+# Another device's timer: Stop only, with its room.
+@voice {"t":"timers","list":[]}
+@voice {"t":"rings","list":[{"id":"k1","kind":"timer","label":"pasta","name":"pasta timer","duration_s":600,"ends_at":999990.0,"device":"voice-kitchen","room":"Kitchen"}]}
+@shot ring-elsewhere.ppm
+# Several at once: rows and Stop all.
+@voice {"t":"rings","list":[{"id":"k1","kind":"timer","label":"pasta","name":"pasta timer","duration_s":600,"ends_at":999990.0,"device":"voice-kitchen","room":"Kitchen"},{"id":"o1","kind":"timer","label":"","name":"20 minute timer","duration_s":1200,"ends_at":999995.0,"device":"voice-office","room":"Office"}]}
+@shot ring-several.ppm
+# A dark room: another device's ring waits as a chip.
+@dark 1
+@voice {"t":"rings","list":[{"id":"k1","kind":"timer","label":"pasta","name":"pasta timer","duration_s":600,"ends_at":999990.0,"device":"voice-kitchen","room":"Kitchen"}]}
+@shot ring-elsewhere-dark-chip.ppm
+@dark 0
+@voice {"t":"rings","list":[]}

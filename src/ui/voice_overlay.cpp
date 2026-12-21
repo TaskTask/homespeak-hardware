@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "board/display.h"
+#include "ui/timer_screens.h"
 #include "ui/ui_internal.h"
 
 namespace {
@@ -38,12 +39,9 @@ bool g_notify_up = false;    // an add-on notification is up: a held reply steps
 bool g_link_seen = false;
 bool g_reading_sent = false;  // what the server was last told (`reading`)
 
-// Header marks: mute, voice offline, timer chips.
+// Header marks: mute, voice offline. The timer chips are ui/timer_screens.cpp's.
 lv_obj_t* g_mute = nullptr;
 lv_obj_t* g_offline = nullptr;
-lv_obj_t* g_chips = nullptr;
-std::vector<std::string> g_chip_ids;
-std::vector<lv_obj_t*> g_chip_labels;
 
 // Home tile (on the page, rebuilt with it) and the sounds popup (top layer).
 lv_obj_t* g_tile = nullptr;
@@ -347,11 +345,6 @@ void update_bar(uint32_t now) {
 }
 
 // ---- header marks ----
-void chip_cb(lv_event_t* e) {
-  const auto idx = reinterpret_cast<uintptr_t>(lv_event_get_user_data(e));
-  if (idx < g_chip_ids.size()) send(voice_msg_timer_cancel(g_chip_ids[idx]));
-}
-
 void build_marks() {
   g_mute = ui_icon(lv_layer_top(), S(22), voice_mdi::kMicrophoneOff, mute_red());
   lv_obj_align(g_mute, LV_ALIGN_TOP_RIGHT, -8 - S(30), 4);
@@ -359,49 +352,11 @@ void build_marks() {
   g_offline = ui_icon(lv_layer_top(), S(18), voice_mdi::kMicrophoneOff, theme_text_dim());
   lv_obj_align(g_offline, LV_ALIGN_TOP_LEFT, 8, 4);
   lv_obj_add_flag(g_offline, LV_OBJ_FLAG_HIDDEN);
-  g_chips = lv_obj_create(lv_layer_top());
-  lv_obj_remove_style_all(g_chips);
-  lv_obj_set_size(g_chips, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-  lv_obj_set_flex_flow(g_chips, LV_FLEX_FLOW_ROW);
-  lv_obj_set_style_pad_column(g_chips, S(6), 0);
-  lv_obj_align(g_chips, LV_ALIGN_TOP_MID, 0, 2);
-  lv_obj_remove_flag(g_chips, LV_OBJ_FLAG_SCROLLABLE);
 }
 
-void rebuild_chips() {
-  lv_obj_clean(g_chips);
-  g_chip_ids.clear();
-  g_chip_labels.clear();
-  for (const auto& t : g_vs->timers()) {
-    lv_obj_t* c = lv_obj_create(g_chips);
-    lv_obj_remove_style_all(c);
-    lv_obj_set_size(c, LV_SIZE_CONTENT, S(26));
-    lv_obj_set_style_radius(c, S(13), 0);
-    lv_obj_set_style_bg_color(c, theme_surface(), 0);
-    lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_hor(c, S(8), 0);
-    lv_obj_set_flex_flow(c, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(c, S(4), 0);
-    lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(c, chip_cb, LV_EVENT_SHORT_CLICKED, reinterpret_cast<void*>(g_chip_ids.size()));
-    ui_icon(c, S(16), voice_mdi::kTimer, theme_accent());
-    g_chip_labels.push_back(ui_label(c, ui_font_medium(S(16)), theme_text(), ""));
-    g_chip_ids.push_back(t.id);
-  }
-}
-
-void update_marks(uint32_t now) {
+void update_marks(uint32_t) {
   show(g_mute, g_vs->muted());
   show(g_offline, g_vs->offline());
-  const auto& ts = g_vs->timers();
-  bool same = ts.size() == g_chip_ids.size();
-  for (size_t i = 0; same && i < ts.size(); ++i) same = ts[i].id == g_chip_ids[i];
-  if (!same) rebuild_chips();
-  for (size_t i = 0; i < ts.size() && i < g_chip_labels.size(); ++i) {
-    std::string text = voice_format_remaining(g_vs->remaining_s(ts[i].ends_at, now));
-    lv_label_set_text(g_chip_labels[i], text.c_str());
-  }
 }
 
 // ---- sleep sounds: home tile and popup ----
@@ -599,20 +554,25 @@ void voice_ui_init(VoiceState* state, VoiceSend send_fn, bool mute_tile) {
   g_send = send_fn;
   build_bar();
   build_marks();
+  timer_ui_init(state, send_fn);  // after the bar: the timer screens draw over it
 }
 
 bool voice_ui_wants_screen(uint32_t now_ms) {
-  return g_vs != nullptr && (g_vs->turn_active() || g_vs->overlay_visible(now_ms) || g_popup != nullptr);
+  return g_vs != nullptr &&
+         (g_vs->turn_active() || g_vs->overlay_visible(now_ms) || g_popup != nullptr || timer_ui_wakes(now_ms));
 }
 
 bool voice_ui_covers_screen() {
-  return (g_bar != nullptr && !lv_obj_has_flag(g_bar, LV_OBJ_FLAG_HIDDEN)) || g_popup != nullptr;
+  return (g_bar != nullptr && !lv_obj_has_flag(g_bar, LV_OBJ_FLAG_HIDDEN)) || g_popup != nullptr || timer_ui_covers();
 }
+
+void voice_ui_set_dark(bool dark) { timer_ui_set_dark(dark); }
 
 bool voice_ui_holds_screen(uint32_t now_ms) { return g_vs != nullptr && g_vs->held(now_ms); }
 
 void voice_ui_render(uint32_t now) {
   if (g_vs == nullptr) return;
+  timer_ui_render(now);  // the timer screens: their own signatures, cheap when nothing changed
   // Tell the server whether a held reply is up, so "close" or "done" can close it (again after a reconnect).
   const bool link = g_vs->link_up();
   if (link != g_link_seen) {

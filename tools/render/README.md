@@ -15,7 +15,9 @@ directives: `@include <file>`, `@open <page> <entity>` (the panel opening popupL
 a tap does), `@image <file.jpg>` (a doorbell camera frame for the doorbell page, as on `cmnd/<panel>/Image`;
 `test/fixtures/doorbell.jpg` is drawn by `doorbell_fixture.py`, not a photo), `@voice <json>` (a message from
 the voice server to the screen: the voice overlay is drawn over the page; `voice.txt` draws a recipe), `@wait <ms>`
-(the clock moves on), `@density comfortable|compact` and `@home classic|split` (the screen's density and home layout, as Homespeak's screen keys 5 and 6 set them; they hold until `@reset`) and `@reset` (a fresh boot). The firmware's own screens: `@boot wifi=0|1 mqtt=0|1 voice=-1|0|1
+(the clock moves on), `@tap chip|rings|cancel|minimise [<id>]` (a finger on the timer screens: a timer chip, a ring
+chip, a timer's ×, Minimise) and `@dark 0|1` (the light sensor says the room is dark; `timers.txt` draws the timer
+screens into `docs/screenshots/timers/<board>`), `@density comfortable|compact` and `@home classic|split` (the screen's density and home layout, as Homespeak's screen keys 5 and 6 set them; they hold until `@reset`) and `@reset` (a fresh boot). The firmware's own screens: `@boot wifi=0|1 mqtt=0|1 voice=-1|0|1
 version=... board=... panel=... id=... homespeak=0|1 ssid=... ip=...` (the boot screen's stages; `homespeak=1` is a
 screen with no MQTT, footed with its device ID `id`), `@setup <ssid> <pass>` (the setup
 portal), `@finish <ssid> [<ip>]` (finish setup), `@pair-search`, `@pair-code <code>|<pin>|<server>|<device ID>` and `@pair-problem` (pairing, docs/pairing.md), `@offline` (the offline page) and `@message <title>|<detail>`; `@theme <id>` draws with another

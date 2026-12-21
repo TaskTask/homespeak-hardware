@@ -14,8 +14,22 @@ enum class VoicePhase { Idle, Listening, Thinking, Speaking };
 
 struct VoiceTimer {
   std::string id, label;
+  std::string kind = "timer";  // timer | alarm
+  std::string name;            // what to call it: "pasta timer", "5 minute timer", "8 AM alarm"
+  std::string clock;           // an alarm's time ("6:30 AM")
   double duration_s = 0;
   double ends_at = 0;  // server clock, epoch seconds
+  bool ringing = false;
+  bool alarm() const { return kind == "alarm"; }
+};
+
+// A timer or alarm ringing anywhere in the house (`rings`, Homespeak D104): every screen gets them all, so any
+// screen can stop any ring. `device` is the voice device it rings on, `room` that device's room.
+struct VoiceRing {
+  std::string id, kind, name, label, clock, device, room;
+  double duration_s = 0;
+  double ends_at = 0;
+  bool alarm() const { return kind == "alarm"; }
 };
 
 struct VoiceSound {
@@ -98,7 +112,13 @@ class VoiceState {
   bool muted() const { return mute_; }
   // Muted by this screen's mute button (mute.screen, protocol 1.1): what the button toggles.
   bool screen_muted() const { return screen_mute_; }
+  // This screen's device's timers and alarms, in the order they were set (never re-sorted).
   const std::vector<VoiceTimer>& timers() const { return timers_; }
+  // Every ring in the house (`rings`); has_rings() is false until a server that sends them has.
+  const std::vector<VoiceRing>& rings() const { return rings_; }
+  bool has_rings() const { return have_rings_; }
+  // This turn was opened by the server for a ringing timer or alarm (an alert turn: "stop" needs no wake word).
+  bool alert_turn() const { return alert_turn_ && turn_active(); }
   const std::vector<VoiceSound>& catalog() const { return catalog_; }
   const VoicePlaying& sound() const { return sound_; }
 
@@ -176,6 +196,8 @@ class VoiceState {
   bool mute_ = false;
   bool screen_mute_ = false;
   std::vector<VoiceTimer> timers_;
+  std::vector<VoiceRing> rings_;
+  bool have_rings_ = false;
   std::vector<VoiceSound> catalog_;
   std::string default_, last_;
   VoicePlaying sound_;
@@ -213,6 +235,8 @@ std::string voice_msg_sound_play(const std::string& id);
 std::string voice_msg_sound_volume(int level);
 std::string voice_msg_sound_minutes(int minutes);  // 0 clears the sleep timer (n: null)
 std::string voice_msg_timer_cancel(const std::string& id);
+std::string voice_msg_timer_stop(const std::vector<std::string>& ids);  // {"t":"timer.stop","ids":[...]}
+std::string voice_msg_timer_extend(const std::string& id, int seconds);  // +1 min: {"t":"timer.extend",...}
 std::string voice_msg_reading(bool on);
 std::string voice_msg_mute_set(bool on);  // {"t":"mute.set","state":true}: the screen's mute button (1.1)  // {"t":"reading","on":true}: a held reply is up (or not)
 

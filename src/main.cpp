@@ -394,6 +394,7 @@ void update_backlight(uint32_t now) {
   const uint8_t duty =
       g_brightness.update(lux, sleeping ? d.dim_pct : d.active_pct, sleeping, awake || voice_wake, dt);
   // Only the panel UI blanks: the setup screen never goes below the readable floor anyway.
+  if (g_ui_active) voice_ui_set_dark(g_brightness.is_dark());  // another device's ring then waits as a chip
   const PanelBlank::Step step = g_blank.on_duty(duty, g_brightness.is_dark(), g_ui_active);
   if (step == PanelBlank::Step::Unblank) unblank_panel(now);  // the page first, then the light
   backlight_set_duty(photo ? static_cast<uint8_t>(duty * ui_photo_dim(now) / 255) : duty);  // the photo's dip

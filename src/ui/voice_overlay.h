@@ -24,3 +24,5 @@ bool voice_ui_holds_screen(uint32_t now_ms);
 // Whether the overlay or the sounds popup is drawn over the page: a touch is theirs, not the page's
 // (on the screensaver it doesn't leave the screensaver).
 bool voice_ui_covers_screen();
+// The room is dark (the light sensor's rule): a ring from another device then waits as a chip.
+void voice_ui_set_dark(bool dark);

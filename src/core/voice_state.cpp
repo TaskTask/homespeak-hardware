@@ -175,9 +175,29 @@ bool VoiceState::apply(std::string_view json, uint32_t now_ms) {
       VoiceTimer tm;
       tm.id = str(v["id"]);
       tm.label = str(v["label"]);
+      if (v["kind"].is<const char*>()) tm.kind = str(v["kind"]);
+      tm.name = str(v["name"]);
+      tm.clock = str(v["clock"]);
       tm.duration_s = v["duration_s"].as<double>();
       tm.ends_at = v["ends_at"].as<double>();
+      tm.ringing = v["ringing"].as<bool>();
       if (!tm.id.empty()) timers_.push_back(tm);
+    }
+  } else if (t == "rings") {
+    have_rings_ = true;
+    rings_.clear();
+    for (JsonVariantConst v : doc["list"].as<JsonArrayConst>()) {
+      VoiceRing r;
+      r.id = str(v["id"]);
+      r.kind = v["kind"].is<const char*>() ? str(v["kind"]) : "timer";
+      r.name = str(v["name"]);
+      r.label = str(v["label"]);
+      r.clock = str(v["clock"]);
+      r.device = str(v["device"]);
+      r.room = str(v["room"]);
+      r.duration_s = v["duration_s"].as<double>();
+      r.ends_at = v["ends_at"].as<double>();
+      if (!r.id.empty()) rings_.push_back(r);
     }
   } else if (t == "sounds") {
     catalog_.clear();
@@ -220,6 +240,7 @@ void VoiceState::set_link(bool up, uint32_t now_ms) {
       turn_ended(now_ms);  // a reply being read is held through a server restart
     }
     dismissed_ = true;
+    rings_.clear();  // other devices' rings are only known over the link; this device's own timers stay (they ring offline)
   }
   ++rev_;
 }
@@ -442,6 +463,16 @@ std::string voice_msg_sound_minutes(int minutes) {
 
 std::string voice_msg_timer_cancel(const std::string& id) {
   return "{\"t\":\"timer.cancel\",\"id\":\"" + escape(id) + "\"}";
+}
+
+std::string voice_msg_timer_stop(const std::vector<std::string>& ids) {
+  std::string out = "{\"t\":\"timer.stop\",\"ids\":[";
+  for (size_t i = 0; i < ids.size(); ++i) out += (i ? ",\"" : "\"") + escape(ids[i]) + "\"";
+  return out + "]}";
+}
+
+std::string voice_msg_timer_extend(const std::string& id, int seconds) {
+  return "{\"t\":\"timer.extend\",\"id\":\"" + escape(id) + "\",\"s\":" + std::to_string(seconds) + "}";
 }
 
 std::string voice_msg_reading(bool on) {

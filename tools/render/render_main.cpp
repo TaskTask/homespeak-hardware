@@ -12,6 +12,8 @@
 //   @open <page> <entity>   the panel opens a detail popup itself (popupLight, popupShutter), as a tap does
 //   @reset                  forget everything (a fresh boot)
 //   @image <file.jpg>       a doorbell camera frame (cmnd/<panel>/Image, core/doorbell.h) for the doorbell page
+//   @tap <what> [<id>]      a tap on the timer screens (timer_ui_tap): chip, rings, cancel or minimise
+//   @dark 0|1               the room is dark (the light sensor), for the timer screens' night rules
 //   @voice <json>           a message from the voice server to the screen (nightstand-voice docs/protocol.md):
 //                           the voice overlay (a turn, a held reply, a recipe) is drawn over the page
 //   @wait <ms>              the clock moves on (a turn's linger, a held reply)
@@ -46,6 +48,7 @@
 #include "ui/theme.h"
 #include "ui/ui.h"
 #include "ui/ui_internal.h"
+#include "ui/timer_screens.h"
 #include "ui/voice_overlay.h"
 
 // The fonts, as board_build.embed_files gives them to the firmware.
@@ -144,6 +147,20 @@ bool run_line(Run& r, const std::string& line, int depth) {
       std::fprintf(stderr, "%s: not drawn (no doorbell or photo page, or not a baseline JPEG)\n", line.c_str());
       return false;
     }
+    step(5);
+    return true;
+  }
+  if (line.rfind("@tap ", 0) == 0) {  // a tap on the timer screens: @tap chip|rings|cancel|minimise [<id>]
+    const std::string rest = line.substr(5);
+    const size_t sp = rest.find(' ');
+    timer_ui_tap(rest.substr(0, sp), sp == std::string::npos ? "" : rest.substr(sp + 1));
+    if (g_voice_on) voice_ui_render(g_ms);
+    step(5);
+    return true;
+  }
+  if (line.rfind("@dark ", 0) == 0) {  // the light sensor: @dark 1 (a dark room) or @dark 0
+    voice_ui_set_dark(line.substr(6) == "1");
+    if (g_voice_on) voice_ui_render(g_ms);
     step(5);
     return true;
   }

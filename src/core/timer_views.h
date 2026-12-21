@@ -1,0 +1,93 @@
+// Copyright (c) 2026 TaskTask LLC
+// SPDX-License-Identifier: MIT
+#pragma once
+// What the built-in timer screens show (Homespeak docs/ux/2026-12-20-screen-builtins.md, D103 to D105), from a
+// VoiceState and what the person did. Portable: no LVGL or Arduino, unit tested natively.
+//
+//   - The timer view: one timer full screen, or cards for several, in the order they were set. Opened by a tap on a
+//     timer chip (it goes back 15 s after the last touch, or with Minimise), or shown as the idle screen while a
+//     timer runs (over the clock or the photos, for as long as one runs).
+//   - The ringing view: every ring this screen should show, a takeover. This device's rings always; another
+//     device's (from `rings`) too, unless the room is dark, where they wait as a chip until tapped.
+//   - Missed rings: a ring that ran out with nobody stopping it leaves a dim chip for 30 minutes.
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "core/voice_state.h"
+
+struct ShownRing {
+  std::string id, kind, name, room, clock;  // clock: an alarm's time ("6:30 AM")
+  std::string label;                         // the timer's own word ("pasta"), for short names
+  double ends_at = 0;
+  double duration_s = 0;
+  bool own = false;  // rings on this screen's device: +1 min / Snooze are offered, and it lights a dark room
+  bool alarm() const { return kind == "alarm"; }
+};
+
+struct MissedRing {
+  std::string id, name;
+  double ended_at = 0;     // server clock, when it started ringing
+  uint32_t until_ms = 0;   // the chip goes at this local ms
+};
+
+enum class TimerScreen { None, Timers, Ringing };
+
+class TimerViews {
+ public:
+  static constexpr uint32_t kOpenMs = 15000;        // an opened timer view goes back this long after the last touch
+  static constexpr uint32_t kArmMs = 3000;          // "Tap again to cancel" waits this long for the second tap
+  static constexpr uint32_t kMissedMs = 30u * 60u * 1000u;
+  static constexpr double kTimerRingMaxS = 300.0;   // the server drops a ring after this (RING_MAX_S)
+  static constexpr double kAlarmRingMaxS = 600.0;   // ALARM_RING_MAX_S
+
+  // The timers that run (kind timer, not ringing), in the order they were set.
+  static std::vector<const VoiceTimer*> running(const VoiceState& v);
+  // The rings this screen knows of: `rings` when the server sends it, else its own device's ringing timers.
+  // `own` marks this device's.
+  static std::vector<ShownRing> rings(const VoiceState& v);
+
+  // A tap on a timer chip, or on a card: the view opens, focused on that timer ("" for all of them).
+  void open(const std::string& focus, uint32_t now_ms);
+  // A tap on a ring chip: the ringing view shows even in a dark room or over the doorbell.
+  void open_rings(uint32_t now_ms);
+  // Minimise, or a swipe down: back to what was under it. Over idle it stays down until the page leaves idle.
+  void minimise(uint32_t now_ms);
+  // A finger on the view: its 15 s start again.
+  void touch(uint32_t now_ms) { touch_ms_ = now_ms; }
+  // The × on a timer: true when this tap confirms (a second tap on the same timer within kArmMs).
+  bool cancel_tap(const std::string& id, uint32_t now_ms);
+  // The timer whose × waits for its second tap ("" if none).
+  std::string armed(uint32_t now_ms) const;
+  const std::string& focus() const { return focus_; }
+
+  // Call on every change of the timer lists (and each second): notes rings that ran out (missed) and forgets
+  // a focus on a timer that is gone.
+  void update(const VoiceState& v, uint32_t now_ms);
+  // Call each frame with whether the page is the clock or the photos: leaving idle re-arms the idle timer view.
+  void set_idle(bool idle);
+  const std::vector<MissedRing>& missed() const { return missed_; }
+  void dismiss_missed(const std::string& id);
+
+  // What shows now. `idle`: the page is the clock or the photos. `dark`: the room is dark (the backlight is
+  // off unless something wakes it). `doorbell`: the doorbell is up (it is above a ringing alarm or timer, D103).
+  TimerScreen screen(const VoiceState& v, uint32_t now_ms, bool idle, bool dark, bool doorbell) const;
+  // Whether what shows should light a dark room: a ring on this screen's own device (or one tapped open).
+  bool wakes(const VoiceState& v, uint32_t now_ms, bool idle, bool dark, bool doorbell) const;
+
+ private:
+  std::string focus_;
+  bool opened_ = false;
+  uint32_t touch_ms_ = 0;
+  bool idle_minimised_ = false;   // minimised over idle: no idle timer view until the page leaves idle
+  bool rings_opened_ = false;
+  std::vector<std::string> rings_seen_;  // the ring ids shown when they were tapped open
+  std::string armed_id_;
+  uint32_t armed_ms_ = 0;
+  struct Seen {
+    std::string id, name;
+    double ends_at = 0, ring_max = 0;
+  };
+  std::vector<Seen> ringing_;  // what rang at the last update, for missed rings
+  std::vector<MissedRing> missed_;
+};
