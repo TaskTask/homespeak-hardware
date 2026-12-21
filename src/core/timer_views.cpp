@@ -70,7 +70,7 @@ void TimerViews::update(const VoiceState& v, uint32_t now_ms) {
   // A ring that is gone after ringing (nearly) its whole time ran out with nobody there: missed.
   for (const Seen& s : ringing_) {
     const bool still = std::any_of(now_rings.begin(), now_rings.end(), [&](const ShownRing& r) { return r.id == s.id; });
-    if (still || server_now <= 0) continue;
+    if (still || server_now <= 0 || !v.link_up()) continue;  // with the link down, rings elsewhere just vanish
     if (server_now - s.ends_at >= s.ring_max - 15.0) {
       missed_.erase(std::remove_if(missed_.begin(), missed_.end(), [&](const MissedRing& m) { return m.id == s.id; }),
                     missed_.end());

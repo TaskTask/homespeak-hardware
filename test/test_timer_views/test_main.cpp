@@ -140,6 +140,16 @@ static void test_messages() {
   TEST_ASSERT_EQUAL_STRING("{\"t\":\"timer.extend\",\"id\":\"a\",\"s\":60}", voice_msg_timer_extend("a", 60).c_str());
 }
 
+static void test_a_link_drop_is_not_a_missed_ring() {
+  VoiceState v = linked();
+  TimerViews tv;
+  v.apply(R"({"t":"rings","list":[{"id":"k","name":"pasta timer","ends_at":1000000.0}]})", 0);
+  tv.update(v, 0);
+  v.set_link(false, 299000);  // the kitchen's timer is still ringing; this screen just can't see it
+  tv.update(v, 299000);
+  TEST_ASSERT_EQUAL(0, tv.missed().size());
+}
+
 static void test_rings_forgotten_when_the_link_drops() {
   VoiceState v = linked();
   v.apply(R"({"t":"rings","list":[{"id":"k","name":"pasta timer","ends_at":1000000.0}]})", 0);
@@ -159,6 +169,7 @@ int main(int, char**) {
   RUN_TEST(test_doorbell_is_above_a_ring_and_a_users_turn_covers_it);
   RUN_TEST(test_a_ring_that_runs_out_is_missed_for_30_minutes);
   RUN_TEST(test_messages);
+  RUN_TEST(test_a_link_drop_is_not_a_missed_ring);
   RUN_TEST(test_rings_forgotten_when_the_link_drops);
   return UNITY_END();
 }

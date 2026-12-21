@@ -13,6 +13,7 @@
 #include "ui/timer_screens.h"
 
 #include <ctime>
+#include <deque>
 #include <vector>
 
 #include "core/protocol.h"
@@ -49,16 +50,19 @@ struct Live {
 };
 std::vector<Live> g_live_chips, g_live_view;
 std::vector<std::pair<lv_obj_t*, std::string>> g_arcs;  // timer id -> the arc that empties
-std::vector<std::string> g_ids;                         // event user data, alive until the next rebuild
+// Event user data (a timer's id), alive until its objects are rebuilt. A deque: push_back never moves the strings
+// already in it, so the pointers the buttons hold stay good (a vector's would move with a short string's buffer).
+std::deque<std::string> g_chip_ids;
+std::deque<std::string> g_view_ids;
 
 // Requests go over the link even from a screen with no voice of its own: any screen can stop any ring.
 void send(const std::string& m) {
   if (g_send != nullptr && g_vs != nullptr && g_vs->link_up()) g_send(m);
 }
 
-const char* keep_id(const std::string& id) {
-  g_ids.push_back(id);
-  return g_ids.back().c_str();
+const char* keep_id(std::deque<std::string>& ids, const std::string& id) {
+  ids.push_back(id);
+  return ids.back().c_str();
 }
 
 std::string cap(std::string s) {
@@ -225,6 +229,7 @@ lv_obj_t* chip_time(lv_obj_t* c, const std::string& id) {
 
 void rebuild_chips(const std::vector<ShownRing>& rings, uint32_t now) {
   lv_obj_clean(g_chips);
+  g_chip_ids.clear();
   g_live_chips.clear();
   int room = max_chips();
   const auto run = TimerViews::running(*g_vs);
@@ -241,18 +246,18 @@ void rebuild_chips(const std::vector<ShownRing>& rings, uint32_t now) {
   for (const VoiceTimer* t : run) {
     if (n++ >= shown) break;
     lv_obj_t* c = chip(icon::kTimer, theme_accent(), short_name(t->label, t->name), false, false, chip_timer_cb,
-                       keep_id(t->id));
+                       keep_id(g_chip_ids, t->id));
     chip_time(c, t->id);
   }
   for (const auto& m : missed) {
     if (n++ >= shown) break;
     std::string at = local_hm(m.ended_at);
     chip(icon::kTimerOff, theme_text_faint(), short_name("", m.name) + " done" + (at.empty() ? "" : " " + at), false,
-         true, chip_missed_cb, keep_id(m.id));
+         true, chip_missed_cb, keep_id(g_chip_ids, m.id));
   }
   if (total > shown) {
     lv_obj_t* c = chip(icon::kTimer, theme_accent(), "+" + std::to_string(total - shown), false, false, chip_timer_cb,
-                       keep_id(""));
+                       keep_id(g_chip_ids, ""));
     (void)c;
   }
   (void)now;
@@ -296,7 +301,7 @@ lv_obj_t* live(lv_obj_t* parent, const lv_font_t* f, const std::string& id) {
 void cancel_button(lv_obj_t* parent, int x, int y, int w, int h, const VoiceTimer& t, bool word, uint32_t now) {
   const bool armed = g_tv.armed(now) == t.id;
   lv_obj_t* b = button(parent, x, y, w, h, armed ? 0 : mdi::kClose, armed ? "Tap again" : (word ? "Cancel" : nullptr),
-                       false, cancel_cb, keep_id(t.id), word ? type::kBody : type::kLabel);
+                       false, cancel_cb, keep_id(g_view_ids, t.id), word ? type::kBody : type::kLabel);
   if (armed) {
     lv_obj_set_style_bg_color(b, theme_bad(), 0);
     lv_obj_set_style_border_color(b, theme_bad(), 0);
@@ -317,7 +322,7 @@ void one_timer(lv_obj_t* l, const VoiceTimer& t, uint32_t now) {
   lv_obj_t* of = text(l, ui_font(S(type::kCaption)), theme_text_faint(), "of " + length_words(t.duration_s));
   lv_obj_align_to(of, a, LV_ALIGN_CENTER, 0, S(54));
   const int y = S(254), w = S(150), h = S(52);
-  button(l, kDisplayWidth / 2 - w - S(8), y, w, h, mdi::kPlus, "1 min", false, extend_cb, keep_id(t.id));
+  button(l, kDisplayWidth / 2 - w - S(8), y, w, h, mdi::kPlus, "1 min", false, extend_cb, keep_id(g_view_ids, t.id));
   cancel_button(l, kDisplayWidth / 2 + S(8), y, w, h, t, true, now);
 }
 
@@ -332,7 +337,7 @@ void timer_cards(lv_obj_t* l, const std::vector<const VoiceTimer*>& run, uint32_
   for (const VoiceTimer* t : run) {
     lv_obj_t* k = ui_surface(l, x, S(68), w, h, S(radius::kTile));
     lv_obj_add_flag(k, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(k, card_open_cb, LV_EVENT_SHORT_CLICKED, const_cast<char*>(keep_id(t->id)));
+    lv_obj_add_event_cb(k, card_open_cb, LV_EVENT_SHORT_CLICKED, const_cast<char*>(keep_id(g_view_ids, t->id)));
     lv_obj_t* ic = ui_icon(k, S(20), icon::kTimer, theme_accent());
     lv_obj_set_pos(ic, S(12), S(12));
     lv_obj_t* nm = text(k, ui_font(S(type::kLabel)), theme_text_dim(), short_name(t->label, t->name));
@@ -353,7 +358,7 @@ void timer_cards(lv_obj_t* l, const std::vector<const VoiceTimer*>& run, uint32_
     lv_obj_t* of = text(k, ui_font(S(type::kCaption)), theme_text_faint(), "of " + length_words(t->duration_s));
     lv_obj_set_pos(of, S(12), S(n >= 4 ? 108 : 122));
     const int bw = (w - S(24) - S(8)) / 2;
-    button(k, S(12), h - S(56), bw, S(44), mdi::kPlus, "1", false, extend_cb, keep_id(t->id), type::kLabel);
+    button(k, S(12), h - S(56), bw, S(44), mdi::kPlus, "1", false, extend_cb, keep_id(g_view_ids, t->id), type::kLabel);
     cancel_button(k, S(12) + bw + S(8), h - S(56), bw, S(44), *t, false, now);
     x += w + gap;
   }
@@ -374,7 +379,7 @@ void timer_rows(lv_obj_t* l, const std::vector<const VoiceTimer*>& run, uint32_t
     lv_obj_t* left = live(row, ui_font_medium(S(28)), t->id);
     lv_label_set_text(left, voice_format_remaining(left_s(*t, now)).c_str());
     lv_obj_align(left, LV_ALIGN_LEFT_MID, S(200), 0);
-    button(row, S(456 - 124), S(6), S(56), S(44), mdi::kPlus, "1", false, extend_cb, keep_id(t->id), type::kLabel);
+    button(row, S(456 - 124), S(6), S(56), S(44), mdi::kPlus, "1", false, extend_cb, keep_id(g_view_ids, t->id), type::kLabel);
     cancel_button(row, S(456 - 62), S(6), S(56), S(44), *t, false, now);
   }
 }
@@ -413,9 +418,9 @@ void one_ring(lv_obj_t* l, const ShownRing& r) {
     const int y = S(234), h = S(64);
     if (r.own) {
       button(l, X(12), y, S(272), h, icon::kSnooze, "Snooze 9 min", true, snooze_cb, nullptr, type::kTitle);
-      button(l, X(12) + S(284), y, S(172), h, 0, "Stop", false, stop_cb, keep_id(r.id), type::kTitle);
+      button(l, X(12) + S(284), y, S(172), h, 0, "Stop", false, stop_cb, keep_id(g_view_ids, r.id), type::kTitle);
     } else {
-      button(l, kDisplayWidth / 2 - S(120), y, S(240), h, icon::kStop, "Stop", true, stop_cb, keep_id(r.id),
+      button(l, kDisplayWidth / 2 - S(120), y, S(240), h, icon::kStop, "Stop", true, stop_cb, keep_id(g_view_ids, r.id),
              type::kTitle);
     }
     return;
@@ -433,12 +438,12 @@ void one_ring(lv_obj_t* l, const ShownRing& r) {
   lv_obj_align_to(of, a, LV_ALIGN_CENTER, 0, S(52));
   const int y = S(242), h = S(60);
   if (r.own) {
-    button(l, kDisplayWidth / 2 - S(206), y, S(200), h, icon::kStop, "Stop", true, stop_cb, keep_id(r.id),
+    button(l, kDisplayWidth / 2 - S(206), y, S(200), h, icon::kStop, "Stop", true, stop_cb, keep_id(g_view_ids, r.id),
            type::kTitle);
-    button(l, kDisplayWidth / 2 + S(6), y, S(160), h, mdi::kPlus, "1 min", false, extend_cb, keep_id(r.id),
+    button(l, kDisplayWidth / 2 + S(6), y, S(160), h, mdi::kPlus, "1 min", false, extend_cb, keep_id(g_view_ids, r.id),
            type::kTitle);
   } else {
-    button(l, kDisplayWidth / 2 - S(120), y, S(240), h, icon::kStop, "Stop", true, stop_cb, keep_id(r.id),
+    button(l, kDisplayWidth / 2 - S(120), y, S(240), h, icon::kStop, "Stop", true, stop_cb, keep_id(g_view_ids, r.id),
            type::kTitle);
   }
 }
@@ -459,7 +464,7 @@ void many_rings(lv_obj_t* l, const std::vector<ShownRing>& rs) {
     std::string nm = short_name(r.label, r.name) + (r.own || r.room.empty() ? "" : " \xC2\xB7 " + r.room);
     lv_obj_t* l2 = text(row, ui_font(S(type::kBody)), theme_text(), nm);
     lv_obj_align(l2, LV_ALIGN_LEFT_MID, S(44), 0);
-    button(row, S(456 - 120), S(5), S(110), S(44), 0, "Stop", false, stop_cb, keep_id(r.id), type::kLabel);
+    button(row, S(456 - 120), S(5), S(110), S(44), 0, "Stop", false, stop_cb, keep_id(g_view_ids, r.id), type::kLabel);
   }
   button(l, kDisplayWidth / 2 - S(130), S(252), S(260), S(56), icon::kStop, "Stop all", true, stop_all_cb, nullptr,
          type::kTitle);
@@ -529,9 +534,8 @@ void timer_ui_render(uint32_t now) {
   const std::string vsig = view_signature(s, rs, now);
   if (vsig != g_view_sig || s != g_shown) {
     g_view_sig = vsig;
-    g_ids.clear();
-    g_chips_sig.clear();  // the chips' user data went with the ids
     close_view();
+    g_view_ids.clear();
     g_shown = s;
     if (s == TimerScreen::Timers) build_timers(now);
     if (s == TimerScreen::Ringing) build_rings(rs);
