@@ -158,6 +158,19 @@ static void test_rings_forgotten_when_the_link_drops() {
   TEST_ASSERT_EQUAL(0, v.rings().size());
 }
 
+void test_chips_keep_the_order_they_came_in() {
+  ChipOrder o;
+  using V = std::vector<std::string>;
+  TEST_ASSERT_TRUE(o.order({"pasta", "tea"}) == V({"pasta", "tea"}));
+  // an alert comes after them; the tea timer starts ringing and keeps its place (never moved to the front)
+  TEST_ASSERT_TRUE(o.order({"n:wind", "tea", "pasta"}) == V({"pasta", "tea", "n:wind"}));
+  // pasta ends: the others close up; a new timer goes last
+  TEST_ASSERT_TRUE(o.order({"tea", "n:wind", "eggs"}) == V({"tea", "n:wind", "eggs"}));
+  // all gone, then back: the order is new
+  TEST_ASSERT_TRUE(o.order({}).empty());
+  TEST_ASSERT_TRUE(o.order({"eggs", "tea"}) == V({"eggs", "tea"}));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_running_keeps_the_order_set_and_leaves_out_alarms);
@@ -171,5 +184,6 @@ int main(int, char**) {
   RUN_TEST(test_messages);
   RUN_TEST(test_a_link_drop_is_not_a_missed_ring);
   RUN_TEST(test_rings_forgotten_when_the_link_drops);
+  RUN_TEST(test_chips_keep_the_order_they_came_in);
   return UNITY_END();
 }

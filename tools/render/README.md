@@ -46,8 +46,10 @@ python3 tools/render/snapshots.py --web      # the browser build (tools/web) aga
 ```
 
 A failed page's new drawing is left in `test/snapshots/failed/<board>/` (not committed). `boot.txt` (the boot
-screen through its stages, the setup portal, finish setup and a message) is drawn too, by the desktop render only:
-the browser build shows the add-on's pages.
+screen through its stages, the setup portal, finish setup and a message) and `takeovers.txt` (the built-in
+takeovers over each other in their order, a voice turn over them, and the header chips over the home page) are drawn
+too, by the desktop render only: the browser build shows the add-on's pages. A full-screen opaque view on the top
+layer (a takeover, the voice overlay) hides the page under it on purpose, so the lint doesn't call that page covered.
 
 `mem.txt` draws the boot screens and every page ten times over and logs the heap after each round; the figure
 levels off as the font caches fill (the board keeps LVGL's heap in PSRAM and logs internal RAM on every page

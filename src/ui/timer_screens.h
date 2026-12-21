@@ -19,6 +19,8 @@ void timer_ui_set_dark(bool dark);
 bool timer_ui_covers();
 // What shows should light a dark room: a ring on this screen's own device, or one tapped open.
 bool timer_ui_wakes(uint32_t now_ms);
+// The header chip band's height in panel px while it holds chips, else 0: the home page keeps its clock below it.
+int timer_ui_band_px();
 // The ringing view is up.
 bool timer_ui_ringing();
 // The render tool's taps (tools/render, `@tap`): "chip" <id> (a timer chip, "" for all), "rings" (a ring chip),

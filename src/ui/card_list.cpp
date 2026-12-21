@@ -10,6 +10,7 @@
 #include "core/clock_source.h"
 #include "core/layout.h"
 #include "core/protocol.h"
+#include "ui/timer_screens.h"
 #include "ui/ui_internal.h"
 
 namespace ui {
@@ -181,6 +182,12 @@ void clear_on_delete_cb(lv_event_t* e) {
   if (*slot == lv_event_get_target_obj(e)) *slot = nullptr;
 }
 
+// The header chip band (timers, alerts) in the home's EU, rounded up; 0 when it is empty.
+int band_eu() {
+  const int px = timer_ui_band_px();
+  return px == 0 ? 0 : (px * g_home_sc.den + g_home_sc.num - 1) / g_home_sc.num;
+}
+
 bool split_home() { return state().home_layout() == HomeLayout::Split; }
 // A sensor on the split home: a text item (a grid sensor's value) goes in a chip, not a tile.
 bool is_chip(const Item& it) { return split_home() && it.type == "text"; }
@@ -242,21 +249,23 @@ void make_home_clock(lv_obj_t* scr, int clock_px) {
 
 void build_home_classic(lv_obj_t* scr, const CardList& l) {
   const Scale& sc = g_home_sc;
-  // The 480 x 320 home, centred on the canvas (the 4.3"'s comfortable canvas is exactly that).
-  const int ox = (sc.w - kEuWidth) / 2, oy = (sc.h - kEuHeight) / 2;
+  // The 480 x 320 home, centred on the canvas (the 4.3"'s comfortable canvas is exactly that). With timer or alert
+  // chips in the header band it starts below the band, and the tiles give up what that takes from the bottom.
+  const int ox = (sc.w - kEuWidth) / 2, oy = std::max((sc.h - kEuHeight) / 2, band_eu());
+  const int cut = std::max(0, oy + kEuHeight - sc.h);
   g_home_clock_cx = kDisplayWidth / 2;
   g_home_clock_left = 0;
   g_home_clock_y = sc.s(oy + 6);
   make_home_clock(scr, sc.s(type::kDisplay));
   set_home_time(state().screensaver().time);
-  lv_obj_align(g_home_date, LV_ALIGN_TOP_MID, 0, sc.s(oy + 132));
+  lv_obj_align(g_home_date, LV_ALIGN_TOP_MID, 0, sc.s(oy + 132 - cut / 2));
   voice_home_hooks(scr, g_home_time, sc, {ox + 372, oy + 20, 100, 104});
 
   std::vector<const Item*> tiles;
   for (const auto& it : l.items) {
     if (drawable(it.type) && tiles.size() < kHomeMaxTiles) tiles.push_back(&it);
   }
-  const int top = oy + 184, h = kEuHeight - 184 - 4;
+  const int top = oy + 184 - cut / 2, h = kEuHeight - 184 - 4 - cut / 2 - (cut - cut / 2);
   const int w = kEuWidth / static_cast<int>(tiles.size());
   for (size_t k = 0; k < tiles.size(); ++k) build_tile_at(scr, *tiles[k], ox + static_cast<int>(k) * w, top, w, h);
 }
@@ -328,24 +337,35 @@ void build_home_split(lv_obj_t* scr, const CardList& l) {
   g_home_date_max_w = sc.s(pane_w - 16);
   const int date_px = fit_home_date();
   const int date_h = lv_font_get_line_height(ui_font(date_px));
-  // Chips under the date, 44 EU each with 10 between; the clock, date and chips centred in the pane's height.
-  constexpr int kChipH = 44, kChipGap = 10;
-  const int chips_eu = chips.empty() ? 0 : 24 + static_cast<int>(chips.size()) * (kChipH + kChipGap) - kChipGap;
-  const int block_px = clock_h + date_h + sc.s(chips_eu);
-  const int top_px = std::max(sc.s(8), (sc.s(sc.h) - block_px) / 2);
+  // Chips under the date, 44 EU each with 10 between; the clock, date and chips centred in the pane's height. Below a
+  // header chip band they close up (down to 34 EU each) to keep to the panel.
+  const int band = timer_ui_band_px();
+  const int nchips = static_cast<int>(chips.size());
+  int chip_h = 44, chip_gap = 10, date_gap = 24;
+  auto chips_eu = [&] { return nchips == 0 ? 0 : date_gap + nchips * (chip_h + chip_gap) - chip_gap; };
+  const int room_px = sc.s(sc.h) - band - sc.s(8);
+  if (band > 0 && nchips > 0 && clock_h + date_h + sc.s(chips_eu()) > room_px) {
+    date_gap = 12;
+    chip_gap = 6;
+    const int over_eu = (clock_h + date_h + sc.s(chips_eu()) - room_px) * sc.den / sc.num + 1;
+    chip_h = std::max(34, chip_h - (over_eu + nchips - 1) / nchips);
+  }
+  const int block_px = clock_h + date_h + sc.s(chips_eu());
+  const int top_px = band + std::max(band > 0 ? 0 : sc.s(8), (sc.s(sc.h) - band - block_px) / 2);
   g_home_clock_y = top_px;
   layout_home_clock();
   lv_obj_align(g_home_date, LV_ALIGN_TOP_MID, g_home_clock_cx - kDisplayWidth / 2, top_px + clock_h);
-  int chip_y_px = top_px + clock_h + date_h + sc.s(24);
+  int chip_y_px = top_px + clock_h + date_h + sc.s(date_gap);
   for (const Item* c : chips) {
-    build_chip(scr, *c, {16, chip_y_px * sc.den / sc.num, pane_w - 32, kChipH});
-    chip_y_px += sc.s(kChipH + kChipGap);
+    build_chip(scr, *c, {16, chip_y_px * sc.den / sc.num, pane_w - 32, chip_h});
+    chip_y_px += sc.s(chip_h + chip_gap);
   }
   voice_home_hooks(scr, g_home_time, sc, {8, sc.h - 112, 100, 104});
   if (tiles.empty()) return;
 
   // The right pane: the tiles in 1 to 3 columns, filling it.
-  const Rect area{pane_w + 5, 10, sc.w - pane_w - 10, sc.h - 20};
+  const int top = std::max(10, band_eu());
+  const Rect area{pane_w + 5, top, sc.w - pane_w - 10, sc.h - 10 - top};
   const int n = static_cast<int>(tiles.size());
   const GridPlan most = grid_plan(area.w, area.h);
   const int cols = std::min(most.cols, n <= 2 ? n : (n <= 4 ? 2 : 3));

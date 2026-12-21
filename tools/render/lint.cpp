@@ -138,8 +138,18 @@ std::vector<std::string> render_lint(lv_obj_t* screen) {
   lv_area_t clip;
   lv_obj_get_coords(screen, &clip);
   walk(screen, clip, &drawn, &out);
-  // The top layer (the offline icon) draws over every screen.
-  walk(lv_layer_top(), clip, &drawn, &out);
+  // The top layer (the offline icon, the chips, the built-in views) draws over every screen. A full-screen opaque
+  // view there (a takeover, the voice overlay) hides what is under it on purpose: that isn't "covered" text.
+  lv_obj_t* top = lv_layer_top();
+  for (uint32_t i = 0; i < lv_obj_get_child_count(top); ++i) {
+    lv_obj_t* c = lv_obj_get_child(top, i);
+    lv_area_t a;
+    lv_obj_get_coords(c, &a);
+    if (visible(c) && lv_obj_get_style_bg_opa(c, LV_PART_MAIN) >= LV_OPA_COVER && lv_area_is_in(&clip, &a, 0)) {
+      drawn.clear();
+    }
+    walk(c, clip, &drawn, &out);
+  }
   for (size_t i = 0; i < drawn.size(); ++i) {
     if (!drawn[i].label) continue;
     for (size_t j = i + 1; j < drawn.size(); ++j) {

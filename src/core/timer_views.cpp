@@ -125,3 +125,15 @@ bool TimerViews::wakes(const VoiceState& v, uint32_t now_ms, bool idle, bool dar
   const std::vector<ShownRing> rs = rings(v);
   return rings_opened_ || std::any_of(rs.begin(), rs.end(), [](const ShownRing& r) { return r.own; });
 }
+
+const std::vector<std::string>& ChipOrder::order(const std::vector<std::string>& present) {
+  seen_.erase(std::remove_if(seen_.begin(), seen_.end(),
+                             [&](const std::string& k) {
+                               return std::find(present.begin(), present.end(), k) == present.end();
+                             }),
+              seen_.end());
+  for (const auto& k : present) {
+    if (std::find(seen_.begin(), seen_.end(), k) == seen_.end()) seen_.push_back(k);
+  }
+  return seen_;
+}

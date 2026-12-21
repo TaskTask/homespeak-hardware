@@ -1,0 +1,45 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
+# One takeover at a time (Homespeak #91, docs/ux/2026-12-20-screen-builtins.md "Several at once: priorities"):
+# urgent alert, doorbell, alarm or timer ringing, normal alert; a turn the person started covers all but the
+# urgent alert. And the header chip band over the home page. tools/render/snapshots.py draws this for every board.
+pageType~cardGrid
+entityUpd~Bedroom~delete~~~~~~delete~~~~~~light~iid.sg8XG2AMR2~~17299~Left Lamp~0~light~iid.4KNJFZloCy~~17299~Right Lamp~0~light~iid.YdRpvtCteV~~17299~Room Lights~0~switch~iid.V0GIPHvClF~~65222~Tree~1
+time~9:14 PM~
+date~Wednesday, December 30
+@voice {"t":"hello","server_time":1798000000.0}
+@voice {"t":"satellite","online":true}
+# The home page moves its clock below the chips; they keep the order they came in, the last place "+N".
+@voice {"t":"timers","list":[{"id":"t1","kind":"timer","label":"pasta","name":"pasta timer","duration_s":600,"ends_at":1798000420.0,"ringing":false}]}
+@voice {"t":"notice","id":"g1","kind":"alert","severity":"info","title":"Laundry done","text":"","icon":"mdi:washing-machine","category":"","source":"via Home Assistant","expires_at":1798003600.0,"ack":"optional"}
+@voice {"t":"timers","list":[{"id":"t1","kind":"timer","label":"pasta","name":"pasta timer","duration_s":600,"ends_at":1798000420.0,"ringing":false},{"id":"t2","kind":"timer","label":"eggs","name":"eggs timer","duration_s":360,"ends_at":1798000300.0,"ringing":false}]}
+@shot takeover-home-chips.ppm
+@voice {"t":"timers","list":[{"id":"t1","kind":"timer","label":"pasta","name":"pasta timer","duration_s":600,"ends_at":1798000420.0,"ringing":false},{"id":"t2","kind":"timer","label":"eggs","name":"eggs timer","duration_s":360,"ends_at":1798000300.0,"ringing":false},{"id":"t3","kind":"timer","label":"tea","name":"tea timer","duration_s":240,"ends_at":1798000200.0,"ringing":false},{"id":"t4","kind":"timer","label":"bread","name":"bread timer","duration_s":3600,"ends_at":1798003000.0,"ringing":false}]}
+@shot takeover-home-chips-more.ppm
+@voice {"t":"timers","list":[]}
+@voice {"t":"notice.close","id":"g1"}
+# A timer rings (another device's) while a normal alert is up: the ring is higher.
+@voice {"t":"notice","id":"n1","kind":"alert","severity":"normal","title":"Garage door open","text":"The garage door has been open for 30 minutes.","icon":"mdi:garage-open","category":"home","source":"via Home Assistant","expires_at":1798003600.0,"ack":"optional"}
+@voice {"t":"rings","list":[{"id":"k1","kind":"timer","label":"pasta","name":"pasta timer","duration_s":600,"ends_at":1797999990.0,"device":"voice-kitchen","room":"Kitchen"}]}
+@shot takeover-ring-over-normal-alert.ppm
+# A turn the person started covers the ring (it rings on, a chip over the overlay).
+@voice {"t":"state","phase":"listening","turn":1}
+@voice {"t":"heard","text":"what's the weather tomorrow","final":true}
+@shot takeover-turn-over-ring.ppm
+@voice {"t":"state","phase":"idle","turn":1}
+@wait 8000
+# The ring stops: the normal alert is back.
+@voice {"t":"rings","list":[]}
+@shot takeover-normal-alert-back.ppm
+# The doorbell is above a ring: it shows, the ring waits as a chip.
+@voice {"t":"notice.close","id":"n1"}
+@voice {"t":"rings","list":[{"id":"k1","kind":"timer","label":"pasta","name":"pasta timer","duration_s":600,"ends_at":1797999990.0,"device":"voice-kitchen","room":"Kitchen"}]}
+pageType~cardDoorbell
+entityUpd~Front door~delete~~~~~~delete~~~~~~30
+@image test/fixtures/doorbell.jpg
+@shot takeover-doorbell-over-ring.ppm
+# An urgent alert is above the doorbell, and a turn never covers it.
+@voice {"t":"notice","id":"w1","kind":"alert","severity":"urgent","title":"High Wind Warning","text":"Southwest winds 35 to 45 mph with gusts to 65 mph.","icon":"mdi:weather-windy","category":"weather","source":"National Weather Service, via Home Assistant","expires_at":1798024800.0,"ack":"required"}
+@shot takeover-urgent-over-doorbell.ppm
+@voice {"t":"state","phase":"listening","turn":2}
+@shot takeover-urgent-over-turn.ppm

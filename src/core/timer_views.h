@@ -92,3 +92,15 @@ class TimerViews {
   std::vector<Seen> ringing_;  // what rang at the last update, for missed rings
   std::vector<MissedRing> missed_;
 };
+
+// The header chips keep the order they came in, never re-sorted by time left, severity or ringing (D103; screen
+// lists keep their order). A key seen first goes last; a key keeps its place while it is there (a timer that starts
+// ringing stays where its chip was).
+class ChipOrder {
+ public:
+  // `present`: the keys up now. Returns them in the order they first came (new ones in the order given).
+  const std::vector<std::string>& order(const std::vector<std::string>& present);
+
+ private:
+  std::vector<std::string> seen_;
+};

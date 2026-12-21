@@ -46,6 +46,7 @@ uint32_t g_now = 0;  // the last render's clock: what the taps go by
 lv_obj_t* g_chips = nullptr;  // the header chip row (top layer)
 lv_obj_t* g_view = nullptr;   // the timer or ringing view (top layer, full screen)
 std::string g_chips_sig, g_view_sig;
+int g_band_px = 0;  // the chip band's height while it holds chips (timer_ui_band_px)
 TimerScreen g_shown = TimerScreen::None;
 std::string g_alert_id;  // the alert full screen, when g_shown is Alert
 
@@ -267,44 +268,57 @@ lv_obj_t* chip_time(lv_obj_t* c, const std::string& id) {
   return t;
 }
 
+ChipOrder g_chip_order;
+
 void rebuild_chips(const std::vector<ShownRing>& rings, uint32_t now) {
   lv_obj_clean(g_chips);
   g_chip_ids.clear();
   g_live_chips.clear();
-  int room = max_chips();
+  // Every chip by its key (a timer's or ring's id, "n:" an alert's, "m:" a missed ring's), in the order they came.
   const auto run = TimerViews::running(*g_vs);
   const auto& missed = g_tv.missed();
   const auto alerts = AlertViews::chips(*g_vs, now, nullptr);
-  const int total = static_cast<int>(rings.size() + alerts.size() + run.size() + missed.size());
+  std::vector<std::string> keys;
+  for (const auto& r : rings) keys.push_back(r.id);
+  for (const VoiceNotice* a : alerts) keys.push_back("n:" + a->id);
+  for (const VoiceTimer* t : run) keys.push_back(t->id);
+  for (const auto& m : missed) keys.push_back("m:" + m.id);
+  const std::vector<std::string>& order = g_chip_order.order(keys);
+  const int room = max_chips();
+  const int total = static_cast<int>(order.size());
   const int shown = total > room ? room - 1 : total;  // the last place becomes "+N"
-  int n = 0;
-  // Rings first (they need a finger now), then running timers in the order set, then missed rings.
-  for (const auto& r : rings) {
-    if (n++ >= shown) break;
-    std::string nm = short_name(r.label, r.name) + (r.own || r.room.empty() ? "" : " \xC2\xB7 " + r.room);
-    chip(icon::kBellRing, theme_accent(), nm, true, false, chip_rings_cb, nullptr);
-  }
-  // Alerts next, in the order they came: a tap opens one.
-  for (const VoiceNotice* a : alerts) {
-    if (n++ >= shown) break;
-    chip(alert_icon(*a), severity_color(*a), a->title, false, false, chip_alert_cb, keep_id(g_chip_ids, a->id));
-  }
-  for (const VoiceTimer* t : run) {
-    if (n++ >= shown) break;
-    lv_obj_t* c = chip(icon::kTimer, theme_accent(), short_name(t->label, t->name), false, false, chip_timer_cb,
-                       keep_id(g_chip_ids, t->id));
-    chip_time(c, t->id);
-  }
-  for (const auto& m : missed) {
-    if (n++ >= shown) break;
-    std::string at = local_hm(m.ended_at);
-    chip(icon::kTimerOff, theme_text_faint(), short_name("", m.name) + " done" + (at.empty() ? "" : " " + at), false,
-         true, chip_missed_cb, keep_id(g_chip_ids, m.id));
+  for (int k = 0; k < shown; ++k) {
+    const std::string& key = order[static_cast<size_t>(k)];
+    bool done = false;
+    for (const auto& r : rings) {
+      if (done || r.id != key) continue;
+      std::string nm = short_name(r.label, r.name) + (r.own || r.room.empty() ? "" : " \xC2\xB7 " + r.room);
+      chip(icon::kBellRing, theme_accent(), nm, true, false, chip_rings_cb, nullptr);
+      done = true;
+    }
+    for (const VoiceNotice* a : alerts) {
+      if (done || "n:" + a->id != key) continue;
+      chip(alert_icon(*a), severity_color(*a), a->title, false, false, chip_alert_cb, keep_id(g_chip_ids, a->id));
+      done = true;
+    }
+    for (const VoiceTimer* t : run) {
+      if (done || t->id != key) continue;
+      lv_obj_t* c = chip(icon::kTimer, theme_accent(), short_name(t->label, t->name), false, false, chip_timer_cb,
+                         keep_id(g_chip_ids, t->id));
+      chip_time(c, t->id);
+      done = true;
+    }
+    for (const auto& m : missed) {
+      if (done || "m:" + m.id != key) continue;
+      std::string at = local_hm(m.ended_at);
+      chip(icon::kTimerOff, theme_text_faint(), short_name("", m.name) + " done" + (at.empty() ? "" : " " + at), false,
+           true, chip_missed_cb, keep_id(g_chip_ids, m.id));
+      done = true;
+    }
   }
   if (total > shown) {
-    lv_obj_t* c = chip(icon::kTimer, theme_accent(), "+" + std::to_string(total - shown), false, false, chip_timer_cb,
-                       keep_id(g_chip_ids, ""));
-    (void)c;
+    chip(icon::kTimer, theme_accent(), "+" + std::to_string(total - shown), false, false, chip_timer_cb,
+         keep_id(g_chip_ids, ""));
   }
 }
 
@@ -635,11 +649,15 @@ void timer_ui_render(uint32_t now) {
   TimerScreen s = g_tv.screen(*g_vs, now, idle, g_dark, doorbell);
   // The takeover order (D103): an urgent alert, the doorbell, a ring, a normal alert. A turn the person started
   // covers a normal alert, never an urgent one.
+  const bool person_turn = g_vs->turn_active() && !g_vs->alert_turn();
   const VoiceNotice* alert = g_av.urgent(*g_vs, now);
-  if (alert == nullptr && s != TimerScreen::Ringing && !doorbell && !(g_vs->turn_active() && !g_vs->alert_turn())) {
+  if (alert == nullptr && s != TimerScreen::Ringing && !doorbell && !person_turn) {
     alert = g_av.shown(*g_vs, now, g_dark);
   }
   if (alert != nullptr) s = TimerScreen::Alert;
+  // The voice overlay of a turn the person started covers a ring too (it rings on, as a chip in the band over the
+  // overlay) and gives it back when the turn ends; the doorbell page is under the overlay already.
+  if (person_turn && s == TimerScreen::Ringing) s = TimerScreen::None;
   g_alert_id = alert != nullptr ? alert->id : std::string();
   const std::vector<ShownRing> rs = TimerViews::rings(*g_vs);
   const std::string vsig = view_signature(s, rs, now);
@@ -658,6 +676,12 @@ void timer_ui_render(uint32_t now) {
   if (csig != g_chips_sig) {
     g_chips_sig = csig;
     rebuild_chips(rs, now);
+    // The home page moves its clock down below the band while there are chips, and back up after (#91).
+    const int band = lv_obj_get_child_count(g_chips) > 0 ? S(3) + S(28) + S(6) : 0;
+    if (band != g_band_px) {
+      g_band_px = band;
+      if (ui::state().page() == "cardGrid") ui::request_rebuild();
+    }
   }
   if (g_view == nullptr) {
     lv_obj_remove_flag(g_chips, LV_OBJ_FLAG_HIDDEN);
@@ -683,6 +707,8 @@ void timer_ui_render(uint32_t now) {
 }
 
 bool timer_ui_covers() { return g_view != nullptr; }
+
+int timer_ui_band_px() { return g_band_px; }
 
 bool timer_ui_wakes(uint32_t now) {
   if (g_vs == nullptr) return false;

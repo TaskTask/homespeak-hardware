@@ -107,6 +107,20 @@ came, from the server. Renders: `tools/render/alerts.txt`.
 |---|---|---|
 | ![Urgent alert](docs/screenshots/alerts/sunton-4.3/alert-urgent.png) | ![Normal alert](docs/screenshots/alerts/sunton-4.3/alert-normal.png) | ![Alert chips](docs/screenshots/alerts/sunton-4.3/alert-chips.png) |
 
+## One takeover at a time
+
+The built-in takeovers cover each other in the design's order (Homespeak #91, D103): an urgent alert, the doorbell,
+an alarm or timer ringing, a normal alert. The lower one stays live underneath (a timer keeps ringing, as a chip on
+the doorbell) and is back when the higher one goes. A voice turn the person started covers a ring and a normal alert
+and gives them back when it ends; it never covers an urgent alert. The header chips (timers, rings, alerts, missed
+rings) show on every page, the home page included (its clock moves down below them), in the order they came, never
+re-sorted; where they don't fit (3 on 800x480, 4 on 1024x600) the last place is "+N". The pairs are in the page
+snapshots (`tools/render/takeovers.txt`).
+
+| Home with chips | Doorbell over a ring | A turn over a ring | Urgent over the doorbell |
+|---|---|---|---|
+| ![Home with chips](test/snapshots/sunton-4.3/takeover-home-chips-more.png) | ![Doorbell over a ring](test/snapshots/sunton-4.3/takeover-doorbell-over-ring.png) | ![A turn over a ring](test/snapshots/sunton-4.3/takeover-turn-over-ring.png) | ![Urgent over the doorbell](test/snapshots/sunton-4.3/takeover-urgent-over-doorbell.png) |
+
 ## Protocol 2 (in progress)
 
 A smaller screen protocol: each page's layout is sent once and cached on the screen by hash, then only state
