@@ -7,8 +7,9 @@ Usage (the admin password never goes on the command line):
     NIGHTSTAND_ADMIN_PASSWORD=... python3 scripts/ota_upload.py <device-ip> .pio/build/nightstand/firmware.bin
     python3 scripts/ota_upload.py --password-file ~/.nightstand-admin <device-ip> .pio/build/nightstand/firmware.bin
 
-The password is read from --password-file if given (first line, trailing newline stripped), else from
-$NIGHTSTAND_ADMIN_PASSWORD, else from $NIGHTSTAND_ADMIN_TOKEN.
+The password is read from --password-file if given (first line, trailing newline stripped), else from the
+environment variable --password-env names (a per-screen credential's own variable, such as
+NIGHTSTAND_A884FC_ADMIN_TOKEN), else from $NIGHTSTAND_ADMIN_PASSWORD, else from $NIGHTSTAND_ADMIN_TOKEN.
 
 It GETs /update first to fetch a digest challenge, so the POST carries the firmware on its first
 try: an empty unauthenticated POST to /update resets the board. Needs only the standard library.
@@ -118,6 +119,8 @@ def wait_for_verdict(host: str, before: dict, timeout_s: int = 420) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description="OTA-upload firmware to a nightstand panel.")
     ap.add_argument("--password-file", help="file whose first line is the admin password")
+    ap.add_argument("--password-env", metavar="VAR",
+                    help="environment variable holding the admin password (its name, never the password)")
     ap.add_argument("--first-update", action="store_true",
                     help="the board runs firmware from before board checks (no /info): skip comparing boards, "
                          "so make sure the image is the right one")
@@ -135,9 +138,10 @@ def main() -> None:
         with open(args.password_file, encoding="utf-8") as fh:
             pw = fh.readline().rstrip("\r\n")
     else:
-        pw = os.environ.get("NIGHTSTAND_ADMIN_PASSWORD") or os.environ.get("NIGHTSTAND_ADMIN_TOKEN")
+        pw = ((os.environ.get(args.password_env) if args.password_env else None)
+              or os.environ.get("NIGHTSTAND_ADMIN_PASSWORD") or os.environ.get("NIGHTSTAND_ADMIN_TOKEN"))
     if not pw:
-        sys.exit("no admin password: set NIGHTSTAND_ADMIN_PASSWORD or pass --password-file")
+        sys.exit("no admin password: set NIGHTSTAND_ADMIN_PASSWORD, or pass --password-env or --password-file")
     url = f"http://{host}/update"
 
     with open(path, "rb") as fh:
