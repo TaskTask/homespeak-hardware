@@ -178,6 +178,15 @@ full-refresh mode), so there are exactly two full frames and no extra draw buffe
 | Static internal RAM (`pio run`, RAM line) | 57,876 B (17.7 %) | 58,420 B (17.8 %) |
 | Flash (app partition 6.25 MB) | 3.21 MB (49 %) | 3.20 MB (49 %) |
 
+The photo screensaver keeps full-panel RGB565 buffers while its page is up (`core/screen.h` `kPhotoBuffers`): two on
+the 800x480 boards, **one on the 7B** (1.23 MB), where two never fitted beside everything else and no photo was drawn
+until 191d3af (2026-12-20). With one, a cross-fade dips instead. On the 7B with the photo page up and the card's 256 KB
+read buffer taken, about 0.9 MB of PSRAM stays free (internal heap about 94 KB).
+
+Wi-Fi's info and warning log lines are off (`esp_log_level_set("wifi", ESP_LOG_ERROR)` in `setup()`): the framework's
+prebuilt linker script leaves their format strings out of the image, and with rodata in PSRAM they printed the
+framebuffer, which hung the 7B's boot with some code layouts (9cb8801).
+
 Transient PSRAM users: `/screenshot` copies one frame (1.23 MB on the 7B) while it streams; the colour-wheel
 popup holds a 375×375 canvas (275 KB). Fonts are TrueType rasterised on demand with small glyph caches. The 7B
 has PSRAM headroom for this; the panel's DMA reads 1.23 MB per refresh from PSRAM, which is the real limit
