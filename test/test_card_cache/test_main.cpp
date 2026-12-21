@@ -352,6 +352,21 @@ void test_boards_with_a_card_slot() {
 #endif
 }
 
+// The photo page's full-panel buffers: two on the 800x480 boards, one on the 7B, whose PSRAM cannot hold two more
+// 1024x600 frames beside its code, rodata and framebuffers (core/screen.h). Two there meant no photo was ever drawn.
+void test_photo_buffers_per_board() {
+  const long frame = static_cast<long>(kDisplayWidth) * kDisplayHeight * 2;
+#if defined(NS_BOARD_WAVESHARE_7B)
+  TEST_ASSERT_EQUAL(1, kPhotoBuffers);
+  // About 2.56 MB of PSRAM free after the 7B's code, rodata and framebuffers: its photo buffer and the card's read
+  // buffer leave over 1 MB of it for TLS, Wi-Fi, LVGL and the live frame.
+  TEST_ASSERT_TRUE(2560L * 1024 - (kPhotoBuffers * frame + static_cast<long>(CardCache::kMaxItemBytes)) > 1024L * 1024);
+#else
+  TEST_ASSERT_EQUAL(2, kPhotoBuffers);
+  (void)frame;
+#endif
+}
+
 // The read buffer holds the largest item the cache takes; the board allocates exactly this once, in PSRAM.
 void test_read_buffer_is_256_kb() { TEST_ASSERT_EQUAL_UINT32(256u * 1024u, CardCache::kMaxItemBytes); }
 
@@ -553,5 +568,6 @@ int main(int, char**) {
   RUN_TEST(test_card_detached_mid_item_is_reported);
   RUN_TEST(test_boards_with_a_card_slot);
   RUN_TEST(test_read_buffer_is_256_kb);
+  RUN_TEST(test_photo_buffers_per_board);
   return UNITY_END();
 }

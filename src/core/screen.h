@@ -35,6 +35,13 @@ constexpr int kEuScaleDen = 2;
 // marker (core/ota_guard.h), which /update and scripts/ota_upload.py check before installing an image.
 constexpr const char* kBoardName = NS_BOARD_ID;
 
+// The photo page's RGB565 buffers (ui/photo.cpp), each a full panel: two decode the next photo while one shows, and
+// allow a cross-fade. The 7B has room for one: its 8 MB of PSRAM holds the code and rodata (3.2 MB), the panel's two
+// framebuffers (2.46 MB), and leaves about 2.56 MB, short of the 2.46 MB contiguous that two more 1024x600 frames
+// need beside everything else. With two asked for there, the second never came, so no photo was ever drawn or acked
+// (2026-12-20). With one, the next photo is decoded into it and shown at the dip's dark point.
+constexpr int kPhotoBuffers = kDisplayWidth * kDisplayHeight > 800 * 480 ? 1 : 2;
+
 constexpr int kEuWidth = 480;
 constexpr int kEuHeight = 320;
 

@@ -3,7 +3,9 @@
 // cardPhoto: the photo screensaver (Homespeak, protocol 2 page type 8). The server sends each photo as one
 // `frame` (a baseline JPEG it made for this board, with a dark band baked into its bottom); it is decoded into
 // the back of two RGB565 buffers in PSRAM while the front one shows, then the two swap with the page's
-// transition: a dip of the backlight (0.3 s down, swap, 0.3 s up), a cross-fade, or a cut. The swap waits while a
+// transition: a dip of the backlight (0.3 s down, swap, 0.3 s up), a cross-fade, or a cut. The 7B has room for one
+// buffer (core/screen.h kPhotoBuffers): the photo is decoded into it and shown at the dip's dark point, and a
+// cross-fade dips instead. The swap waits while a
 // voice reply covers the screen. The screen acks a photo (frameAck) once it is on the panel, so the server sends
 // the next one only after that. The clock and date are the screen's own (as on the screensaver), bottom left;
 // the weather, when the photo was taken and where, bottom right. A tap anywhere is the screensaver's: bExit, on
@@ -55,7 +57,7 @@ void describe(int i) {
 
 bool ensure_buffers() {
   const size_t n = static_cast<size_t>(kDisplayWidth) * kDisplayHeight * 2;
-  for (int i = 0; i < 2; ++i) {
+  for (int i = 0; i < kPhotoBuffers; ++i) {
     if (g_buf[i] != nullptr) continue;
     g_buf[i] = static_cast<uint16_t*>(lv_malloc(n));
     if (g_buf[i] == nullptr) return false;
@@ -83,7 +85,7 @@ void show_src(lv_obj_t* img, int i) {
 }
 
 void swap() {
-  g_front = 1 - g_front;
+  if (kPhotoBuffers == 2) g_front = 1 - g_front;  // with one, the new photo is already in it
   g_have_front = true;
   show_src(g_img, g_front);
   if (g_next != nullptr) lv_obj_add_flag(g_next, LV_OBJ_FLAG_HIDDEN);
@@ -129,7 +131,7 @@ void build_photo(lv_obj_t* scr) {
   lv_obj_set_pos(g_next, 0, 0);
   lv_obj_add_flag(g_next, LV_OBJ_FLAG_HIDDEN);
   if (g_have_front) show_src(g_img, g_front);
-  if (g_phase == Phase::Fading) {
+  if (g_phase == Phase::Fading && kPhotoBuffers == 2) {
     show_src(g_next, 1 - g_front);
     lv_obj_remove_flag(g_next, LV_OBJ_FLAG_HIDDEN);
   }
@@ -178,7 +180,10 @@ void photo_loop(uint32_t now_ms) {
   switch (g_phase) {
     case Phase::Pending: {
       if (g_hold) return;  // a voice reply is up: the photo waits for it
-      const int transition = g_have_front ? state().photo().transition : 0;  // the first one just appears
+      int transition = g_have_front ? state().photo().transition : 0;  // the first one just appears
+      // One buffer (the 7B): no old photo to fade from, so a cross-fade dips instead. The new photo is already in the
+      // buffer; nothing redraws the image until swap(), at the dark point.
+      if (kPhotoBuffers == 1 && transition == 2) transition = 1;
       g_phase_ms = now_ms;
       if (transition == 1) {
         g_phase = Phase::DimDown;
@@ -221,7 +226,7 @@ void photo_loop(uint32_t now_ms) {
 void photo_page_left() {
   if (!g_shown) return;
   g_shown = false;
-  free_buffers();  // 1.5 MB of PSRAM (2.4 MB on the 7B) back
+  free_buffers();  // 1.5 MB of PSRAM (1.2 MB on the 7B) back
   g_phase = Phase::Idle;
   g_ack_due = false;
   g_img = g_next = g_time = g_ampm = g_date = nullptr;
@@ -236,7 +241,7 @@ bool ui_photo_frame(const uint8_t* jpeg, size_t len, uint32_t seq, uint32_t now_
   if (!g_shown || jpeg == nullptr || len == 0) return false;
   if (g_phase == Phase::DimDown || g_phase == Phase::DimUp || g_phase == Phase::Fading) return false;
   if (!ensure_buffers()) return false;
-  const int back = 1 - g_front;
+  const int back = kPhotoBuffers == 2 ? 1 - g_front : g_front;
   int w = 0, h = 0;
   if (!jpeg_size(jpeg, len, &w, &h)) return false;
   if (w < kDisplayWidth || h < kDisplayHeight) {
