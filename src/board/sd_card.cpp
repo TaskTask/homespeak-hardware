@@ -4,6 +4,7 @@
 
 #include <Arduino.h>
 #include <dirent.h>
+#include <esp_heap_caps.h>
 #include <driver/sdmmc_host.h>
 #include <driver/sdspi_host.h>
 #include <driver/spi_common.h>
@@ -16,6 +17,8 @@
 #include <atomic>
 #include <cstdio>
 #include <string>
+
+#include "core/card_layout.h"
 
 #if defined(NS_BOARD_WAVESHARE_7B)
 #include "board/io_expander.h"
@@ -42,6 +45,7 @@ sdmmc_card_t* g_card = nullptr;
 bool g_bus = false;  // the SPI bus, set up once
 #endif
 const char* g_state = "not tried";
+std::string g_layout;  // the card's size and partition table, written by the task before it reports kMounted
 
 std::string path(const std::string& name) { return std::string(kDir) + "/" + name; }
 
@@ -137,6 +141,14 @@ uint8_t try_mount() {
   const esp_err_t e = mount(cfg);
   if (e == ESP_FAIL) return kNoFs;  // the card answered, but holds no FAT filesystem
   if (e != ESP_OK) return kNoCard;
+  // Read-only: the card's own size and sector 0's partition table, for the log (core/card_layout.h).
+  g_layout.clear();
+  if (uint8_t* s0 = static_cast<uint8_t*>(heap_caps_malloc(512, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL))) {
+    if (g_card->csd.sector_size == 512 && sdmmc_read_sectors(g_card, s0, 0, 1) == ESP_OK) {
+      g_layout = card_layout_line(card_layout(s0), static_cast<uint64_t>(g_card->csd.capacity), 512);
+    }
+    heap_caps_free(s0);
+  }
   mkdir("/sd/nscache", 0755);
   mkdir(kDir, 0755);
   struct stat st;
@@ -191,6 +203,7 @@ bool sd_card_loop(CardCache* cache) {
       g_state = "ready";
       Serial.printf("[card] mounted: %llu MB, %llu MB free; %u photos held\n", total >> 20, free_b >> 20,
                     static_cast<unsigned>(cache->held_count()));
+      if (!g_layout.empty()) Serial.printf("[card] %s\n", g_layout.c_str());
     } else {
       g_state = "failed";
       Serial.println("[card] mounted, but its cache folder could not be read");
