@@ -141,8 +141,8 @@ def test_glass_flush_on_the_ledge(parts, stand):
     zl = s7.Z_LEDGE + 0.3
     gx0, gx1 = s7.GX - d.GLASS_W / 2, s7.GX + d.GLASS_W / 2
     gy0, gy1 = s7.GCY - d.GLASS_H / 2, s7.GCY + d.GLASS_H / 2
-    px0, py0, _ = s7.to_board(d.PANEL_X[0], d.PANEL_Y[0])
-    px1, py1, _ = s7.to_board(d.PANEL_X[1], d.PANEL_Y[1])
+    px0, py0, _ = s7.to_board(d.BACK_X[0], d.BACK_Y[0])
+    px1, py1, _ = s7.to_board(d.BACK_X[1], d.BACK_Y[1])
     for name, w in (("L", px0 - s7.PANEL_CLR - gx0), ("R", gx1 - px1 - s7.PANEL_CLR),
                     ("B", py0 - s7.PANEL_CLR - gy0), ("T", gy1 - py1 - s7.PANEL_CLR)):
         assert w >= 3.5, (name, w)
@@ -182,6 +182,46 @@ def test_backup_standoffs(parts, stand):
         standoffs = c if standoffs is None else standoffs.union(c)
     for name in ("pcb", "lead_power", "lead_i2c", "flex"):
         assert vol(standoffs, stand[name]) < 0.01, name
+
+
+def test_board_clearance_round_the_opening(parts, stand):
+    """Ryan's first print (2026-12-21) was tight round the bracket, BOOT / RESET and the antenna end: PANEL_CLR round the
+    bracket, PARTS_CLR past the top-edge parts, and nothing of the bezel within ANT_CLEAR of the antenna's end."""
+    bz = parts["bezel"]
+    assert s7.PANEL_CLR >= 1.0 and s7.PARTS_CLR >= 1.0 and s7.ANT_CLEAR >= 5.0
+    zb = (s7.Z_LEDGE + s7.Z_PANEL) / 2                   # beside the bracket
+    px0, py0, _ = s7.to_board(d.BACK_X[0], d.BACK_Y[0])
+    px1, py1, _ = s7.to_board(d.BACK_X[1], d.BACK_Y[1])
+    c = s7.PANEL_CLR - 0.05
+    for x, y in ((px0 - c, s7.GCY), (px1 + c, s7.GCY), (s7.GX - 40, py0 - c), (s7.GX - 30, py1 + c)):
+        assert not inside(bz, (x, y, zb)), (x, y)
+    # the top-edge parts: clear by PARTS_CLR past their tops, over their whole width and depth
+    for name, ((x0, x1), ytop, (z0, z1)) in d.TOP_PARTS.items():
+        clr = s7.ANT_CLEAR if name == "ESP32 module" else s7.PARTS_CLR
+        for x in (x0 + 0.05, (x0 + x1) / 2, x1 - 0.05):
+            for z in (z0 + 0.1, z1 - 0.1):
+                q = s7.to_board(x, ytop + clr - 0.05, z)
+                assert not inside(bz, q), (name, x, z)
+    # the antenna's keep-out runs the bezel's full depth and ANT_SIDE past the module's sides
+    (mx0, mx1), _, _ = d.TOP_PARTS["ESP32 module"]
+    for x in (mx0 - s7.ANT_SIDE + 1.1, mx1 + s7.ANT_SIDE - 1.1):          # (its corners are R1)
+        for z in (s7.Z_LEDGE + 0.1, s7.Z_SPLIT - 0.1):
+            assert not inside(bz, s7.to_board(x, d.ANT_Y[1] + s7.ANT_CLEAR - 0.1, z - s7.Z_GLASS)), (x, z)
+    # and the glass still rests on >= 2.5 of ledge past the keep-out
+    assert s7.PY1 - (s7.GCY + d.ANT_Y[1] + s7.ANT_CLEAR) >= 2.5 + s7.GLASS_CLR
+    assert vol(bz, stand["pcb"]) < 0.01
+
+
+def test_fit_ring(parts, stand):
+    r = s7.fit_ring(parts["bezel"])
+    assert r.solids().size() == 1 and r.val().isValid()
+    bb = r.val().BoundingBox()
+    assert bb.zmin == pytest.approx(s7.Z_LEDGE, abs=0.02) and bb.zmax == pytest.approx(s7.Z_SPLIT)
+    # it is the bezel's own wall round the board: the same opening, clear of the board
+    for name in ("panel", "pcb", "flex"):
+        assert vol(r, stand[name]) < 0.01, name
+    assert vol(r, parts["bezel"]) == pytest.approx(r.val().Volume(), rel=1e-6)
+    assert r.val().Volume() < 25000
 
 
 def test_fit_frame():

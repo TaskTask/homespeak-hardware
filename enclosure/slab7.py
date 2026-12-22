@@ -66,8 +66,19 @@ PH2 = d.GLASS_H / 2 + GLASS_CLR
 POCKET_R = d.GLASS_R + GLASS_CLR      # the pocket's corners follow the glass's
 # the ledge's opening: the bracket plus PANEL_CLR a side, and a notch for the flex cables that wrap round the bracket's
 # bottom edge (they stand below it, between the glass and the bracket's back)
-PANEL_CLR = 0.5
+# Ryan's first print (2026-12-21) was very tight round the bracket at 0.5, so 1.0 now: the bracket measured within
+# about 0.2 by calipers, the LCD stands 0.6 past the bracket's bottom edge in the STEP, and a printed opening comes out
+# small.
+PANEL_CLR = 1.0
 FLEX_CLR = 1.0
+# the parts that stand past the PCB's top edge (board7b.TOP_PARTS: the UART switch, BOOT, RESET) get a relief in the
+# opening's top edge, PARTS_CLR past their tops (they were 0.35 into the first print's opening). No button holes: they
+# are reached with the back cover off.
+PARTS_CLR = 1.0
+# the ESP32 module's antenna end: the opening steps up round it to ANT_CLEAR past its end, the full depth of the bezel,
+# so no plastic sits near the antenna (it was 0.24 from the first print's wall)
+ANT_SIDE = 4.0                        # past the module's sides
+ANT_CLEAR = 5.0                       # past the antenna's end
 # frame round the pocket: wide enough for a screw head's counterbore (6.2) in the back cover with HEAD_WALL of plastic
 # each side, over the insert in the bezel (which then has 2.1 of plastic each side)
 HEAD_WALL = 1.3
@@ -123,7 +134,7 @@ def pads():
     out = []
     for sx in (-1, 1):
         edge = d.GLASS_W / 2
-        inner = (d.PANEL_X[1] if sx > 0 else -d.PANEL_X[0]) + PANEL_CLR
+        inner = (d.BACK_X[1] if sx > 0 else -d.BACK_X[0]) + PANEL_CLR
         xc = GX + sx * (edge + inner) / 2
         for sy in (-1, 1):
             yc = GCY + sy * TAPE_DY
@@ -148,6 +159,10 @@ def backups():
 FIT_WALL = 3.0                        # frame wall round the pocket
 FIT_BASE = 1.0                        # ledge thickness behind the pocket
 FIT_TAB = (12.0, 5.0)                 # a tab on the top (antenna) edge, so the glass goes in the right way round
+# fit ring: the bezel's wall round the ledge's opening, the full depth from the ledge to the back face, RING_W wide (more
+# at the top, round the reliefs): it drops over the board's back onto the glass to check the bracket, BOOT / RESET and
+# the antenna before the full bezel
+RING_W = 2.4
 
 
 # --- antenna: the back plate is thinned over the ESP32's antenna, and no screw or insert comes near it ---
@@ -195,14 +210,30 @@ def _pocket(z0, z1):
     return _rrect(PX0, PX1, PY0, PY1, z0, z1, POCKET_R)
 
 
+def top_reliefs():
+    """(x0, x1, y1) of the reliefs in the opening's top edge (this frame): one over the UART switch, BOOT and RESET, and
+    the antenna's keep-out over the module's end."""
+    sw = [v for k, v in d.TOP_PARTS.items() if k != "ESP32 module"]
+    bx0 = min(v[0][0] for v in sw) - PARTS_CLR
+    bx1 = max(v[0][1] for v in sw) + PARTS_CLR
+    by1 = max(v[1] for v in sw) + PARTS_CLR
+    mx, my, _ = d.TOP_PARTS["ESP32 module"]
+    return [(GX + bx0, GX + bx1, GCY + by1),
+            (GX + mx[0] - ANT_SIDE, GX + mx[1] + ANT_SIDE, GCY + max(my, d.ANT_Y[1]) + ANT_CLEAR)]
+
+
 def _ledge_opening(z0, z1):
-    """The ledge's opening: the bracket plus PANEL_CLR a side, with the flex notch at the bottom."""
-    x0, y0, _ = to_board(d.PANEL_X[0] - PANEL_CLR, d.PANEL_Y[0] - PANEL_CLR)
-    x1, y1, _ = to_board(d.PANEL_X[1] + PANEL_CLR, d.PANEL_Y[1] + PANEL_CLR)
+    """The ledge's opening: the bracket (board7b.BACK_X / BACK_Y) plus PANEL_CLR a side, with the flex notch at the bottom and the reliefs over the
+    top-edge parts and the antenna."""
+    x0, y0, _ = to_board(d.BACK_X[0] - PANEL_CLR, d.BACK_Y[0] - PANEL_CLR)
+    x1, y1, _ = to_board(d.BACK_X[1] + PANEL_CLR, d.BACK_Y[1] + PANEL_CLR)
     o = _rrect(x0, x1, y0, y1, z0, z1, 1.0)
     fx0, fy0, _ = to_board(d.FLEX_X[0] - FLEX_CLR, d.FLEX_Y[0] - FLEX_CLR)
     fx1, _, _ = to_board(d.FLEX_X[1] + FLEX_CLR, 0)
-    return o.union(_box(fx0, fx1, fy0, y0 + 2.0, z0, z1))
+    o = o.union(_box(fx0, fx1, fy0, y0 + 2.0, z0, z1))
+    for rx0, rx1, ry1 in top_reliefs():
+        o = o.union(_rrect(rx0, rx1, y1 - 3.0, ry1, z0, z1, 1.0))
+    return o
 
 
 def _channel(z0, z1):
@@ -282,8 +313,9 @@ def glass():
 
 
 def panel():
-    x0, y0, _ = to_board(d.PANEL_X[0], d.PANEL_Y[0])
-    x1, y1, _ = to_board(d.PANEL_X[1], d.PANEL_Y[1])
+    """The LCD + bracket, as the outermost of the measured and the STEP outlines (board7b.BACK_X / BACK_Y)."""
+    x0, y0, _ = to_board(d.BACK_X[0], d.BACK_Y[0])
+    x1, y1, _ = to_board(d.BACK_X[1], d.BACK_Y[1])
     return _box(x0, x1, y0, y1, Z_GLASS_BACK, Z_PANEL)
 
 
@@ -301,7 +333,12 @@ def pcb():
     hy = [v for r in d.HDR_Y.values() for v in r]
     hx0, hy0, _ = to_board(d.HDR_X[0], min(hy))
     hx1, hy1, _ = to_board(d.HDR_X[1], max(hy))
-    return blk.union(_box(hx0, hx1, hy0, hy1, Z_GLASS + d.PCB_Z_BACK, Z_GLASS + d.HDR_Z))
+    blk = blk.union(_box(hx0, hx1, hy0, hy1, Z_GLASS + d.PCB_Z_BACK, Z_GLASS + d.HDR_Z))
+    for (px0, px1), py1, (pz0, pz1) in d.TOP_PARTS.values():
+        bx0, by0, bz0 = to_board(px0, d.PCB_Y1 - 3.0, pz0)
+        bx1, by1, bz1 = to_board(px1, py1, pz1)
+        blk = blk.union(_box(bx0, bx1, by0, by1, bz0, bz1))
+    return blk
 
 
 def tape():
@@ -352,6 +389,22 @@ def fit_frame(bz=None):
     tw, th = FIT_TAB
     tab = _box(GX - tw / 2, GX + tw / 2, PY1 + FIT_WALL - 1.0, PY1 + FIT_WALL + th, Z_F, Z_LEDGE + FIT_BASE)
     return f.union(tab.edges("|Z").fillet(1.5))
+
+
+def fit_ring(bz=None):
+    """The fit ring: the bezel's wall round the ledge's opening, from the ledge face to the back face, RING_W wide (and
+    wider over the top reliefs). Printed face up like the bezel; it drops over the board's back and sits on the glass."""
+    bz = bezel() if bz is None else bz
+    x0, y0, _ = to_board(d.BACK_X[0] - PANEL_CLR, d.BACK_Y[0] - PANEL_CLR)
+    x1, y1, _ = to_board(d.BACK_X[1] + PANEL_CLR, d.BACK_Y[1] + PANEL_CLR)
+    fx0, fy0, _ = to_board(d.FLEX_X[0] - FLEX_CLR, d.FLEX_Y[0] - FLEX_CLR)
+    fx1, _, _ = to_board(d.FLEX_X[1] + FLEX_CLR, 0)
+    z0, z1, w = Z_LEDGE - 0.01, Z_SPLIT + 1, RING_W
+    band = _rrect(x0 - w, x1 + w, y0 - w, y1 + w, z0, z1, 1.0 + w)
+    band = band.union(_rrect(fx0 - w, fx1 + w, fy0 - w, y0, z0, z1, 1.0))
+    for rx0, rx1, ry1 in top_reliefs():
+        band = band.union(_rrect(rx0 - w, rx1 + w, y1 - 1.0, ry1 + w, z0, z1, 1.0))
+    return bz.intersect(band)
 
 
 def build():

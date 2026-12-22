@@ -43,6 +43,11 @@ OVH_L, OVH_R, OVH_T, OVH_B = 11.69, 15.31, 8.3, 4.87
 PANEL_X = (-GLASS_W / 2 + OVH_L, GLASS_W / 2 - OVH_R)      # -84.79 .. 81.17
 PANEL_Y = (-GLASS_H / 2 + OVH_B, GLASS_H / 2 - OVH_T)      # -50.47 .. 47.04
 PANEL_W, PANEL_H = PANEL_X[1] - PANEL_X[0], PANEL_Y[1] - PANEL_Y[0]
+# The outline everything behind the glass must clear: the outermost of the measured bracket, the STEP's bracket and the
+# STEP's LCD (which stands 0.6 past the bracket's bottom edge). The STEP puts the bracket's top edge 0.4 higher than
+# Ryan's T measurement (47.44 vs 47.04), and his first print (2026-12-21) was tight there, so the STEP wins at the top.
+BACK_X = (min(PANEL_X[0], -84.35, -83.65), max(PANEL_X[1], 81.05, 80.35))     # -84.79 .. 81.17
+BACK_Y = (min(PANEL_Y[0], -50.16, -50.78), max(PANEL_Y[1], 47.44, 47.44))     # -50.78 .. 47.44
 PANEL_Z = 8.5                    # glass front -> bracket back (= PCB front); drawing, not measured (row M)
 
 # controller PCB: x -50.93 .. 55.09, y -25.77 .. 47.24 (STEP)
@@ -69,6 +74,15 @@ HDR_Y = {"J9 POWER": (17.97, 23.97), "J7 RS485": (11.71, 17.71), "J6 CAN": (5.47
 MODULE_X = (34.70, 52.70)
 ANT_X = MODULE_X
 ANT_Y = (40.45, 47.30)
+
+# Parts on the PCB's top edge that stand past it (STEP), as x span, the y of their top, and z span. Ryan's first bezel
+# print (2026-12-21) was tight on BOOT / RESET and on the module's antenna end. BOOT and RESET are edge-actuated: their
+# plungers point up out of the PCB's top edge to y 47.89 (z 11.5-12.5), 0.35 past where the first print's wall was, so
+# the wall was pressing them. The UART switch's lever stands to 47.74, the module's antenna end to 47.30.
+TOP_PARTS = {"UART switch": ((-19.26, -10.26), 47.74, (7.2, 13.6)),
+             "BOOT": ((-7.17, -1.07), 47.89, (7.15, 13.7)),
+             "RESET": ((3.93, 10.03), 47.89, (7.15, 13.7)),
+             "ESP32 module": (MODULE_X, 47.30, (10.13, 13.3))}
 
 # USB-C receptacles on the PCB's right edge, facing right (not used in the slab: power comes in on J9)
 USB_X = (47.43, 55.03)

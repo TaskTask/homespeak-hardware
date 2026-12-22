@@ -12,7 +12,7 @@ The 4.3-inch slab (`slab.py`) is untouched and still builds; the plinth fits eit
 
 ![From behind: six screws, four backup holes, a solid back cover, the plinth's rear USB-C](slab-7b/img/back_view.png)
 
-**2** printed parts (+ a fit-check frame) · **8** M3 heat-set inserts · **6** M3 × 16 + **2** M3 × 12 button heads ·
+**2** printed parts (+ a fit-check frame and a fit ring) · **8** M3 heat-set inserts · **6** M3 × 16 + **2** M3 × 12 button heads ·
 **4** VHB pads · 4 more M3 × 16 only as a backup
 
 | | 4.3-inch slab | 7-inch slab |
@@ -39,9 +39,29 @@ The 4.3-inch slab (`slab.py`) is untouched and still builds; the plinth fits eit
 The touch glass is bonded to the LCD and is the board's only outside edge. It overhangs the LCD's bracket by 11.7
 (L, the header side seen from the back), 15.3 (R), 8.3 (T, the antenna side) and 4.9 (B, the flex side). The bezel has a
 pocket the glass's outline plus 0.25 a side, with the glass's R7.9 corners (R8.1), and behind it a ledge under that
-overhang: 11.2 / 14.8 / 7.8 / 4.4 wide (2.1 at the flex cables, which wrap round the bracket's bottom edge and get a
-notch). The 7B goes in **from the front**, glass up: the bracket and the PCB pass through the ledge's opening (0.5
-round the bracket) and the glass lands on four VHB pads on the side ledges, which hold it.
+overhang: 10.7 / 14.3 / 6.9 / 3.6 wide (2.1 at the flex cables, which wrap round the bracket's bottom edge and get a
+notch; 3.0 at the antenna). The 7B goes in **from the front**, glass up: the bracket and the PCB pass through the
+ledge's opening (1.0 round the bracket) and the glass lands on four VHB pads on the side ledges, which hold it.
+
+### Clearance round the board (2026-12-21)
+
+Ryan's first bezel print (16bf3ef) was very tight round the bracket, on BOOT / RESET and at the ESP32 module's antenna
+end. Against Waveshare's STEP, the bezel's wall round the opening was:
+
+| Where | First print | Now |
+|---|---|---|
+| Bracket's top edge (the STEP's bracket is 0.4 taller than the T measurement) | 0.10 | 1.0 |
+| BOOT / RESET (edge-actuated: the plungers point up out of the PCB's top edge) | **0.35 into the wall** | 1.0 |
+| UART switch lever | **0.20 into the wall** | 1.15 |
+| ESP32 module, antenna end | 0.24 | 5.0 up, 4.0 each side, the bezel's full depth |
+
+The opening is now the outermost of the measured bracket, the STEP's bracket and the STEP's LCD (which stands 0.6
+below the bracket's bottom edge) plus 1.0 a side; a relief over the switch and the two buttons stands 1.0 clear of
+their tops; and over the module there is no plastic within 5 mm of the antenna's end or 4 mm of its sides, front to
+back (`board7b.BACK_X` / `BACK_Y` / `TOP_PARTS`, `slab7.top_reliefs`). The buttons get room only: there are still no
+holes for them. Sections, first print above and now below:
+
+![Sections through the bezel's wall at the bracket, the buttons and the antenna, before and after](slab-7b/img/fit_areas.png)
 
 The backup: the back cover has four standoffs on the bracket's four M3 points that stop 0.3 short of them, so they do
 nothing while the tape holds. If it ever lets go, four M3 × 16 button heads through the back go into those points
@@ -111,18 +131,19 @@ python enclosure.py out       # every STL into enclosure/out/, the 7-inch slab's
 python enclosure.py --7b      # only the 7-inch slab (plus the render stand-ins in out/7b/)
 ```
 
-| File | Bed face | Size | Filament, time (estimates) |
+| File | Bed face | Size | Filament, time (OrcaSlicer, A1 0.4, ELEGOO PETG Rapid, 2026-12-21) |
 |---|---|---|---|
-| `nightstand_7b_fitcheck.stl` | Ledge side down (**front up**) | 199.5 × 122.2 × 2.6 | about 12 g, 30–40 min |
-| `nightstand_7b_bezel.stl` | Back face down (**front up**) | 211.1 × 131.8 × 15.0 | about 110 g, 5–7 h with ironing |
-| `nightstand_7b_back.stl` | Back face down | 211.1 × 141.8 × 16.2, tongue and standoffs included | about 120 g, 4–6 h |
+| `nightstand_7b_fitring.stl` | Back side down (**ledge side up**) | 172.8 × 110.3 × 13.4 | 19.9 g, 42 min |
+| `nightstand_7b_fitcheck.stl` | Ledge side down (**front up**) | 199.5 × 122.2 × 2.6 | 10.8 g, 51 min |
+| `nightstand_7b_bezel.stl` | Back face down (**front up**) | 211.1 × 131.8 × 15.0 | 66.4 g, 3 h 30 min with ironing |
+| `nightstand_7b_back.stl` | Back face down | 211.1 × 141.8 × 16.2, tongue and standoffs included | 82.9 g, 4 h 42 min |
 | `nightstand_plinth.stl`, `nightstand_plinth_base.stl` | | Unchanged: the 4.3-inch slab's plinth, same files | |
 
-Print settings (PETG, all three):
+Print settings (PETG, all four):
 
 - 0.2 mm layers, 3 walls, 20 % gyroid infill, 5 top / 4 bottom layers, **no supports**. Nothing overhangs: the bezel
   prints face up so the pocket and the ledge open upward, and the back cover's standoffs grow straight up.
-- **Ironing on, top surfaces only** (the bezel's front face and its ledge; the fit-check frame the same). PrusaSlicer:
+- **Ironing on, top surfaces only** (the bezel's front face and its ledge; the fit-check frame and fit ring the same). PrusaSlicer:
   "Ironing: all top surfaces"; Orca / Bambu: "Ironing type: top surfaces". About 10–15 % flow, 0.1 spacing.
 - A 5 mm brim on the bezel and back cover: they're 211 long, and PETG lifts at corners. Both fit a 220 × 220 bed with
   4.5 mm to spare.
@@ -149,6 +170,26 @@ up. Check:
   A gap over about 0.4 anywhere: we can go to 0.2.
 - Put the four VHB pads on the ledge with their liners still on (or 0.5 of anything): a straightedge across the glass
   and the frame should rock on neither.
+
+### Fit ring (2026-12-21)
+
+`nightstand_7b_fitring.stl` checks the clearance round the board's back before the whole bezel: the bezel's wall round
+the ledge's opening, its full depth (13.4), 2.4 wide, with the button relief, the antenna keep-out and the flex notch.
+It prints like the bezel, with the face that sits on the glass on top.
+
+![The fit ring as printed](slab-7b/img/fitring.png)
+
+1. The wall round the bracket, 1.0 clear of it.
+2. Relief over the UART switch, BOOT and RESET.
+3. Antenna keep-out over the ESP32 module.
+4. Flex notch.
+
+Lay the 7B glass down on a towel and lower the ring over its back, the relief (2) and the keep-out (3) over the
+PCB's top edge, until it sits on the glass. Check:
+
+- It goes down with no force and touches neither the bracket, nor the switch, BOOT or RESET, nor the module.
+- It doesn't rock on the glass.
+- Look along the gap: it should be about 1 mm all round the bracket. Tight anywhere: tell us where.
 
 ## Hardware
 

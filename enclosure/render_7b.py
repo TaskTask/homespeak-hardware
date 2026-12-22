@@ -363,6 +363,17 @@ P = {"pocket": (s7.PX1, -s7.GCY + 20, ztop - s7.Z_F), "ledge": (s7.GX + 92, -s7.
 res["fitcheck"] = finish(p, "fitcheck", P, {"pos": [(GX - 60, -GCY + 300, 260), (GX, -GCY, 0), (0, 0, 1)],
                                             "zoom": 1.3})
 
+# ---------------- the fit ring, as printed (face up like the bezel: (x, y, z) -> (x, -y, Z_SPLIT - z)) ----------------
+p = new()
+part(p, load(os.path.join(SRC, "nightstand_7b_fitring.stl")), BLACK)
+(bx0, bx1, by1), (ax0, ax1, ay1) = s7.top_reliefs()
+zt = s7.Z_SPLIT - s7.Z_LEDGE
+P = {"brk": (s7.to_board(d.BACK_X[0] - s7.PANEL_CLR, 0)[0] - 1, -s7.GCY, zt),
+     "btn": ((bx0 + bx1) / 2, -by1 - 0.5, zt), "ant": ((ax0 + ax1) / 2, -ay1 - 0.5, zt),
+     "fnotch": (s7.to_board(sum(d.FLEX_X) / 2, 0)[0], -s7.to_board(0, d.FLEX_Y[0])[1] + 1, zt)}
+res["fitring"] = finish(p, "fitring", P, {"pos": [(GX - 40, -GCY - 260, 240), (GX, -GCY, 0), (0, 0, 1)],
+                                          "zoom": 1.3})
+
 # ---------------- annotated images ----------------
 # (render, [(point id, label offset, starts a new number)]); numbers follow the keys in docs/slab-7b.md
 CALLOUTS = {
@@ -381,6 +392,7 @@ CALLOUTS = {
     "inside": [("sd", (-40, 40), 1), ("sd2", (40, -40), 0), ("chan", (50, 40), 1), ("antin", (-40, -50), 1)],
     "joint": [("foot", (60, 20), 1), ("step", (-60, -30), 1), ("tongue", (50, 30), 1), ("glass", (-50, -30), 1),
               ("pcb", (50, -30), 1)],
+    "fitring": [("brk", (-40, 40), 1), ("btn", (-40, -40), 1), ("ant", (40, -40), 1), ("fnotch", (40, 40), 1)],
     "fitcheck": [("pocket", (-50, 30), 1), ("ledge", (-50, -40), 1), ("tab", (-40, -40), 1), ("fnotch", (40, 40), 1)],
     "ledge": [("frame", (40, -50), 1), ("glass", (-40, -50), 1), ("tape", (-40, 50), 1), ("ledge", (40, 50), 1),
               ("brk", (-50, 40), 1), ("sd", (-50, -40), 1), ("back", (40, -40), 1)],

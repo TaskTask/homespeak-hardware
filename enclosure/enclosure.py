@@ -7,7 +7,8 @@ also writes the other covers' plinth bodies as nightstand_plinth_sensor-<cover>.
 --voice exports the voice plinth (plinth_voice.py: ReSpeaker Lite + speaker) to out/voice/, with stand-ins of the
 parts inside it for render_voice.py.
 The default export also writes the 7-inch slab (slab7.py, for the Waveshare ESP32-S3-Touch-LCD-7B) next to the 4.3-inch
-one: nightstand_7b_bezel.stl, nightstand_7b_back.stl and nightstand_7b_fitcheck.stl (the glass pocket only, to check
+one: nightstand_7b_bezel.stl, nightstand_7b_back.stl, nightstand_7b_fitring.stl (the bezel's wall round the board, to
+check the bracket, BOOT / RESET and the antenna before the full bezel) and nightstand_7b_fitcheck.stl (the glass pocket only, to check
 the glass's fit before the full bezel). The plinth is the same for both slabs.
 --7b writes only the 7-inch slab's STLs, plus the stand-ins render_7b.py needs (out/7b/standins/).
 --family writes every print file of the parts family (family.py, docs/parts-family.md) to out/family/: the small,
@@ -80,7 +81,8 @@ def export(out_dir="out"):
                 pl.SENS_COVER = DEFAULT_COVER
 
 
-PRINT_7B = {"bezel": "nightstand_7b_bezel", "back": "nightstand_7b_back", "fit": "nightstand_7b_fitcheck"}
+PRINT_7B = {"bezel": "nightstand_7b_bezel", "back": "nightstand_7b_back", "fit": "nightstand_7b_fitcheck",
+            "ring": "nightstand_7b_fitring"}
 
 
 def _face_up(part):
@@ -96,7 +98,8 @@ def print_parts_7b():
     import slab7 as s7
     sl = s7.build()
     return {PRINT_7B["bezel"]: _face_up(sl["bezel"]), PRINT_7B["back"]: _face_up(sl["back"]),
-            PRINT_7B["fit"]: _face_up(s7.fit_frame(sl["bezel"]))}
+            PRINT_7B["fit"]: _face_up(s7.fit_frame(sl["bezel"])),
+            PRINT_7B["ring"]: _face_up(s7.fit_ring(sl["bezel"]))}
 
 
 def export_7b(out_dir="out", with_standins=True):
