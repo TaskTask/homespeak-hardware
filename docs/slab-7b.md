@@ -154,8 +154,8 @@ python enclosure.py --7b      # only the 7-inch slab (plus the render stand-ins 
 |---|---|---|---|
 | `nightstand_7b_jointtest.stl` | Bezel corner front side down, back-cover corner back face down | 88.0 × 40.0 × 16.2, two pieces | 11.6 g, 39 min |
 | `nightstand_7b_fitring.stl` | Back side down (ledge side up) | 172.8 × 110.3 × 13.4 | 19.3 g, 36 min |
-| `nightstand_7b_fitcheck.stl` | **Front down**, smooth PEI, PLA interface under the ledge | 199.5 × 122.2 × 2.6 | about 12 g PETG + 3.7 g PLA + 2–3 g purge, about 50 min |
-| `nightstand_7b_bezel.stl` | **Front down**, smooth PEI, PLA interface under the ledge | 211.1 × 131.8 × 17.0 | about 71 g PETG + 3.5 g PLA + 2–3 g purge, about 3 h 20 min |
+| `nightstand_7b_fitcheck.stl` | **Front down**, smooth PEI, PLA interface under the ledge | 199.5 × 122.2 × 2.6 | 14.7 g PETG + 3.0 g PLA (purge and prime tower included), 46 min |
+| `nightstand_7b_bezel.stl` | **Front down**, smooth PEI, PLA interface under the ledge | 211.1 × 131.8 × 17.0 | 73.0 g PETG + 2.8 g PLA (purge and prime tower included), 3 h 17 min |
 | `nightstand_7b_back.stl` | Back face down | 211.1 × 141.8 × 16.2, tongue and standoffs included | 87.5 g, 3 h 1 min |
 | `nightstand_plinth.stl`, `nightstand_plinth_base.stl` | | Unchanged: the 4.3-inch slab's plinth, same files | |
 
@@ -187,18 +187,20 @@ face is where the VHB tape goes. The fit-check frame prints the same way, so it 
 | Elephant foot compensation | 0.15 (the pocket's front edge is on the bed: without it the glass's 0.25 gap closes up there) |
 | Brim | None |
 
-- Filament swaps: the PLA is on three layers (1.2, 1.4 and 1.6 mm), so about four swaps on the AMS Lite. At about 200
-  mm³ of flush each (Bambu Studio sets it from the colours) that is about 1 g of purge plus 1–2 g of prime tower, and
-  about 6–8 minutes (unload, load, flush, and the nozzle cooling from 255 to 220 for the PLA).
+- Filament swaps: the PLA is on two layers (1.4 and 1.6 mm), so three swaps on the AMS Lite, each flushing about
+  160 mm³ (0.2 g) with the 200 mm³ flush volume set in the project (Bambu Studio resets it from the AMS colours). The
+  prime tower is 35 wide and stops at the last swap, about 2 mm tall. All of it is in the grams above; the swaps add
+  about 5 minutes.
 - **Mixed temperatures:** PETG prints at 255 and PLA at 220, and both slicers refuse the pair until you allow it
   (Bambu Studio: Preferences, "Remove mixed temperature restriction"; OrcaSlicer CLI `--allow-mix-temp`).
 - The support peels out of the pocket by hand; the ledge's face needs no sanding. Wipe it with isopropyl before the
   tape, as before.
-- Not checked: the CLI this was sliced with (OrcaSlicer 2.4.2) won't print a support in a second filament (it drops
-  the interface or crashes), so the times and grams above come from the same support sliced all in PETG, with the PLA
-  part, the swaps and the purge worked out from its interface layers. Bambu Studio's own figures will differ a little.
-  `nightstand_7b_bezel.3mf` and `nightstand_7b_fitcheck.3mf` (in home-docs and the family share) carry all of this,
-  with the PETG in slot 1 and the PLA in slot 2.
+- `nightstand_7b_bezel.3mf` and `nightstand_7b_fitcheck.3mf` (in home-docs and the family share) carry all of this,
+  PETG in slot 1 (black) and PLA in slot 2 (white). `enclosure/project_3mf_7b.py` writes them from the settings in
+  `enclosure/slicer/`: OrcaSlicer 2.4.2's CLI leaves most per-filament arrays (`filament_colour` among them) one entry
+  long, so a slicer opening its 3MF shows one material and drops the PLA (2026-12-22, Ryan's first try). The script
+  pads every per-filament array to two and reads the file back to check. The times and grams above are the CLI's slice
+  of those 3MFs.
 
 Cosmetic risks of the smooth plate, and what to do:
 
