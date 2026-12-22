@@ -32,6 +32,7 @@ bool config_load(PanelConfig& c) {
   c.voice_token = get(p, "vtok");
   c.voice_pin = get(p, "vpin");
   c.voice_tile = get(p, "vtile", d.voice_tile);
+  c.greeting = p.getBool("greet", d.greeting);
   c.paired.url = get(p, "hs_url");
   c.paired.token = get(p, "hs_tok");
   c.paired.pin = get(p, "hs_pin");
@@ -63,6 +64,7 @@ void config_save(const PanelConfig& c) {
   p.putString("vtok", c.voice_token.c_str());
   p.putString("vpin", c.voice_pin.c_str());
   p.putString("vtile", c.voice_tile.c_str());
+  p.putBool("greet", c.greeting);
   p.end();
   config_save_paired(c.paired);
 }

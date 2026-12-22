@@ -83,6 +83,17 @@ static void test_voice_tile_setting() {
   TEST_ASSERT_TRUE(validate(c).has_value());
 }
 
+static void test_greeting_setting() {
+  PanelConfig stored = good();
+  TEST_ASSERT_FALSE(stored.greeting);  // off unless turned on, per screen
+  PanelConfig form = good();
+  form.greeting = true;
+  TEST_ASSERT_TRUE(merge_form(stored, form).greeting);  // the form's box decides
+  stored.greeting = true;
+  form.greeting = false;
+  TEST_ASSERT_FALSE(merge_form(stored, form).greeting);
+}
+
 static void test_merge_keeps_voice_token_when_moving_to_tls() {
   PanelConfig stored = good();
   stored.voice_url = "ws://10.0.1.175:8765";
@@ -326,6 +337,7 @@ int main(int, char**) {
   RUN_TEST(test_merge_keeps_blank_passwords);
   RUN_TEST(test_voice_tls_config);
   RUN_TEST(test_voice_tile_setting);
+  RUN_TEST(test_greeting_setting);
   RUN_TEST(test_merge_keeps_voice_token_when_moving_to_tls);
   RUN_TEST(test_lux_report_cadence);
   RUN_TEST(test_backlight_pct);

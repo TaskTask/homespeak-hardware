@@ -181,6 +181,10 @@ String form_html(const String& error) {
   b += String("<option value=sound") + (c.voice_tile == "mute" ? "" : " selected") + ">Sleep sound</option>";
   b += String("<option value=mute") + (c.voice_tile == "mute" ? " selected" : "") + ">Mute button (the satellite's mic)</option>";
   b += "</select>";
+  b += String("<label style=\"font-weight:normal\"><input type=checkbox name=greet value=1 style=\"width:auto\"") +
+       (c.greeting ? " checked" : "") +
+       "> Greet the room: \"Good morning\" for a few seconds when a tap wakes the screen or the room lights up "
+       "(once a morning, afternoon and evening; never at night)</label>";
   b += "<p class=hint>A typed server always wins over the one found on the network. <b>Server only</b> (no token): "
        "the screen pairs with that server; with a pin it pairs only with that certificate, with none it shows the "
        "certificate's short pin to compare on Homespeak's Devices page. <b>Pin only</b>: the screen pairs only with a "
@@ -245,6 +249,7 @@ void handle_save() {
   form.voice_pin = arg("vpin");
   form.voice_tile = arg("vtile");
   if (form.voice_tile.empty()) form.voice_tile = PanelConfig{}.voice_tile;
+  form.greeting = s_web.arg("greet") == "1";
   if (form.tz.empty()) form.tz = PanelConfig{}.tz;
   PanelConfig merged = apply_form(s_setup ? FormMode::Setup : FormMode::Authenticated, s_current, form);
   if (s_web.arg("vforget") == "1" && form.voice_token.empty()) merged.voice_token.clear();

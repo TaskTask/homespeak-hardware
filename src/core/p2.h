@@ -16,6 +16,7 @@
 #include <string_view>
 
 #include "core/card_cache.h"
+#include "core/greeting.h"
 #include "core/page_model.h"
 #include "core/protocol.h"
 
@@ -93,7 +94,11 @@ enum Fid : uint8_t {
 // `screen` keys.
 // kDensity: the list pages' density, 0 comfortable, 1 compact (core/screen.h). kHomeLayout: the home page's layout,
 // 0 the clock over its tiles, 1 split (clock and status chips left, tiles right). Unknown values: the default.
-enum ScreenKey : uint8_t { kDim = 1, kTimeout = 2, kDate = 3, kClock12h = 4, kDensity = 5, kHomeLayout = 6 };
+// kGreeting: the greeting's words (core/greeting.h), `[morning, afternoon, evening, line]`, empty for the built-in
+// title or no line; only to a screen whose hello caps say `greet`.
+enum ScreenKey : uint8_t {
+  kDim = 1, kTimeout = 2, kDate = 3, kClock12h = 4, kDensity = 5, kHomeLayout = 6, kGreeting = 7
+};
 
 // `popup` kinds.
 enum PopupKind : uint8_t { kPopupLight = 1, kPopupShutter = 2, kPopupNotify = 3 };
@@ -176,6 +181,8 @@ class P2Session {
   P2Session& operator=(const P2Session&) = delete;
 
   void set_clock(ClockSource* clock) { clock_ = clock; }
+  // The greeting (screen key 7); hello says `greet` while it is turned on.
+  void set_greeter(Greeter* greeter) { greeter_ = greeter; }
   // What hello announces; set before the link comes up.
   void set_device(const DeviceInfo& info) { device_ = info; }
 
@@ -266,6 +273,7 @@ class P2Session {
   Send send_;
   Log log_;
   ClockSource* clock_ = nullptr;
+  Greeter* greeter_ = nullptr;
   DeviceInfo device_;
   LayoutCache cache_;
   SlotRef* slots_ = nullptr;  // kSlots entries, from p2::mem_alloc

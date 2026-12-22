@@ -27,6 +27,7 @@
 //   @touch-test [x,y ...]  the touch test (POST /touch-test) with those touches;  @touch-test-off
 //   @density comfortable|compact  the list pages' density;  @home classic|split  the home page's layout
 //                           (Homespeak's screen settings, protocol 2 screen keys 5 and 6; core/screen.h)
+//   @greet <title>[|<line>]  the greeting card (ui/greeting.h) over the page;  @greet-off  takes it down
 // Every shot is checked for text that does not show in full (lint.h); --strict makes any such problem fail.
 #include <cstdio>
 #if defined(__GLIBC__)
@@ -48,6 +49,7 @@
 #include "ui/theme.h"
 #include "ui/ui.h"
 #include "ui/ui_internal.h"
+#include "ui/greeting.h"
 #include "ui/timer_screens.h"
 #include "ui/voice_overlay.h"
 
@@ -124,6 +126,7 @@ bool run_line(Run& r, const std::string& line, int depth) {
   if (line.empty() || line[0] == '#') return true;
   if (line.rfind("@include ", 0) == 0) return run_file(r, line.substr(9), depth + 1);
   if (line == "@reset") {
+    greeting_ui_hide();
     r.st = PanelState();
     ui::request_rebuild();
     ui_render_now(g_ms);
@@ -155,6 +158,18 @@ bool run_line(Run& r, const std::string& line, int depth) {
     const size_t sp = rest.find(' ');
     timer_ui_tap(rest.substr(0, sp), sp == std::string::npos ? "" : rest.substr(sp + 1));
     if (g_voice_on) voice_ui_render(g_ms);
+    step(5);
+    return true;
+  }
+  if (line == "@greet-off") {
+    greeting_ui_hide();
+    step(5);
+    return true;
+  }
+  if (line.rfind("@greet ", 0) == 0) {
+    const std::string rest = line.substr(7);
+    const size_t bar = rest.find('|');
+    greeting_ui_show(rest.substr(0, bar), bar == std::string::npos ? "" : rest.substr(bar + 1), g_ms, 600000);
     step(5);
     return true;
   }

@@ -175,6 +175,70 @@ static void test_hello_announces_version_caps_and_cache() {
   TEST_ASSERT_EQUAL_HEX32(hash, h0);
 }
 
+static void test_greeting_words_and_cap() {
+  PanelState st;
+  P2Session s(&st, capture);
+  Greeter g;
+  s.set_greeter(&g);
+  const auto caps_of_hello = [&s]() {
+    g_sent.clear();
+    s.on_link(false, 0);
+    s.on_link(true, 10);
+    cbor::Reader r(u8(g_sent[0]), g_sent[0].size());
+    uint32_t n, kind, vn, major, minor, w, ht;
+    std::string_view fw, board, caps;
+    TEST_ASSERT_TRUE(r.read_array(&n) && r.read_uint(&kind) && r.read_array(&vn) && r.read_uint(&major) &&
+                     r.read_uint(&minor) && r.read_text(&fw) && r.read_text(&board) && r.read_uint(&w) &&
+                     r.read_uint(&ht) && r.read_text(&caps));
+    return std::string(caps);
+  };
+  TEST_ASSERT_EQUAL_STRING("cardData+touch+doorbell+photo+layout", caps_of_hello().c_str());  // off: no `greet`
+  g.set_enabled(true);
+  TEST_ASSERT_EQUAL_STRING("cardData+touch+doorbell+photo+layout+greet", caps_of_hello().c_str());
+
+  const std::string words = cb([](W& w) {
+    w.array(3);
+    w.uint(p2::kScreen);
+    w.uint(p2::kGreeting);
+    w.array(5);
+    w.text("Morning, Ryan");
+    w.text("");
+    w.text("Evening!");
+    w.text("Sunny, 54°F");
+    w.uint(9);  // a newer server's element: skipped
+  });
+  feed(s, words);
+  TEST_ASSERT_EQUAL_STRING("Morning, Ryan", g.title(DayPart::Morning).c_str());
+  TEST_ASSERT_EQUAL_STRING("Good afternoon", g.title(DayPart::Afternoon).c_str());
+  TEST_ASSERT_EQUAL_STRING("Evening!", g.title(DayPart::Evening).c_str());
+  TEST_ASSERT_EQUAL_STRING("Sunny, 54°F", g.line().c_str());
+
+  // A number where a word belongs: refused whole, the words kept.
+  const std::string bad = cb([](W& w) {
+    w.array(3);
+    w.uint(p2::kScreen);
+    w.uint(p2::kGreeting);
+    w.array(2);
+    w.text("Hello");
+    w.uint(1);
+  });
+  feed(s, bad);
+  TEST_ASSERT_EQUAL_STRING("Morning, Ryan", g.title(DayPart::Morning).c_str());
+
+  // Fewer elements: the rest go back to the built-in words and no line.
+  const std::string few = cb([](W& w) {
+    w.array(3);
+    w.uint(p2::kScreen);
+    w.uint(p2::kGreeting);
+    w.array(1);
+    w.text("Rise and shine");
+  });
+  feed(s, few);
+  TEST_ASSERT_EQUAL_STRING("Rise and shine", g.title(DayPart::Morning).c_str());
+  TEST_ASSERT_EQUAL_STRING("Good evening", g.title(DayPart::Evening).c_str());
+  TEST_ASSERT_EQUAL_STRING("", g.line().c_str());
+}
+
 static void test_layout_show_state_builds_the_page() {
   Fixture f;
   const CardList& l = f.st.list();
@@ -777,6 +841,7 @@ static void test_fuzz_session() {
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_hello_announces_version_caps_and_cache);
+  RUN_TEST(test_greeting_words_and_cap);
   RUN_TEST(test_layout_show_state_builds_the_page);
   RUN_TEST(test_page_waits_for_its_state);
   RUN_TEST(test_unknown_hash_asks_for_the_layout);
