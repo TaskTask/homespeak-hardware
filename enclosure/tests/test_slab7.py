@@ -224,6 +224,41 @@ def test_fit_ring(parts, stand):
     assert r.val().Volume() < 25000
 
 
+def test_lap_joint(parts):
+    # the bezel's lip runs LIP_H past the split, LIP_T thick; the back cover steps in LIP_T + LIP_CLR under it and its
+    # full wall starts LIP_END_GAP past the lip's end; they meet face to face at Z_SPLIT inside the lip
+    bz, bk = parts["bezel"], parts["back"]
+    assert s7.LIP_CLR >= 0.3 and s7.LIP_T >= 1.2 and s7.LIP_H >= 2.0
+    zm = s7.Z_SPLIT + s7.LIP_H / 2
+    for x, y, nx, ny in ((s7.OX0, s7.GCY, 1, 0), (s7.OX1, s7.GCY, -1, 0), (s7.GX + 40, s7.OY1, 0, -1),
+                         (s7.GX - 60, s7.OYB, 0, 1)):
+        at = lambda dd, z: (x + nx * dd, y + ny * dd, z)  # noqa: E731
+        assert inside(bz, at(s7.LIP_T / 2, zm)) and not inside(bk, at(s7.LIP_T / 2, zm)), (x, y)
+        assert not inside(bz, at(s7.LIP_T + s7.LIP_CLR / 2, zm)) and not inside(bk, at(s7.LIP_T + s7.LIP_CLR / 2, zm))
+        assert inside(bk, at(s7.LIP_T + s7.LIP_CLR + 0.2, zm)) and not inside(bz, at(s7.LIP_T + s7.LIP_CLR + 0.2, zm))
+        ze = s7.Z_SPLIT + s7.LIP_H + s7.LIP_END_GAP / 2
+        assert not inside(bz, at(s7.LIP_T / 2, ze)) and not inside(bk, at(s7.LIP_T / 2, ze)), (x, y)
+        assert inside(bk, at(s7.LIP_T / 2, s7.Z_SHOULDER + 0.5))
+        # the inner faces meet at the split
+        assert inside(bz, at(3.0, s7.Z_SPLIT - 0.1)) and inside(bk, at(3.0, s7.Z_SPLIT + 0.1))
+    # the foot stays solid up to the lip's bottom run: no slot along the bottom edge
+    for x in (s7.FOOT_X0 + 5, s7.GX - 60, s7.FOOT_X1 - 5):
+        assert inside(bk, (x, s7.OYB - 0.1, zm)), x
+    assert vol(bz, bk) < 0.01
+
+
+def test_joint_test_pieces(parts):
+    jb, jk = s7.joint_test(parts["bezel"], parts["back"])
+    assert jb.solids().size() == 1 and jk.solids().size() == 1
+    # the corner holds a side screw and its insert, whole
+    x, y = s7.SCREWS[1]
+    assert x < s7.OX0 + s7.JT_LEG and y > s7.OY1 - s7.JT_LEG
+    assert jb.val().BoundingBox().zmin < s7.Z_SPLIT - hw.INSERT_HOLE_L - hw.TIP_RELIEF_L
+    assert vol(jb, jk) < 0.01
+    pp = e.print_parts_7b()[e.PRINT_7B["joint"]]
+    assert pp.solids().size() == 2
+
+
 def test_fit_frame():
     f = s7.fit_frame()
     assert f.solids().size() == 1 and f.val().isValid()

@@ -14,10 +14,13 @@ Layout, seen from the back (as board7b.py):
   radius, GLASS_T + TAPE_T deep, and behind it a ledge under the glass's overhang (the 5-15 mm the glass sticks out past
   the LCD's bracket on each side). The 7B goes in from the FRONT: the bracket and the PCB pass through the ledge's
   opening and the glass lands on four pads of thin VHB tape on the ledge, which hold it. The ledge runs solid back to
-  the split face so the bezel prints face up (front face on top, no overhang anywhere). Six M3 heat-set inserts in the
+  the split face. The bezel prints face down on the smooth plate (2026-12-22); the ledge, its one overhang, prints on a
+  PLA support interface (docs/slab-7b.md). Six M3 heat-set inserts in the
   frame (two per side, one top, one bottom) take the back cover's screws.
-- Back cover: back plate + walls, butted to the bezel at Z_SPLIT (no lap, so the bezel's back face is flat on the bed;
-  the six screws locate it). Four standoffs reach forward to the bracket's four M3 points (board7b.PANEL_M3) and stop
+- Back cover: back plate + walls, joined to the bezel at Z_SPLIT by a lap joint as on slab.py (2026-12-22): the bezel's
+  outer LIP_T of wall runs on LIP_H past the split as a lip, and the back cover's wall steps in under it, so the two
+  lock together edgewise before the six screws go in. The bezel prints face down (its lip on top), the back cover back
+  face down (its step on top): neither has an overhang. Four standoffs reach forward to the bracket's four M3 points (board7b.PANEL_M3) and stop
   BACKUP_GAP short of them: they do nothing with the tape alone, and if the tape ever lets go, four M3 x 16 screws
   through them pull the glass back onto the ledge. The tongue hangs below it, the same as slab.py's.
 - The back face stays at slab.Z_BO, so the slab's back sits where the 4.3-inch one did and the plinth joint doesn't
@@ -55,9 +58,17 @@ SLAB_T = Z_BO - Z_F                   # 25.0
 TAPE_T = 0.5
 Z_LEDGE = Z_GLASS_BACK + TAPE_T       # ledge face (the pocket is GLASS_T + TAPE_T deep)
 TAPE_W, TAPE_H, TAPE_DY = 6.0, 20.0, 30.0   # 4 pads on the side ledges, +- TAPE_DY from the glass centre
-# bezel / back cover split (a butt joint). -3.0 leaves room for each insert (6.5) and its tip relief (2.5) in the bezel
+# bezel / back cover split. -3.0 leaves room for each insert (6.5) and its tip relief (2.5) in the bezel
 # frame with >= 1 mm in front of it.
 Z_SPLIT = -3.0
+# the lap joint (2026-12-22, Ryan: lock the two together as the 4.3-inch slab's do): the bezel's outer LIP_T of wall
+# runs on LIP_H past Z_SPLIT; the back cover's wall steps in LIP_T + LIP_CLR under it. LIP_CLR is slab.py's 0.2 plus 0.1
+# for PETG (the lip's inner face prints as a hole's wall and comes out small). The lip stops LIP_END_GAP short of the
+# back cover's shoulder, so the screws pull the inner faces together at Z_SPLIT and never load the lip's end.
+LIP_T, LIP_H = s.LIP_T, s.LIP_H        # 1.2, 2.0
+LIP_CLR = 0.3
+LIP_END_GAP = 0.1
+Z_SHOULDER = Z_SPLIT + LIP_H + LIP_END_GAP   # the back cover's full wall starts here
 
 # --- outline ---
 GLASS_CLR = 0.25                      # glass in its pocket, each side: the visible gap round the glass
@@ -243,8 +254,11 @@ def _channel(z0, z1):
 def bezel():
     sh = _outline(Z_F, Z_SPLIT)
     sh = s._soft_edge(sh, "<Z", FRONT_R)
+    # the lap joint's lip, its outer back edge chamfered for the seam's V reveal
+    lip = _outline(Z_SPLIT - 0.01, Z_SPLIT + LIP_H)
     if SEAM_CH:
-        sh = sh.faces(">Z").edges().chamfer(SEAM_CH)
+        lip = lip.faces(">Z").edges().chamfer(SEAM_CH)
+    sh = sh.union(lip.cut(_outline(Z_SPLIT - 1, Z_SPLIT + LIP_H + 1, inset=LIP_T)))
     # foot, the bezel's share of it (z slab.Z_F .. Z_SPLIT), its lower front edge chamfered 45 degrees
     foot = _foot(s.Z_F, Z_SPLIT)
     ch = (cq.Workplane("YZ").polyline([(s.OY0 - 1, s.Z_F - 1), (OYB, s.Z_F - 1), (OYB, s.Z_F), (s.OY0, s.Z_F + STEP),
@@ -260,17 +274,21 @@ def bezel():
         sh = sh.cut(_cyl(x, y, hw.TIP_RELIEF_D, Z_SPLIT - hw.INSERT_HOLE_L - hw.TIP_RELIEF_L, Z_SPLIT))
     # cable channel notch through the bottom wall and the foot, open through the lip so the leads lay in from the back
     # (the back cover's wall closes it from behind, as on slab.py)
-    sh = sh.cut(_channel(s.CHAN_Z0, Z_SPLIT + 1.0))
+    sh = sh.cut(_channel(s.CHAN_Z0, Z_SPLIT + LIP_H + 1.0))
     return sh
 
 
 def back():
-    sh = _outline(Z_SPLIT, Z_BO)
+    sh = _outline(Z_SHOULDER, Z_BO)
     sh = s._soft_edge(sh, ">Z", BACK_R)
     if SEAM_CH:
         sh = sh.faces("<Z").edges().chamfer(SEAM_CH)
-    # the back cover's share of the foot (z Z_SPLIT .. Z_BO)
+    # the lap joint: the wall steps in LIP_T + LIP_CLR from Z_SPLIT to the shoulder, under the bezel's lip
+    sh = sh.union(_outline(Z_SPLIT, Z_SHOULDER + 0.01, inset=LIP_T + LIP_CLR))
+    # the back cover's share of the foot (z Z_SPLIT .. Z_BO), cut back to OYB where the lip's bottom run lies on it (the
+    # lip slides along the foot's top face; a clearance below the lip would leave a slot open at the foot's ends)
     sh = sh.union(_foot(Z_SPLIT, Z_BO))
+    sh = sh.cut(_box(FOOT_X0 - 1, FOOT_X1 + 1, OYB, OYB + LIP_T + LIP_CLR, Z_SPLIT - 0.1, Z_SHOULDER))
     sh = sh.cut(_pocket(Z_SPLIT - 1, Z_BI))
     # thin the back plate over the antenna (from inside)
     ax0, ax1 = to_board(d.ANT_X[0], 0)[0] - ANT_MARGIN, to_board(d.ANT_X[1], 0)[0] + ANT_MARGIN
@@ -381,7 +399,8 @@ def lead(name):
 
 def fit_frame(bz=None):
     """The fit check: the bezel's front cut down to the pocket and FIT_BASE of ledge behind it, FIT_WALL round the
-    pocket, plus a tab on the top edge. Same orientation and pocket as the bezel (it prints face up too)."""
+    pocket, plus a tab on the top edge. Same orientation and pocket as the bezel (it prints face down too, its ledge on
+    the same PLA support interface)."""
     bz = bezel() if bz is None else bz
     band = _rrect(PX0 - FIT_WALL, PX1 + FIT_WALL, PY0 - FIT_WALL, PY1 + FIT_WALL, Z_F - 1, Z_LEDGE + FIT_BASE,
                   POCKET_R + FIT_WALL)
@@ -391,9 +410,24 @@ def fit_frame(bz=None):
     return f.union(tab.edges("|Z").fillet(1.5))
 
 
+# --- joint test: the lap joint at one corner (top left seen from the back, with a side screw), both halves ---
+JT_LEG = 40.0                          # along each edge from the corner
+JT_DEPTH = hw.INSERT_HOLE_L + hw.TIP_RELIEF_L + 1.0   # bezel piece, in front of the split: the insert and its relief
+
+
+def joint_test(bz=None, bk=None):
+    """(bezel piece, back piece): the top-left corner of each, JT_LEG along both edges, the bezel cut JT_DEPTH in front of
+    the split (its lip, one insert) and the back cover whole (the stepped wall, the screw's hole and counterbore). In
+    the slab's frame; enclosure.py lays them out for printing."""
+    bz = bezel() if bz is None else bz
+    bk = back() if bk is None else bk
+    box = _box(OX0 - 1, OX0 + JT_LEG, OY1 - JT_LEG, OY1 + 1, Z_SPLIT - JT_DEPTH, Z_BO + 1)
+    return bz.intersect(box), bk.intersect(box)
+
+
 def fit_ring(bz=None):
     """The fit ring: the bezel's wall round the ledge's opening, from the ledge face to the back face, RING_W wide (and
-    wider over the top reliefs). Printed face up like the bezel; it drops over the board's back and sits on the glass."""
+    wider over the top reliefs). Printed with its back face down; it drops over the board's back and sits on the glass."""
     bz = bezel() if bz is None else bz
     x0, y0, _ = to_board(d.BACK_X[0] - PANEL_CLR, d.BACK_Y[0] - PANEL_CLR)
     x1, y1, _ = to_board(d.BACK_X[1] + PANEL_CLR, d.BACK_Y[1] + PANEL_CLR)

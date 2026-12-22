@@ -8,7 +8,8 @@ also writes the other covers' plinth bodies as nightstand_plinth_sensor-<cover>.
 parts inside it for render_voice.py.
 The default export also writes the 7-inch slab (slab7.py, for the Waveshare ESP32-S3-Touch-LCD-7B) next to the 4.3-inch
 one: nightstand_7b_bezel.stl, nightstand_7b_back.stl, nightstand_7b_fitring.stl (the bezel's wall round the board, to
-check the bracket, BOOT / RESET and the antenna before the full bezel) and nightstand_7b_fitcheck.stl (the glass pocket only, to check
+check the bracket, BOOT / RESET and the antenna before the full bezel), nightstand_7b_jointtest.stl (one corner of the
+bezel / back cover lap joint, both halves) and nightstand_7b_fitcheck.stl (the glass pocket only, to check
 the glass's fit before the full bezel). The plinth is the same for both slabs.
 --7b writes only the 7-inch slab's STLs, plus the stand-ins render_7b.py needs (out/7b/standins/).
 --family writes every print file of the parts family (family.py, docs/parts-family.md) to out/family/: the small,
@@ -82,7 +83,7 @@ def export(out_dir="out"):
 
 
 PRINT_7B = {"bezel": "nightstand_7b_bezel", "back": "nightstand_7b_back", "fit": "nightstand_7b_fitcheck",
-            "ring": "nightstand_7b_fitring"}
+            "ring": "nightstand_7b_fitring", "joint": "nightstand_7b_jointtest"}
 
 
 def _face_up(part):
@@ -91,15 +92,26 @@ def _face_up(part):
     return p.translate((0, 0, -p.val().BoundingBox().zmin))
 
 
+def _face_down(part):
+    """Set a slab part on the bed as it is: its front face down (the 7B bezel on the smooth plate)."""
+    return part.translate((0, 0, -part.val().BoundingBox().zmin))
+
+
 def print_parts_7b():
-    """The 7-inch slab in print orientation: the bezel FACE UP (its flat back face on the bed, so the glass pocket and the
-    ledge behind it print without overhangs; iron the top), the back cover back face down, and the fit-check frame face
-    up like the bezel."""
+    """The 7-inch slab in print orientation: the bezel FACE DOWN on the smooth PEI plate (2026-12-22: the front face is
+    the plate's finish, no ironing; the glass ledge over the pocket prints on a PLA support interface, see
+    docs/slab-7b.md), the back cover back face down, the fit-check frame face down like the bezel, the fit ring back
+    face down, and the joint test's two corners side by side, each as its part prints."""
     import slab7 as s7
     sl = s7.build()
-    return {PRINT_7B["bezel"]: _face_up(sl["bezel"]), PRINT_7B["back"]: _face_up(sl["back"]),
-            PRINT_7B["fit"]: _face_up(s7.fit_frame(sl["bezel"])),
-            PRINT_7B["ring"]: _face_up(s7.fit_ring(sl["bezel"]))}
+    jb, jk = s7.joint_test(sl["bezel"], sl["back"])
+    jb, jk = _face_down(jb), _face_up(jk)
+    bb, kb = jb.val().BoundingBox(), jk.val().BoundingBox()
+    jk = jk.translate((bb.xmax + 8 - kb.xmin, bb.ymin - kb.ymin, 0))
+    return {PRINT_7B["bezel"]: _face_down(sl["bezel"]), PRINT_7B["back"]: _face_up(sl["back"]),
+            PRINT_7B["fit"]: _face_down(s7.fit_frame(sl["bezel"])),
+            PRINT_7B["ring"]: _face_up(s7.fit_ring(sl["bezel"])),
+            PRINT_7B["joint"]: jb.union(jk)}
 
 
 def export_7b(out_dir="out", with_standins=True):

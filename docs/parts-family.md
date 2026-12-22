@@ -22,7 +22,7 @@ upgraded on their own.
 
 | Files | When |
 |---|---|
-| `nightstand_7b_fitring.stl` and `nightstand_7b_fitcheck.stl`, then `nightstand_7b_bezel.stl`, `nightstand_7b_back.stl` | Now: the first bezel was tight round the board (2026-12-21) and has 1 mm round the bracket and the buttons and a 5 mm keep-out at the antenna. Print the fit ring and check it over the board's back ([slab-7b.md](slab-7b.md), "Fit ring") |
+| `nightstand_7b_jointtest.stl`, `nightstand_7b_fitring.stl` and `nightstand_7b_fitcheck.stl`, then `nightstand_7b_bezel.stl`, `nightstand_7b_back.stl` | Now: 1 mm round the bracket and the buttons and a 5 mm keep-out at the antenna (2026-12-21); the bezel prints face down on the smooth plate with a PLA support interface under the glass ledge, and the bezel and back cover lock with a lap joint (2026-12-22). Print the joint test, the fit ring and the fit check (face down, PLA interface) first ([slab-7b.md](slab-7b.md), "Printed parts") |
 | `nightstand_plinth_medium.stl`, `nightstand_plinth_medium_base.stl`, `voice_tpu_feet.stl`, `voice_tpu_seal_rings.stl`, `voice_tpu_speaker_gasket.stl` | When the XIAO (due Dec 21–28) is on the Lite and its header height is measured ([voice-plinth.md](voice-plinth.md)) |
 
 **Don't print:**
@@ -49,7 +49,7 @@ NS_PLINTH_INSERT=4.2x4 python enclosure.py --family out/family-4.2   # plinth se
 | **Medium plinth** | Light sensor + ReSpeaker Lite with XIAO ESP32-S3 + Seeed 4 Ω 5 W speaker, firing down | 108 × 93 × 39.2 | Designed, not printed | `plinth_voice.py` | `nightstand_plinth_medium.stl`, `nightstand_plinth_medium_base.stl`, TPU `voice_tpu_*.stl` | [parts_medium](parts-family/img/parts_medium.png) |
 | **Full plinth** | Light sensor + reSpeaker Flex XVF3800 Linear-4 with XIAO + the same speaker | 116 × 93 × 40 | Designed, **don't print yet** | `plinth_flex.py` | `nightstand_plinth_full.stl`, `nightstand_plinth_full_base.stl`, TPU `nightstand_plinth_full_strip_gasket_tpu.stl` + the medium's TPU feet and speaker gasket | [parts_full](parts-family/img/parts_full.png) |
 | **4.3-inch enclosure** (Sunton ESP32-8048S043C) | Bezel + back cover with the tongue | 150.7 × 90.4 × 14.9 | **Printed** | `slab.py` | `nightstand_bezel.stl`, `nightstand_back.stl` | [parts_43](parts-family/img/parts_43.png) |
-| **7-inch enclosure** (Waveshare ESP32-S3-Touch-LCD-7B) | Bezel + back cover with the tongue and a full-width foot; the glass flush with the front | 211.1 × 131.8 × 25.0 | Redesigned to the measured board (flush glass, 2026-12-18); more room round the board after the first bezel print (2026-12-21) | `slab7.py` | `nightstand_7b_bezel.stl`, `nightstand_7b_back.stl`, `nightstand_7b_fitcheck.stl`, `nightstand_7b_fitring.stl` | [parts_7b](parts-family/img/parts_7b.png) |
+| **7-inch enclosure** (Waveshare ESP32-S3-Touch-LCD-7B) | Bezel + back cover with the tongue and a full-width foot; the glass flush with the front | 211.1 × 131.8 × 25.0 | Redesigned to the measured board (flush glass, 2026-12-18); more room round the board after the first bezel print (2026-12-21); lap joint, bezel printed face down (2026-12-22) | `slab7.py` | `nightstand_7b_bezel.stl`, `nightstand_7b_back.stl`, `nightstand_7b_fitcheck.stl`, `nightstand_7b_fitring.stl`, `nightstand_7b_jointtest.stl` | [parts_7b](parts-family/img/parts_7b.png) |
 
 The joint's numbers are in `enclosure/joint.py`; `enclosure/family.py` names the parts, switches between the plinths
 and writes every print file. The checks are in `enclosure/tests/test_family.py` (and each part's own tests).

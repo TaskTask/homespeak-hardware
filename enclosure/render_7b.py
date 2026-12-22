@@ -78,10 +78,10 @@ def load(path):
 
 
 def bezel_mesh():
-    """The bezel's print STL back in place (printed face up, its back face down: (x, y, z) -> (x, -y, Z_SPLIT - z))."""
+    """The bezel's print STL back in place (printed face down, its front face on the bed: (x, y, z) -> (x, y, z + Z_F))."""
     m = load(os.path.join(SRC, "nightstand_7b_bezel.stl"))
     q = m.points.copy()
-    m.points = np.c_[q[:, 0], -q[:, 1], s7.Z_SPLIT - q[:, 2]]
+    m.points = np.c_[q[:, 0], q[:, 1], q[:, 2] + s7.Z_F]
     return m
 
 
@@ -140,7 +140,7 @@ def part(p, m, color, edges=True, opacity=1.0):
 def clip(m, normal, origin):
     """Keep the side of the plane the normal points to, capped (closed meshes)."""
     try:
-        c = m.clip_closed_surface(normal=normal, origin=origin)
+        c = m.triangulate().clean().clip_closed_surface(normal=normal, origin=origin)
         if c.n_points:
             return c
     except Exception:
@@ -353,17 +353,35 @@ P = {"frame": (s7.OX1 - 3, by, s7.Z_F + 6), "glass": (GX + 80, by, s7.Z_GLASS), 
 res["ledge"] = finish(p, "ledge", P, {"pos": [(GX + 78, by - 400, -6), (GX + 78, by, -6), (0, 0, 1)],
                                       "parallel": 24})
 
-# ---------------- the fit-check frame, as printed (face up: its front on top) ----------------
+# ---------------- the fit-check frame, front up (it prints front down, as the bezel) ----------------
 p = new()
 ztop = s7.Z_LEDGE + s7.FIT_BASE
-part(p, load(os.path.join(SRC, "nightstand_7b_fitcheck.stl")), BLACK)
+m = load(os.path.join(SRC, "nightstand_7b_fitcheck.stl"))
+q = m.points.copy()
+m.points = np.c_[q[:, 0], -q[:, 1], ztop - (q[:, 2] + s7.Z_F)]       # 180 about X: normals stay outward
+part(p, m, BLACK)
 fy = -s7.to_board(0, d.FLEX_Y[0])[1]
 P = {"pocket": (s7.PX1, -s7.GCY + 20, ztop - s7.Z_F), "ledge": (s7.GX + 92, -s7.GCY, ztop - s7.Z_LEDGE),
      "tab": (s7.GX, -(s7.PY1 + s7.FIT_WALL + 3), ztop - s7.Z_F), "fnotch": (s7.to_board(sum(d.FLEX_X) / 2, 0)[0], fy, 0.5)}
 res["fitcheck"] = finish(p, "fitcheck", P, {"pos": [(GX - 60, -GCY + 300, 260), (GX, -GCY, 0), (0, 0, 1)],
                                             "zoom": 1.3})
 
-# ---------------- the fit ring, as printed (face up like the bezel: (x, y, z) -> (x, -y, Z_SPLIT - z)) ----------------
+# ---------------- section through the lap joint at the left-hand top cover screw ----------------
+sx, sy = s7.SCREWS[1]
+p = new()
+cut_n, cut_o = (0, 1, 0), (0, sy, 0)
+for m, c in ((bezel_mesh(), BLACK), (back_mesh(), BACKC)):
+    part(p, clip(m, cut_n, cut_o), c)
+part(p, clip(insert((sx, sy, s7.Z_SPLIT), (0, 0, -1)), cut_n, (0, sy - 0.05, 0)), BRASS)
+part(p, clip(screw((sx, sy, s7.HEAD_SEAT), (0, 0, -1), s7.SCREW_L), cut_n, (0, sy - 0.1, 0)), STEEL)
+P = {"lip": (s7.OX0 + s7.LIP_T / 2, sy, s7.Z_SPLIT + 1.0),
+     "step": (s7.OX0 + s7.LIP_T + s7.LIP_CLR + 0.8, sy, s7.Z_SPLIT + 1.0),
+     "vee": (s7.OX0 + 0.2, sy, s7.Z_SPLIT + s7.LIP_H + 0.3), "split": (s7.OX0 + 2.5, sy, s7.Z_SPLIT),
+     "ins": (sx + 2.0, sy, s7.Z_SPLIT - 4), "scr": (sx, sy, s7.Z_SPLIT + 5.5)}
+res["seam"] = finish(p, "seam", P, {"pos": [(s7.OX0 + 6, sy - 400, s7.Z_SPLIT + 1.5), (s7.OX0 + 6, sy, s7.Z_SPLIT + 1.5),
+                                            (0, 0, 1)], "parallel": 7.0})
+
+# ---------------- the fit ring, as printed (back side down: (x, y, z) -> (x, -y, Z_SPLIT - z)) ----------------
 p = new()
 part(p, load(os.path.join(SRC, "nightstand_7b_fitring.stl")), BLACK)
 (bx0, bx1, by1), (ax0, ax1, ay1) = s7.top_reliefs()
@@ -392,6 +410,8 @@ CALLOUTS = {
     "inside": [("sd", (-40, 40), 1), ("sd2", (40, -40), 0), ("chan", (50, 40), 1), ("antin", (-40, -50), 1)],
     "joint": [("foot", (60, 20), 1), ("step", (-60, -30), 1), ("tongue", (50, 30), 1), ("glass", (-50, -30), 1),
               ("pcb", (50, -30), 1)],
+    "seam": [("lip", (-50, 50), 1), ("step", (60, 40), 1), ("vee", (-50, -40), 1), ("split", (60, 60), 1),
+             ("ins", (70, 30), 1), ("scr", (70, -20), 1)],
     "fitring": [("brk", (-40, 40), 1), ("btn", (-40, -40), 1), ("ant", (40, -40), 1), ("fnotch", (40, 40), 1)],
     "fitcheck": [("pocket", (-50, 30), 1), ("ledge", (-50, -40), 1), ("tab", (-40, -40), 1), ("fnotch", (40, 40), 1)],
     "ledge": [("frame", (40, -50), 1), ("glass", (-40, -50), 1), ("tape", (-40, 50), 1), ("ledge", (40, 50), 1),

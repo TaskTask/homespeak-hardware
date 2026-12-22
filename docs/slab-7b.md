@@ -12,7 +12,7 @@ The 4.3-inch slab (`slab.py`) is untouched and still builds; the plinth fits eit
 
 ![From behind: six screws, four backup holes, a solid back cover, the plinth's rear USB-C](slab-7b/img/back_view.png)
 
-**2** printed parts (+ a fit-check frame and a fit ring) · **8** M3 heat-set inserts · **6** M3 × 16 + **2** M3 × 12 button heads ·
+**2** printed parts (+ a fit-check frame, a fit ring and a joint test) · **8** M3 heat-set inserts · **6** M3 × 16 + **2** M3 × 12 button heads ·
 **4** VHB pads · 4 more M3 × 16 only as a backup
 
 | | 4.3-inch slab | 7-inch slab |
@@ -73,6 +73,25 @@ Only the bezel's wall, level with it, guards the glass's edge. Knocks on the cor
 stands 0 to 0.1 proud of the glass with print tolerance), but the glass's edge is exposed to anything sliding across
 the face.
 
+## How the bezel and back cover join
+
+The 4.3-inch slab's lap joint (2026-12-22): the bezel's outer 1.2 of wall carries on 2.0 past the split as a lip, and
+the back cover's wall steps in 1.5 (the lip plus 0.3, slab.py's 0.2 plus 0.1 for PETG) for 2.1 under it. Edgewise
+the two can't slide apart; the six screws pull the inner faces together at the split, and the lip's end stops 0.1 short
+of the back cover's shoulder so it never takes the screws' load. The seam is a 0.5 V groove, as on the 4.3-inch slab.
+Neither part has an overhang: the bezel prints face down with the lip on top, the back cover back face down with its
+step on top. The cable channel runs out through the lip at the bottom; there are no other openings. The six cover
+screws and the four backup screws are unchanged and reached from the back as before.
+
+![Section through the lap joint at a side screw](slab-7b/img/seam.png)
+
+1. The bezel's lip, 1.2 thick.
+2. The back cover's stepped wall, 0.3 inside the lip.
+3. The V groove at the seam.
+4. The split: the faces the screws pull together.
+5. M3 heat-set insert in the bezel.
+6. M3 × 16 button head from the back.
+
 ## How it joins the plinth
 
 ![Section at the centre line: the foot in the plinth's cut, the tongue in its slot](slab-7b/img/joint.png)
@@ -131,24 +150,73 @@ python enclosure.py out       # every STL into enclosure/out/, the 7-inch slab's
 python enclosure.py --7b      # only the 7-inch slab (plus the render stand-ins in out/7b/)
 ```
 
-| File | Bed face | Size | Filament, time (OrcaSlicer, A1 0.4, ELEGOO PETG Rapid, 2026-12-21) |
+| File | Bed face | Size | Filament, time (A1 0.4 + AMS Lite, ELEGOO PETG Rapid; 2026-12-22) |
 |---|---|---|---|
-| `nightstand_7b_fitring.stl` | Back side down (**ledge side up**) | 172.8 × 110.3 × 13.4 | 19.9 g, 42 min |
-| `nightstand_7b_fitcheck.stl` | Ledge side down (**front up**) | 199.5 × 122.2 × 2.6 | 10.8 g, 51 min |
-| `nightstand_7b_bezel.stl` | Back face down (**front up**) | 211.1 × 131.8 × 15.0 | 66.4 g, 3 h 30 min with ironing |
-| `nightstand_7b_back.stl` | Back face down | 211.1 × 141.8 × 16.2, tongue and standoffs included | 82.9 g, 4 h 42 min |
+| `nightstand_7b_jointtest.stl` | Bezel corner front side down, back-cover corner back face down | 88.0 × 40.0 × 16.2, two pieces | 11.6 g, 39 min |
+| `nightstand_7b_fitring.stl` | Back side down (ledge side up) | 172.8 × 110.3 × 13.4 | 19.3 g, 36 min |
+| `nightstand_7b_fitcheck.stl` | **Front down**, smooth PEI, PLA interface under the ledge | 199.5 × 122.2 × 2.6 | about 12 g PETG + 3.7 g PLA + 2–3 g purge, about 50 min |
+| `nightstand_7b_bezel.stl` | **Front down**, smooth PEI, PLA interface under the ledge | 211.1 × 131.8 × 17.0 | about 71 g PETG + 3.5 g PLA + 2–3 g purge, about 3 h 20 min |
+| `nightstand_7b_back.stl` | Back face down | 211.1 × 141.8 × 16.2, tongue and standoffs included | 87.5 g, 3 h 1 min |
 | `nightstand_plinth.stl`, `nightstand_plinth_base.stl` | | Unchanged: the 4.3-inch slab's plinth, same files | |
 
-Print settings (PETG, all four):
+Print settings (all parts): PETG, 0.2 mm layers, 3 walls, 20 % gyroid infill, 5 top / 4 bottom layers, **no
+ironing**. The back cover, the fit ring and the joint test need no supports; the back cover gets a 5 mm brim.
 
-- 0.2 mm layers, 3 walls, 20 % gyroid infill, 5 top / 4 bottom layers, **no supports**. Nothing overhangs: the bezel
-  prints face up so the pocket and the ledge open upward, and the back cover's standoffs grow straight up.
-- **Ironing on, top surfaces only** (the bezel's front face and its ledge; the fit-check frame and fit ring the same). PrusaSlicer:
-  "Ironing: all top surfaces"; Orca / Bambu: "Ironing type: top surfaces". About 10–15 % flow, 0.1 spacing.
-- A 5 mm brim on the bezel and back cover: they're 211 long, and PETG lifts at corners. Both fit a 220 × 220 bed with
-  4.5 mm to spare.
-- Same filament for the bezel and the back cover. The bezel's front is now the top surface (ironed), the back cover's
-  back face the bed side.
+### The bezel: face down on the smooth plate, PLA under the ledge (2026-12-22)
+
+Ironing the face-up bezel's front didn't come out well, so the bezel now prints **front face down on the smooth PEI
+plate**: the front is the plate's finish. Face down, the one overhang is the glass ledge: it sits 1.62 above the bed
+over the glass pocket and is held only at its outer edge, so neither a chamfer (it would fill the pocket the glass goes
+in) nor a bridge (its inner edge is open) can carry it. It prints on a support whose top layers are **PLA** (AMS slot 2):
+PETG doesn't bond to PLA, so with no gap the ledge's face comes out flat and the support peels off clean. The ledge's
+face is where the VHB tape goes. The fit-check frame prints the same way, so it is a 50-minute test of the whole method.
+
+![The top PLA interface layer under the ledge: red, PLA; grey, the bezel](slab-7b/img/bezel_interface_layer.png)
+
+| Setting (OrcaSlicer / Bambu Studio) | Value |
+|---|---|
+| Plate | Smooth PEI (Bambu: "Smooth PEI Plate / High Temp Plate"), **thin even glue** (see below) |
+| Filaments | Slot 1 PETG (the bezel), slot 2 PLA (any colour; the same colour as the PETG saves flush) |
+| Supports | On, Normal (auto), **on build plate only**, threshold 30° |
+| Support / raft base | Filament 1 (PETG): the base is in the pocket and touches only the plate |
+| Support / raft interface | Filament 2 (PLA), 2 top interface layers, 0 bottom, interface spacing 0, rectilinear |
+| Top Z distance | **0** (the PLA touches the ledge) |
+| Support/object XY distance | 0.5 |
+| "Avoid interface filament for base" | On |
+| Prime tower | On, 35 wide (the swaps stop at 1.8 mm, so it stays about 2 mm tall) |
+| Elephant foot compensation | 0.15 (the pocket's front edge is on the bed: without it the glass's 0.25 gap closes up there) |
+| Brim | None |
+
+- Filament swaps: the PLA is on three layers (1.2, 1.4 and 1.6 mm), so about four swaps on the AMS Lite. At about 200
+  mm³ of flush each (Bambu Studio sets it from the colours) that is about 1 g of purge plus 1–2 g of prime tower, and
+  about 6–8 minutes (unload, load, flush, and the nozzle cooling from 255 to 220 for the PLA).
+- **Mixed temperatures:** PETG prints at 255 and PLA at 220, and both slicers refuse the pair until you allow it
+  (Bambu Studio: Preferences, "Remove mixed temperature restriction"; OrcaSlicer CLI `--allow-mix-temp`).
+- The support peels out of the pocket by hand; the ledge's face needs no sanding. Wipe it with isopropyl before the
+  tape, as before.
+- Not checked: the CLI this was sliced with (OrcaSlicer 2.4.2) won't print a support in a second filament (it drops
+  the interface or crashes), so the times and grams above come from the same support sliced all in PETG, with the PLA
+  part, the swaps and the purge worked out from its interface layers. Bambu Studio's own figures will differ a little.
+  `nightstand_7b_bezel.3mf` and `nightstand_7b_fitcheck.3mf` (in home-docs and the family share) carry all of this,
+  with the PETG in slot 1 and the PLA in slot 2.
+
+Cosmetic risks of the smooth plate, and what to do:
+
+- **PETG grips smooth PEI hard** and can pull flakes out of it, which marks both. Use a thin, even coat of glue (Bambu
+  liquid glue, or a glue stick spread level with a damp cloth); a blotchy coat shows as matte patches on the face. Let
+  the plate cool to room temperature before flexing the part off. Wash the front in warm soapy water to take the glue
+  off.
+- **The face shows the plate.** Scratches, dents and fingerprints on the plate print as glossy or matte marks. Wash the
+  plate with dish soap first, look at it in raking light, and move the part (or turn the plate round) to put the 211 ×
+  132 face on an unmarked area.
+- **The first layer is the face.** Calibrate the Z offset first; set the first layer slow (about 30 mm/s) and its
+  bottom surface pattern to monotonic line, so the lines run one way.
+- **Elephant's foot.** The front's outer edge is already a 3 mm round that turns into a 45° chamfer where it meets the
+  bed (`slab._soft_edge`), so any squish there hides in the chamfer. The glass pocket's front edge is square, so set
+  elephant foot compensation 0.15 rather than chamfer it: a chamfer there would widen the dark gap round the glass.
+  If the fit check's pocket is still tight at the front edge, go to 0.2.
+- If the smooth face still isn't good enough, the textured PEI plate takes the same settings with no glue and gives an
+  even texture.
 
 ### Fit check first
 
@@ -156,7 +224,7 @@ The glass's width (192.96) and corner radius (R7.88) are the drawing's, not meas
 `nightstand_7b_fitcheck.stl` before the bezel: the bezel's front cut down to the pocket and 1 mm of ledge, with a tab on
 the top (antenna) edge.
 
-![The fit-check frame as printed: front up, the tab on the top edge](slab-7b/img/fitcheck.png)
+![The fit-check frame, shown front up (it prints front down, like the bezel), the tab on the top edge](slab-7b/img/fitcheck.png)
 
 1. Pocket, the glass's outline + 0.25 a side, R8.1 corners.
 2. Ledge, 1.62 below the front (glass 1.12 + tape 0.5).
@@ -175,7 +243,7 @@ up. Check:
 
 `nightstand_7b_fitring.stl` checks the clearance round the board's back before the whole bezel: the bezel's wall round
 the ledge's opening, its full depth (13.4), 2.4 wide, with the button relief, the antenna keep-out and the flex notch.
-It prints like the bezel, with the face that sits on the glass on top.
+It prints back side down, with the face that sits on the glass on top.
 
 ![The fit ring as printed](slab-7b/img/fitring.png)
 
@@ -190,6 +258,15 @@ PCB's top edge, until it sits on the glass. Check:
 - It goes down with no force and touches neither the bracket, nor the switch, BOOT or RESET, nor the module.
 - It doesn't rock on the glass.
 - Look along the gap: it should be about 1 mm all round the bracket. Tight anywhere: tell us where.
+
+### Joint test (2026-12-22)
+
+The bezel and back cover now lock together with the 4.3-inch slab's lap joint (see "How the bezel and back cover
+join" below). `nightstand_7b_jointtest.stl` is one corner of each, 40 along both edges, with the side screw's insert:
+the bezel's corner (front side down, 11.5 tall, its lip on top) and the back cover's (back face down, 10.0 tall). Press
+an insert into the bezel piece, then push the two together: the lip should slide over the back cover's step by hand
+with no rocking. Put in an M3 × 16 and tighten it: the faces should close with an even V groove round the corner.
+Tight: tell us, and we open LIP_CLR from 0.3. Loose enough to rock: 0.2.
 
 ## Hardware
 
@@ -298,9 +375,9 @@ VHB reaches full strength in about a day; leave it face up until then.
 
 *Back cover, outside face up.*
 
-1. Six M3 × 16 button heads into the bezel's inserts. Tighten them in a cross pattern until the back cover seats on
-   the bezel all round, then snug. The joint is a plain butt joint (so the bezel prints face up): check the seam is
-   even before the last turn.
+1. Six M3 × 16 button heads into the bezel's inserts. Start the back cover square: the bezel's lip goes over its
+   stepped edge all round. Tighten them in a cross pattern until the back cover seats on the bezel all round, then
+   snug.
 2. Two M3 inserts in the tongue's bottom face, flush.
 3. Tongue: it goes into the plinth's slot.
 4. Backup screw holes (empty unless the tape lets go).
@@ -358,8 +435,11 @@ the board's mass (230 g, estimate). The black border no longer matters: nothing 
 ## Assumptions and decisions
 
 - **Flush glass, no lip** (Ryan, 2026-12-18). The glass is held by VHB pads on a ledge behind its overhang, with the
-  bracket's M3 points as a screwed backup. The bezel prints face up (ironed) so the ledge needs no support, which is
-  why the bezel and back cover meet in a butt joint now rather than the 4.3-inch slab's lap joint.
+  bracket's M3 points as a screwed backup.
+- **Bezel face down** (2026-12-22). Ironing the face-up bezel's front didn't come out well. Face down, the front is the
+  smooth plate's finish, and the ledge prints on a PLA support interface (above).
+- **Lap joint** (Ryan, 2026-12-22): the bezel and back cover lock together as the 4.3-inch slab's do. The butt joint
+  it replaces was there only so the bezel's back face could lie flat on the bed face up.
 - 0.25 of gap round the glass; the pocket follows the glass's corner radius.
 - The plinth is unchanged; the joint, cable path and stability checks above show it carries the 7-inch slab.
 - Landscape, with the drawing's top at the top: the antenna and BOOT / RESET at the top, the LCD's flex at the
