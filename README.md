@@ -124,6 +124,22 @@ snapshots (`tools/render/takeovers.txt`).
 |---|---|---|---|
 | ![Home with chips](test/snapshots/sunton-4.3/takeover-home-chips-more.png) | ![Doorbell over a ring](test/snapshots/sunton-4.3/takeover-doorbell-over-ring.png) | ![A turn over a ring](test/snapshots/sunton-4.3/takeover-turn-over-ring.png) | ![Urgent over the doorbell](test/snapshots/sunton-4.3/takeover-urgent-over-doorbell.png) |
 
+## A greeting when the room comes alive
+
+"Good morning", "Good afternoon" or "Good evening" shows for 5 s low on the screen when a tap wakes it (or leaves the
+clock or the photos), or when the light sensor sees the room light up: a lamp, the room lights or the shades opening,
+a step to at least 15 lx and three times the room's level over the last minute (dawn's slow rise never counts). At
+most once per morning (5:00), afternoon (12:00) and evening (17:00), never at night (22:00 to 5:00), only on a lit
+screen, and never over a takeover or a voice turn (it waits up to 4 s for one to go, then lapses). It never touches
+the backlight or takes a touch. **Off unless turned on** on the screen's settings page ("Greet the room"), per
+screen. Homespeak may send its own words and a small line (the weather, the next event) as protocol 2 screen key 7,
+to firmware whose hello caps say `greet`; otherwise the built-in words show (TaskTask/homespeak#20; **not tried in
+the room**). Logic and tests: `core/greeting.h`, `test/test_greeting`; renders: `tools/render/greeting.txt`.
+
+| On the clock | Over the home page |
+|---|---|
+| ![Greeting on the clock](test/snapshots/sunton-4.3/greeting-line.png) | ![Greeting over the home page](test/snapshots/waveshare-7b/greeting-home.png) |
+
 ## Protocol 2 (in progress)
 
 A smaller screen protocol: each page's layout is sent once and cached on the screen by hash, then only state

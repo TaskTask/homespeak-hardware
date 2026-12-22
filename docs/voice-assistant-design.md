@@ -31,6 +31,9 @@ Home Assistant is used only to read and control devices. There is no Assist pipe
   - **Chain:** speech-to-text, then Claude with tools, then ElevenLabs text-to-speech.
 - Tools: Home Assistant control and state, web search, timers, the sleep-sound player, and general answers from
   the model itself. Adding a tool (weather, calendar, shopping list) is one Python file.
+- Music on the house's other speakers through Home Assistant ("play jazz in the kitchen", "move the music to the
+  living room"): Music Assistant plays it on a listed HA media player, never on the 3 W bedside speaker
+  (TaskTask/homespeak#11, `voice/tools/music.py`).
 - Voice sees only the entities listed in a YAML file in git.
 - Every exchange is logged, and a replayable eval set scores any change to a prompt, model or the entity file.
 - Sleep sounds (ocean first, then rain, fan and others) play all night from the device itself and keep playing if
@@ -42,7 +45,8 @@ Home Assistant is used only to read and control devices. There is no Assist pipe
 - Knowing *who* is speaking (speaker ID). Everyone gets the same assistant. See open question 11.
 - Wake-word-free offline commands. Without the server, the only voice features are the ones on the device
   (ocean noise keeps playing, timers already set still ring). See Failure modes.
-- Music or podcast playback. The speaker is a 3 W bedside speaker; this is not a media player.
+- Music or podcast playback *on the bedside speaker*. It is a 3 W speaker, not a media player. Music on the
+  house's other speakers is in scope (see Goals).
 - Any change to the NSPanel Lovelace UI add-on. The screen's pages still come from it, unchanged.
 - Signed firmware, secure boot, flash encryption (same scope as the screen; see Security).
 
@@ -545,9 +549,14 @@ device's side → a fuzzy match above a threshold. If it's still ambiguous, the 
 the model asks ("the left lamp or the right one?"). A target that resolves to nothing is an error the model reports;
 it never guesses an entity.
 
-**Confirmation.** Entities marked `confirm: true` in the entity file (garage door, a lock) need the model to ask
-and the user to say yes in a follow-up before the server will run the action. The server checks this itself; it
-does not trust the model to have asked.
+**Safe mode.** Locks, garage doors, alarm panels and door openers are security devices. Voice can ask their
+status and move them only in their safe direction: lock a lock, close a garage door. Unlocking, opening, disarming
+or anything else is refused by the server before Home Assistant is called, whatever the model asks for, and a spoken
+"yes" can't get past it (TaskTask/homespeak#12, `voice/ha/safety.py`). Each entity's security class comes from HA
+(any `lock.*`, a cover with device class garage, gate or door, an alarm panel) or from `security:` in the entity
+file. Safe mode is on unless the entity file says `safe_mode: false`; no tool can turn it off, and who is speaking
+never changes it. `confirm: true` is still there for anything else the owner wants asked first: the model asks,
+the user says yes in a follow-up, and the server checks it itself rather than trusting the model to have asked.
 
 ### Home Assistant client
 
@@ -565,6 +574,7 @@ a room can pull in a whole HA area and then exclude things; each entity can have
 
 ```yaml
 version: 1
+safe_mode: true                           # locks and garage doors: status, lock and close only (the default)
 
 # Domains voice may ever touch. An area include only brings in these.
 domains: [light, switch, cover, climate, fan, scene, script, sensor, binary_sensor]
@@ -606,11 +616,9 @@ rooms:
     entities:                             # no include_area: only these
       light.kitchen_main: { names: [kitchen lights] }
       cover.garage_door:
-        names: [garage, garage door]
-        confirm: true                     # asks before acting
+        names: [garage, garage door]      # safe mode: voice can close it, never open it
       lock.front_door:
-        names: [front door]
-        read_only: true                   # voice can say if it's locked; it can't unlock it
+        names: [front door]               # safe mode: voice can say if it's locked and lock it, never unlock it
 
 groups:
   all bedroom lights: [light.bedside_left, light.bedside_right, light.bedroom_ceiling]
@@ -622,6 +630,8 @@ Rules:
 - Listing an entity under `entities:` includes it even outside the area, and adds its names.
 - An entity without names gets its HA friendly name as its only name.
 - `read_only`: state yes, control no. `confirm`: control only after a spoken yes.
+- `security: lock | garage | status | none`: the safe-mode class, when HA's data doesn't show it (`none` is the
+  owner's "I checked it" for a scene or a cover; never for a lock or an alarm panel).
 - Locks, alarms and garage doors are never brought in by an area include, only by name.
 - `voice-ents check` validates the file against live HA: unknown ids, names used twice in one room, areas that
   don't exist, and what each include actually brought in. `voice-ents show bedroom` prints exactly what voice
@@ -910,7 +920,7 @@ stage, and cost. The rule: a change to the prompt, a model, a tool or `entities.
 passing run at least as good as the last one; the run id goes in the commit message.
 
 The first set is about 80 cases: 40 HA (every room, "my", ambiguity, confirm, read-only, unknown names), 15 sleep sounds,
-10 timers, 10 questions and search, 5 must-refuse (unexposed entities, unlocking the front door).
+10 timers, 10 questions and search, 5 must-refuse (unexposed entities, unlocking the front door, opening the garage).
 
 ## Failure modes
 
@@ -950,8 +960,8 @@ The first set is about 80 cases: 40 HA (every room, "my", ambiguity, confirm, re
 - **Mute** stops the frames at the source (above).
 - **Stored audio** is turn audio only, kept 14 days unless promoted to an eval case. The family should know this;
   open question 7.
-- **Tool limits** are enforced by the server, not the prompt: unlisted entities don't exist, `read_only` and
-  `confirm` are checked in code.
+- **Tool limits** are enforced by the server, not the prompt: unlisted entities don't exist, `read_only`,
+  `confirm` and safe mode are checked in code.
 - **Out of scope**, as on the screen: signed OTA, secure boot, flash encryption. Anyone with the admin password or
   USB access can reflash the XIAO.
 
@@ -1039,10 +1049,12 @@ be run.
 Both nightstands live. Watch the turn log daily: promote misses to eval cases, add aliases, tune endpointing.
 Meet the latency targets.
 
-### Phase 3: later
+### Later work
 
-Weather, calendar and shopping list tools; a custom wake word; screen → XIAO direct sleep-sound control when the server
-is down (open question 10); XMOS updates over I2C; speaker ID if wanted.
+Later work is tracked as issues in [TaskTask/homespeak](https://github.com/TaskTask/homespeak/issues), not in a
+phase list here. Weather, calendar, shopping list, music on other speakers and safe mode are built. A custom wake
+word (#16), speaker ID (#18) and screen → XIAO sleep-sound control when the server is down (#17, open question 10)
+each have an issue there; XMOS updates over I2C don't have one yet.
 
 ## Open questions
 
@@ -1068,7 +1080,7 @@ Each has a recommendation; nothing here blocks phase 0 except 3 and 4, which pha
    proxy if the IoT network ever shares a segment with guests.
 9. **If AEC turns out weak?** *Recommend* keep ducking (on by default anyway) and turn barge-in off; report on
    Seeed's issue with our measurements.
-10. **Offline control?** *Recommend* (phase 3) the screen sends sleep-sound start/stop/volume straight to the XIAO's
+10. **Offline control?** *Recommend* (later, TaskTask/homespeak#17) the screen sends sleep-sound start/stop/volume straight to the XIAO's
     local endpoint when the server is down, so the most-used nightly action never depends on the server. A local
     STT/LLM fallback is not worth it for now.
 11. **Speaker ID?** *Recommend* no for v1. Revisit only if a per-person tool (calendar, "my alarm") needs it.

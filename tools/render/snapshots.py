@@ -35,7 +35,7 @@ SNAPSHOTS = ROOT / "test" / "snapshots"
 KNOWN_LINT = SNAPSHOTS / "known-lint.txt"
 
 
-DESKTOP_ONLY = ("tools/render/boot.txt", "tools/render/takeovers.txt")
+DESKTOP_ONLY = ("tools/render/boot.txt", "tools/render/takeovers.txt", "tools/render/greeting.txt")
 
 
 def desktop_only():

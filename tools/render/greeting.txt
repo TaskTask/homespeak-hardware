@@ -1,0 +1,22 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
+# The greeting when the room comes alive (TaskTask/homespeak#20, core/greeting.h): over the clock, with Homespeak's
+# line, over the home page, and under a ring (a takeover is above it; the board also takes it down).
+# tools/render/snapshots.py draws this for every board.
+@include test/fixtures/screensaver.txt
+time~7:12 AM~
+@greet Good morning
+@shot greeting-clock.ppm
+@greet Good morning|Sunny, 54°F. Dentist at 9:30 AM
+@shot greeting-line.ppm
+@reset
+pageType~cardGrid
+entityUpd~Bedroom~delete~~~~~~delete~~~~~~light~iid.sg8XG2AMR2~~17299~Left Lamp~0~light~iid.4KNJFZloCy~~17299~Right Lamp~0~light~iid.YdRpvtCteV~~17299~Room Lights~0~switch~iid.V0GIPHvClF~~65222~Tree~1
+time~6:02 PM~
+date~Wednesday, December 30
+@greet Good evening
+@shot greeting-home.ppm
+@voice {"t":"hello","server_time":1798000000.0}
+@voice {"t":"satellite","online":true}
+@voice {"t":"rings","list":[{"id":"k1","kind":"timer","label":"pasta","name":"pasta timer","duration_s":600,"ends_at":1797999990.0,"device":"voice-kitchen","room":"Kitchen"}]}
+@shot greeting-under-ring.ppm

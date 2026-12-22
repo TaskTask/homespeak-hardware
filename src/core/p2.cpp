@@ -259,6 +259,7 @@ std::string P2Session::hello() const {
   cap(device_.photo, "photo");
   cap(device_.cache && card_ != nullptr, "cache");
   cap(true, "layout");  // the density and home layout screen keys (5, 6)
+  cap(greeter_ != nullptr && greeter_->enabled(), "greet");  // the greeting's words (screen key 7)
   w.text(caps);
   w.array(n);
   for (size_t i = 0; i < n; ++i) w.uint(hashes[i]);
@@ -987,6 +988,22 @@ bool P2Session::on_screen(const uint8_t* p, size_t n, uint8_t* result) {
       uint32_t v;
       if (!r.read_uint(&v)) return false;
       st_->set_home_layout(v == 1 ? HomeLayout::Split : HomeLayout::Classic);
+      return true;
+    }
+    case p2::kGreeting: {
+      uint32_t len;
+      if (!r.read_array(&len)) return false;
+      GreetingText t;
+      for (uint32_t i = 0; i < len && i < 4; ++i) {  // later elements: a newer server's, skipped
+        std::string s;
+        if (!read_str(r, &s)) return false;
+        if (i < 3) {
+          t.title[i] = std::move(s);
+        } else {
+          t.line = std::move(s);
+        }
+      }
+      if (greeter_ != nullptr) greeter_->set_text(std::move(t));
       return true;
     }
     default:

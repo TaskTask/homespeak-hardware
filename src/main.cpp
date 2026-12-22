@@ -29,6 +29,7 @@
 #include "core/brightness.h"
 #include "core/clock_source.h"
 #include "core/doorbell.h"
+#include "core/greeting.h"
 #include "core/interaction.h"
 #include "core/p2.h"
 #include "core/page_model.h"
@@ -37,7 +38,9 @@
 #include "core/protocol.h"
 #include "core/screen.h"
 #include "core/voice_state.h"
+#include "ui/greeting.h"
 #include "ui/theme.h"
+#include "ui/timer_screens.h"
 #include "ui/ui.h"
 #include "ui/voice_overlay.h"
 
@@ -99,6 +102,9 @@ constexpr uint32_t kDefaultAwakeS = 20;
 uint32_t g_doorbell_view = 0;
 std::string g_frame_buf;
 uint32_t g_frames = 0;
+
+// The greeting when the room comes alive (core/greeting.h): cued by a waking tap or a light step.
+Greeter g_greeter;
 
 // Voice assistant (optional): what the overlay shows, fed by board/voice_link.
 VoiceState g_voice;
@@ -265,8 +271,10 @@ void touch_indev_cb(lv_indev_t*, lv_indev_data_t* data) {
     }
     if (act == TouchAction::Wake) {
       Serial.println("[ui] tap woke the screen (swallowed)");
+      g_greeter.on_tap(now);
     } else if (act == TouchAction::ExitScreensaver) {
       send_event(ev_button("screensaver", "bExit", "1"));
+      g_greeter.on_tap(now);
     } else if (act == TouchAction::SwipeNext || act == TouchAction::SwipePrev) {
       const bool next = act == TouchAction::SwipeNext;
       Serial.printf("[photo] swipe %s\n", next ? "next" : "prev");
@@ -446,6 +454,22 @@ void handle_dark() {
 void handle_touch_debug() {
   if (!portal_guard(false)) return;
   portal_server().send(200, "text/plain", touch_debug_text());
+}
+
+// The greeting (core/greeting.h): shown when a cue is pending, the panel is lit, and nothing else has the screen; taken
+// down at once when something does.
+void greeting_loop(uint32_t now) {
+  const bool covered = voice_ui_wants_screen(now) || voice_ui_covers_screen() || timer_ui_covers() ||
+                       g_state.page() == "cardDoorbell" || g_state.is_popup();
+  if (covered) greeting_ui_hide();
+  const bool free = !covered && !g_blank.blanked() && !g_brightness.is_dark();
+  std::tm tm{};
+  const DayPart part = g_greeter.poll(now, local_time(tm), free);
+  if (part != DayPart::Night) {
+    Serial.printf("[greet] %s\n", g_greeter.title(part).c_str());
+    greeting_ui_show(g_greeter.title(part), g_greeter.line(), now, Greeter::kShowMs);
+  }
+  greeting_ui_render(now);
 }
 
 // An update from Homespeak waits for (and stops for) a voice turn and the doorbell: Homespeak holds it back too, but
@@ -861,7 +885,10 @@ void setup() {
   }
   check_boot_wipe();
 
-  if (!config_load(g_cfg)) {
+  const bool configured = config_load(g_cfg);
+  g_greeter.set_enabled(g_cfg.greeting);
+  Serial.printf("[greet] %s\n", g_cfg.greeting ? "on" : "off (the settings page turns it on)");
+  if (!configured) {
     g_setup_mode = true;
     portal_begin_setup();
     show_portal_screen();
@@ -906,6 +933,7 @@ void setup() {
       if (mem != nullptr) {
         g_p2 = new (mem) P2Session(&g_state, p2_send, p2_log);
         g_p2->set_clock(&g_clock);
+        g_p2->set_greeter(&g_greeter);
       }
     }
     voice_begin(g_cfg, NS_FIRMWARE_VERSION, g_p2 != nullptr);
@@ -1010,7 +1038,10 @@ void loop() {
         ui_set_offline(!screen_link_up(), offline_banner(now));
       }
     }
-    if (light_sensor_loop(now)) net_publish_lux(*light_sensor_lux());
+    if (light_sensor_loop(now)) {
+      net_publish_lux(*light_sensor_lux());
+      if (g_greeter.on_lux(*light_sensor_lux(), now)) Serial.printf("[greet] the room lit up (%.1f lx)\n", *light_sensor_lux());
+    }
     update_backlight(now);
     net_report_backlight(backlight_duty());
     if (!g_blank.blanked()) {
@@ -1020,6 +1051,7 @@ void loop() {
       card_frames(now);
       photo_acks();
       voice_ui_render(now);
+      greeting_loop(now);
     }
   }
   const uint32_t t0 = millis();

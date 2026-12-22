@@ -128,6 +128,21 @@ bool related(lv_obj_t* a, lv_obj_t* b) {
   return false;
 }
 
+// A label under a later label, or under a later box with a background.
+void check_covered(const std::vector<Drawn>& drawn, std::vector<std::string>* out) {
+  for (size_t i = 0; i < drawn.size(); ++i) {
+    if (!drawn[i].label) continue;
+    for (size_t j = i + 1; j < drawn.size(); ++j) {
+      if (!drawn[j].label && !drawn[j].opaque) continue;
+      if (related(drawn[i].obj, drawn[j].obj)) continue;
+      lv_area_t both;
+      if (!lv_area_intersect(&both, &drawn[i].area, &drawn[j].area)) continue;
+      if (lv_area_get_width(&both) <= 2 || lv_area_get_height(&both) <= 2) continue;
+      out->push_back("covered: " + describe(drawn[i].obj) + " under " + describe(drawn[j].obj));
+    }
+  }
+}
+
 }  // namespace
 
 std::vector<std::string> render_lint(lv_obj_t* screen) {
@@ -143,6 +158,14 @@ std::vector<std::string> render_lint(lv_obj_t* screen) {
   lv_obj_t* top = lv_layer_top();
   for (uint32_t i = 0; i < lv_obj_get_child_count(top); ++i) {
     lv_obj_t* c = lv_obj_get_child(top, i);
+    // A card over the page for a few seconds on purpose (LV_OBJ_FLAG_USER_1: the greeting, ui/greeting.cpp): what
+    // it covers isn't a layout problem; its own text is still checked.
+    if (lv_obj_has_flag(c, LV_OBJ_FLAG_USER_1)) {
+      std::vector<Drawn> own;
+      if (visible(c)) walk(c, clip, &own, &out);
+      check_covered(own, &out);
+      continue;
+    }
     lv_area_t a;
     lv_obj_get_coords(c, &a);
     if (visible(c) && lv_obj_get_style_bg_opa(c, LV_PART_MAIN) >= LV_OPA_COVER && lv_area_is_in(&clip, &a, 0)) {
@@ -150,16 +173,6 @@ std::vector<std::string> render_lint(lv_obj_t* screen) {
     }
     walk(c, clip, &drawn, &out);
   }
-  for (size_t i = 0; i < drawn.size(); ++i) {
-    if (!drawn[i].label) continue;
-    for (size_t j = i + 1; j < drawn.size(); ++j) {
-      if (!drawn[j].label && !drawn[j].opaque) continue;
-      if (related(drawn[i].obj, drawn[j].obj)) continue;
-      lv_area_t both;
-      if (!lv_area_intersect(&both, &drawn[i].area, &drawn[j].area)) continue;
-      if (lv_area_get_width(&both) <= 2 || lv_area_get_height(&both) <= 2) continue;
-      out.push_back("covered: " + describe(drawn[i].obj) + " under " + describe(drawn[j].obj));
-    }
-  }
+  check_covered(drawn, &out);
   return out;
 }

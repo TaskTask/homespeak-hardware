@@ -44,6 +44,8 @@ struct PanelConfig {
   std::string voice_url;    // wss://host:8766 of the voice server (ws://host:8765 while the server allows plain)
   std::string voice_token;  // this screen's device token (a DEVICE_TOKENS entry named with its device ID)
   std::string voice_tile = "sound";  // the home tile right of the clock: "sound" (sleep sound) or "mute"
+  // A greeting when the room comes alive (core/greeting.h): off unless turned on here, per screen.
+  bool greeting = false;
   std::string voice_pin;    // for wss://: the server certificate's SHA-256; blank = the live server's (kVoiceDefaultPin)
   PairedServer paired;      // set by pairing, not by the form
 };
