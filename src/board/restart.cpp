@@ -9,6 +9,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
+#include "board/backlight.h"
 #include "board/voice_link.h"
 
 namespace {
@@ -42,6 +43,11 @@ void system_restart(const char* why) {
     nvs.putString(kKey, why);
     nvs.end();
   }
+  // The backlight off first: the panel stops being driven as the chip resets, and on the 7B the IO expander would
+  // keep the backlight lit through the reset over whatever the panel shows then. The next boot lights it again
+  // from the light sensor (core/brightness.h).
+  step("backlight off");
+  backlight_set_duty(0);
   step("voice link");
   voice_stop_for_restart();
   // Wi-Fi is left to esp_restart()'s own shutdown handler (esp_wifi_stop). 6334f16 turned it fully off here

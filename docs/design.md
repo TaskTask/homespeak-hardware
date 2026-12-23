@@ -59,8 +59,10 @@ These would make it a failure even if it technically works:
   (`src/core/veml7700.*`, Wire bus in `src/board/light_sensor.cpp`): auto gain and integration time over eight
   ranges, from 0.0042 lx/count (gain 2, 800 ms) for a dark bedroom up to ~140 klx, with Vishay's resolution table
   and high-lux correction (app note 84323, rev 06-Mar-2025). Gain 1 and 2 are kept below ~100 lx, where the app
-  note says they stay linear. If the sensor stops answering (3 failed reads), the backlight falls back to the
-  add-on's dimmode and the driver retries every 5 s; a sensor missing at boot is not polled at all.
+  note says they stay linear. If the sensor stops answering (3 failed reads), a dark room stays dark, a lit one
+  dims to the readable floor (never brighter), and the driver retries every 5 s; a sensor missing at boot is not
+  polled at all and the backlight follows the add-on's dimmode. At boot the backlight stays off until the sensor's
+  first reading (`src/core/brightness.h`).
 - **Power:** USB-C from a wall adapter at the nightstand, into a panel-mount USB-C receptacle on the back of the
   plinth. From the 2026-12-08 dry fit its VBUS and GND are wired to the board's 4-pin `P1` header (silkscreened 5V
   and GND, 1.25 mm pitch; a side-entry header on the USB-C edge, below the receptacle, pins GND / RXD / TXD / 5V top

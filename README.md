@@ -10,8 +10,9 @@ ESP32-S3-Touch-LCD-7B 7" 1024x600, or an Elecrow CrowPanel 7.0 800x480; see [Sup
 [NSPanel Lovelace UI](https://github.com/joBr99/nspanel-lovelace-ui) panel over MQTT, so the add-on and its
 editor drive the screen unchanged. A VEML7700 light sensor sets the backlight, fully dark in a dark room
 (below 0.5 lx for 5 s; back on at once above 1.5 lx).
-At power-on the backlight starts at the readable floor (8%) and waits up to 5 s for the sensor's first reading,
-then goes off (dark room) or eases up; without a sensor it eases up to the add-on's level.
+At power-on, and on every restart, the backlight stays off until the sensor's first reading (up to 5 s), then stays
+off in a dark room or lights from that reading; a sensor that never reads gives the readable floor (8%), never more.
+Without a sensor it starts at the readable floor and eases up to the add-on's level.
 
 Status: early bring-up. See [docs/design.md](docs/design.md) and [docs/plan.md](docs/plan.md).
 
@@ -182,9 +183,12 @@ boot report on `tele/<panel>/boot` says which happened. Details and the test pro
 [docs/ota-rollback.md](docs/ota-rollback.md).
 
 On Wi-Fi the board scans every channel and joins the strongest access point (never a fixed one), with modem
-sleep off (`src/core/wifi_join.h`). Offline for 3 minutes, it drops Wi-Fi and joins again, and after 15 minutes it
-restarts. Offline means MQTT down on a board with a broker. On a paired screen with no broker, it means Wi-Fi down
-or no Homespeak link (`src/core/net_health.h`).
+sleep off (`src/core/wifi_join.h`). Offline for 3 minutes, it drops Wi-Fi and joins again, and again after a wait
+that doubles up to 30 minutes, with jitter. It never restarts for being offline: a Homespeak restart or outage leaves
+the screen on its last page, clock, timers and alarms, showing offline, while it reconnects (the link backs off from
+2 s to 60 s, with jitter: `src/core/link_retry.h`). Offline means MQTT down on a board with a broker. On a paired
+screen with no broker, it means Wi-Fi down or no Homespeak link (`src/core/net_health.h`). The host test
+`test/test_link_soak` drives a simulated week of outages through this code.
 
 ## Security
 

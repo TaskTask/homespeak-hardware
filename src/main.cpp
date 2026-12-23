@@ -366,7 +366,8 @@ void unblank_panel(uint32_t now) {
 
 // The add-on's dimmode is the ceiling (dim level while sleeping, active level while awake);
 // the light sensor sets the level under it, and without one the ceiling is the level. A woken screen stays readable,
-// and so does the setup screen. The panel lights at the readable floor at boot (Brightness::start_duty) and eases from there.
+// and so does the setup screen. With a sensor the panel stays off at boot until its first reading (core/brightness.h);
+// without one it lights at the readable floor (Brightness::start_duty) and eases from there.
 void update_backlight(uint32_t now) {
   static bool started = false;
   static uint32_t last = 0;
@@ -812,6 +813,19 @@ void check_boot_wipe() {
 
 void setup() {
   Serial.begin(115200);
+  // The backlight off first, before anything else can take time: a restart must not light a dark room
+  // (core/brightness.h). On the 7B the IO expander keeps its outputs through an ESP reset, so a panel that was lit
+  // stays lit, over a panel no longer being driven, until this.
+#if defined(NS_BOARD_WAVESHARE_7B)
+  // The backlight, panel power and touch reset sit on the IO expander, on this same bus.
+  Wire.begin(kSensorI2cSda, kSensorI2cScl, kSensorI2cHz);
+  Wire.setTimeOut(10);
+  backlight_init();
+#else
+  backlight_init();
+  Wire.begin(kSensorI2cSda, kSensorI2cScl, kSensorI2cHz);
+  Wire.setTimeOut(10);  // an empty or floating bus must not stall boot
+#endif
   delay(200);
   // The Wi-Fi driver logs errors only. The framework's prebuilt linker script puts its info and warning format strings
   // (.rodata_wlog_info / _warning) in .flash.rodata_noload, which is not in the image, while the runtime log level
@@ -835,20 +849,10 @@ void setup() {
                 *ota_boot_reset_hw() != '\0' ? " hw " : "", ota_boot_reset_hw());
   if (!crash_note().empty()) Serial.printf("[boot] task watchdog fired with %s\n", crash_note().c_str());
 
-#if defined(NS_BOARD_WAVESHARE_7B)
-  // The backlight, panel power and touch reset sit on the IO expander, on this same bus.
-  Wire.begin(kSensorI2cSda, kSensorI2cScl, kSensorI2cHz);
-  Wire.setTimeOut(10);
-  backlight_init();
-#else
-  backlight_init();
-  Wire.begin(kSensorI2cSda, kSensorI2cScl, kSensorI2cHz);
-  Wire.setTimeOut(10);  // an empty or floating bus must not stall boot
-#endif
   i2c_scan();
   if (g_lux_present) {
     light_sensor_begin();
-    g_brightness.await_first_lux();  // hold the start level until it reads (or 5 s)
+    g_brightness.await_first_lux();  // the backlight stays off until it reads (or 5 s, then dim)
   }
   touch_init();
 #if defined(NS_BOARD_WAVESHARE_7B) || defined(NS_BOARD_CROWPANEL_7)
@@ -924,7 +928,9 @@ void setup() {
   }
   lv_timer_handler();
   delay(400);  // let the first frame land before lighting the panel
-  backlight_set_duty(g_brightness.start_duty());  // dim, never the ceiling: a restart must not light up a dark room
+  // Off while the light sensor's first reading is awaited (update_backlight sets the level from it); without a
+  // sensor the readable floor, never the ceiling: a restart must not light up a dark room.
+  backlight_set_duty(g_brightness.start_duty());
 }
 
 void loop() {
