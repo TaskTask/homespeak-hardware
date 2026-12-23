@@ -174,7 +174,14 @@ void on_event(WStype_t type, uint8_t* payload, size_t len) {
           last_ms = now;
         }
       }
-      if (g_up) g_retry.disconnected(millis(), esp_random(), g_token_refused);  // the next try waits (backs off)
+      // The next try waits, counted from now. A link that was up backs off (or starts over if it was stable); an
+      // attempt that failed before it came up (an HTTP upgrade refused, or one that hung to the library's header
+      // timeout) gets a full wait from its failure, not whatever was left from when it started.
+      if (g_up) {
+        g_retry.disconnected(millis(), esp_random(), g_token_refused);
+      } else {
+        g_retry.attempted(millis(), esp_random(), g_token_refused);
+      }
       g_up = false;
       {
         std::lock_guard<std::mutex> lock(g_mu);

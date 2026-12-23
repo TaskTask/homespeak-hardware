@@ -288,8 +288,12 @@ void run_soak(uint32_t seed, uint32_t hours) {
         s.retry.attempted(now + took, rng.next());
         if (server != Server::Down) {
           s.connecting = true;  // TCP and TLS up; the upgrade answer takes a moment (none if half-open)
-          s.connect_done_ms = now + rng.range(200, 3000);
+          // Half-open: no answer, until the library's 5 s header timeout.
+          s.connect_done_ms = now + (server == Server::HalfOpen ? 5000u : rng.range(200, 3000));
         }
+      } else if (s.connecting && s.retry.due(now)) {
+        // As on the board: the due branch runs while an upgrade is still pending; loop() only polls it.
+        s.retry.attempted(now, rng.next());
       }
       if (s.connecting && static_cast<int32_t>(now - s.connect_done_ms) >= 0) {
         s.connecting = false;
@@ -310,8 +314,13 @@ void run_soak(uint32_t seed, uint32_t hours) {
             allocs_after_first_reconnect = g_live_allocs;
             p2_after_first_reconnect = g_p2_live;
           }
+        } else {
+          // The upgrade failed (no answer by the header timeout, or the server went away): WStype_DISCONNECTED with
+          // the link never up, which schedules a full wait from now (board/voice_link.cpp).
+          s.retry.attempted(now, rng.next());
+          s.last_attempt_end_ms = now;
+          s.last_attempt_ms = now;
         }
-        // Half-open: the upgrade never answers; the library's header timeout closes it (the next try is scheduled).
       }
       if (s.up && server == Server::HalfOpen && !s.live.dead(now)) {
         // nothing arrives: LinkLiveness closes it after kLinkDeadMs
