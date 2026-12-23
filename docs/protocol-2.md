@@ -530,7 +530,7 @@ A change to a data item or section redraws that section in place. Any other chan
 
 | Kind | Message | Notes |
 |---|---|---|
-| 32 | `[32, [2, 0], fw, board, width, height, caps, [hash, ...]]` | On every link up, right after the voice JSON hello. `caps` as 1.0's startup (`cardData+touch+doorbell+lux+voice`), plus `photo` (the photo page; not in 1.0's caps), `layout` (screen keys 5 density and 6 home layout) and `cache` (the SD card cache: the Sunton 4.3" with protocol 2, card or not). The hashes are the cached layouts, most recently used first (at most 32). |
+| 32 | `[32, [2, 0], fw, board, width, height, caps, [hash, ...]]` | On every link up, right after the voice JSON hello. `caps` as 1.0's startup (`cardData+touch+doorbell+lux+voice`), plus `photo` (the photo page; not in 1.0's caps), `layout` (screen keys 5 density and 6 home layout), `cache` (the SD card cache: the Sunton 4.3" with protocol 2, card or not), `swipe` (a nav tap that was a swipe says so, `swipe_next` / `swipe_prev`), `backlight-pwm` (the backlight dims; the CrowPanel 7.0's is on or off, so it doesn't say it) and `ota` (it takes `fw.offer`). Homespeak shows only what a screen says it can do (TaskTask/homespeak D124, `docs/protocol.md` "What a device can do"); a server that doesn't know a name ignores it. The hashes are the cached layouts, most recently used first (at most 32). |
 | 33 | `[33, hash]` | Send this layout. Answer with the `layout`, then the page's `state`. |
 | 34 | `[34, page, seq]` | Applied through `seq`: at once after a `state`; after deltas, 100 ms after the last one or at most every 500 ms. |
 | 35 | `[35, page]` | Send the page's `state` again: a gap, a refused message, or the 1.0 `renderCurrentPage`. |

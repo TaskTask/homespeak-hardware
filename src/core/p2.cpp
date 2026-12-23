@@ -259,6 +259,9 @@ std::string P2Session::hello() const {
   cap(device_.photo, "photo");
   cap(device_.cache && card_ != nullptr, "cache");
   cap(true, "layout");  // the density and home layout screen keys (5, 6)
+  cap(device_.swipe, "swipe");
+  cap(device_.backlight_pwm, "backlight-pwm");
+  cap(device_.ota, "ota");
   w.text(caps);
   w.array(n);
   for (size_t i = 0; i < n; ++i) w.uint(hashes[i]);
