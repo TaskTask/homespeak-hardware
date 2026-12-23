@@ -7,6 +7,7 @@
 #include <WebSocketsClient.h>
 #include <WiFi.h>
 #include <esp_heap_caps.h>
+#include <esp_random.h>
 #include <freertos/idf_additions.h>
 
 #include <atomic>
@@ -17,6 +18,7 @@
 #include "board/discovery.h"
 #include "board/resolve.h"
 #include "core/link_liveness.h"
+#include "core/link_retry.h"
 #include "core/pairing.h"
 #include "core/voice_state.h"
 
@@ -59,6 +61,9 @@ std::string g_pin;  // 64 lowercase hex digits, for wss://
 std::string g_ca_pem;
 TaskHandle_t g_task = nullptr;
 LinkLiveness g_live;  // voice task only (on_event runs inside g_ws.loop())
+LinkRetry g_retry;    // voice task only: when to try the link again (core/link_retry.h)
+// Between tries the library's own reconnect timer is set out of reach, so only g_retry starts an attempt.
+constexpr unsigned long kLibraryNeverMs = 0x7FFFFFFFUL;
 std::atomic<bool> g_pin_mismatch{false};
 bool g_paired = false;  // the server this screen paired with: its address may be refreshed from its advert
 std::string g_stored_host;  // the paired (or typed) address, which an advert never replaces for good
@@ -85,13 +90,17 @@ void log_memory(const char* when) {
 // A wrong certificate at an address an advert gave (not the stored one) says nothing about Homespeak: anyone can
 // copy its advert. Only the stored address counts, and for a paired screen only after kMismatchesToReport in a row,
 // so one odd answer doesn't stop the panel.
+bool g_learn_mismatch = false;  // the last learn_pinned_certificate() failed on a wrong pin, not on reaching it
+
 bool learn_pinned_certificate(bool from_advert) {
   std::string got, pem;
+  g_learn_mismatch = false;
   if (!fetch_server_certificate(g_addr, g_port, &got, &pem)) {
     Serial.printf("[voice] TLS: can't reach %s:%u (or it sent no certificate)\n", g_host.c_str(), g_port);
     return false;
   }
   if (got != g_pin) {
+    g_learn_mismatch = true;
     Serial.printf("[voice] TLS: the certificate at %s:%u (sha256 %s) doesn't match the pin; not connecting\n",
                   g_host.c_str(), g_port, got.c_str());
     if (!from_advert && (!g_paired || ++g_mismatches >= kMismatchesToReport)) g_pin_mismatch = true;
@@ -130,6 +139,7 @@ void on_event(WStype_t type, uint8_t* payload, size_t len) {
     case WStype_CONNECTED: {
       Serial.printf("[voice] connected (%s)\n", g_tls ? "wss, pinned" : "plain ws");
       g_live.connected(millis());
+      g_retry.connected(millis());
       g_up = true;
       g_refusals = 0;
       g_token_refused = false;
@@ -149,9 +159,8 @@ void on_event(WStype_t type, uint8_t* payload, size_t len) {
       if (payload != nullptr &&
           disconnect_is_unauthorized(std::string_view(reinterpret_cast<const char*>(payload), len))) {
         Serial.printf("[voice] Homespeak refused this screen's token (HTTP 401, %d in a row)\n", g_refusals + 1);
-        if (++g_refusals >= kRefusalsToReport && !g_token_refused.exchange(true)) {
-          g_ws.setReconnectInterval(60000);  // it won't change by itself; don't hammer the server
-        }
+        // It won't change by itself: from then on the retries wait at least kLinkRefusedMs (g_retry).
+        if (++g_refusals >= kRefusalsToReport) g_token_refused = true;
       } else if (payload != nullptr && len > 0) {
         // Any other refusal of the upgrade (e.g. HTTP 404: Homespeak knows the token but not this screen) was silent:
         // the first 7B retried every 6 s for hours with nothing in its log (2026-12-19). Log it, at most once a minute.
@@ -164,6 +173,14 @@ void on_event(WStype_t type, uint8_t* payload, size_t len) {
           logged_once = true;
           last_ms = now;
         }
+      }
+      // The next try waits, counted from now. A link that was up backs off (or starts over if it was stable); an
+      // attempt that failed before it came up (an HTTP upgrade refused, or one that hung to the library's header
+      // timeout) gets a full wait from its failure, not whatever was left from when it started.
+      if (g_up) {
+        g_retry.disconnected(millis(), esp_random(), g_token_refused);
+      } else {
+        g_retry.attempted(millis(), esp_random(), g_token_refused);
       }
       g_up = false;
       {
@@ -212,6 +229,8 @@ void on_event(WStype_t type, uint8_t* payload, size_t len) {
 
 void voice_task(void*) {
   bool started = false;
+  bool wifi_was_down = false;
+  g_retry.start_over(millis());
   for (;;) {
     if (g_stop) {
       if (started) {
@@ -237,10 +256,21 @@ void voice_task(void*) {
         g_up = false;
         g_ws.disconnect();
       }
+      wifi_was_down = true;
       vTaskDelay(pdMS_TO_TICKS(500));
       continue;
     }
+    if (wifi_was_down) {
+      wifi_was_down = false;
+      g_retry.start_over(millis());  // a new Wi-Fi link: try Homespeak at once, then back off from the start
+    }
     if (!started) {
+      // Before the WebSocket exists (resolving, learning the certificate): the same backoff, in short sleeps so a
+      // restart or a halt is still seen at once.
+      if (!g_retry.due(millis())) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+        continue;
+      }
       bool from_advert = false;
       if (kHasPairing && g_paired && g_tls && g_ca_pem.empty()) from_advert = refresh_paired_address();
       // A name is resolved here, once per start: the WebSocket client (and the TLS probe) given a name would look
@@ -248,7 +278,7 @@ void voice_task(void*) {
       // wss:// the certificate is then checked against the address, as with an address in the URL.
       if (!resolve_host(g_host, &g_addr)) {
         Serial.printf("[voice] %s doesn't resolve\n", g_host.c_str());
-        vTaskDelay(pdMS_TO_TICKS(5000));
+        g_retry.attempted(millis(), esp_random());
         continue;
       }
       if (g_tls) {
@@ -262,7 +292,8 @@ void voice_task(void*) {
               g_ignore_adverts_until = millis() + 600000;
               continue;
             }
-            vTaskDelay(pdMS_TO_TICKS(30000));  // a wrong pin won't fix itself; don't hammer the server
+            // A wrong pin won't fix itself: at least kLinkRefusedMs. Unreachable: back off, with jitter.
+            g_retry.attempted(millis(), esp_random(), g_learn_mismatch);
             continue;
           }
         }
@@ -272,18 +303,30 @@ void voice_task(void*) {
       }
       g_ws.setExtraHeaders(g_auth.c_str());
       g_ws.onEvent(on_event);
-      g_ws.setReconnectInterval(5000);
+      g_ws.setReconnectInterval(kLibraryNeverMs);  // only g_retry starts an attempt (below)
       // No enableHeartbeat: it closed a slow link whose pong came late behind a doorbell frame. g_live below
       // pings and calls the link dead only when nothing has come from the server for 45 s (core/link_liveness.h).
       started = true;
+      g_retry.start_over(millis());  // the server answered (or there's no TLS to learn): the first try now
     }
-    g_ws.loop();
+    if (g_retry.due(millis())) {
+      // Down and due: let the library make one connect attempt in this loop(), then put its timer out of reach.
+      // A connect in progress (the HTTP upgrade) isn't restarted by this; it only makes the next wait longer.
+      g_ws.setReconnectInterval(0);
+      g_ws.loop();  // a TCP connect (and TLS) runs inside this call, for up to seconds
+      g_ws.setReconnectInterval(kLibraryNeverMs);
+      // The wait counts from when the attempt returned: a connect that timed out must not make the next one due at
+      // once (screens timing out together would retry in step).
+      g_retry.attempted(millis(), esp_random(), g_token_refused);
+    } else {
+      g_ws.loop();
+    }
     if (g_up) {
       const uint32_t now = millis();
       if (g_live.dead(now)) {
         Serial.printf("[voice] nothing from the server for %lu s: closing the link\n",
                       static_cast<unsigned long>(g_live.quiet_ms(now) / 1000));
-        g_ws.disconnect();  // WStype_DISCONNECTED clears g_up; the client reconnects after its interval
+        g_ws.disconnect();  // WStype_DISCONNECTED clears g_up and schedules the next try (g_retry)
         g_live.connected(now);  // and doesn't close again before then
       } else if (g_live.ping_due(now)) {
         g_ws.sendPing();

@@ -100,14 +100,74 @@ static void test_start_duty_is_low() {
   TEST_ASSERT_TRUE(b.start_duty() > 0);
 }
 
-// A present sensor that has not read yet (auto-gain settling): hold at the start level.
+// A present sensor that has not read yet (auto-gain settling): the backlight stays OFF, whatever the ceiling.
 static void test_awaiting_lux_holds_at_start() {
   Brightness b;
   b.await_first_lux();
+  TEST_ASSERT_EQUAL_UINT8(0, b.start_duty());
   for (int i = 0; i < 100; ++i) {  // 4 s of 40 ms passes, under the 5 s timeout
-    TEST_ASSERT_EQUAL_UINT8(b.start_duty(), b.update(std::nullopt, 100, false, false, 0.04f));
+    TEST_ASSERT_EQUAL_UINT8(0, b.update(std::nullopt, 100, false, false, 0.04f));
+    TEST_ASSERT_EQUAL_UINT8(0, b.update(std::nullopt, 100, true, false, 0.0f));
   }
   TEST_ASSERT_TRUE(b.awaiting_lux());
+}
+
+// Boot in a dark room: from power-on to the first reading and long after it, the backlight is never on.
+static void test_boot_in_a_dark_room_never_lights() {
+  for (const float lux : {0.0f, 0.05f, 0.3f, 0.49f}) {
+    Brightness b;
+    b.await_first_lux();
+    TEST_ASSERT_EQUAL_UINT8(0, b.start_duty());
+    for (int i = 0; i < 30; ++i) TEST_ASSERT_EQUAL_UINT8(0, b.update(std::nullopt, 100, false, false, 0.04f));
+    for (int i = 0; i < 3000; ++i) TEST_ASSERT_EQUAL_UINT8(0, b.update(lux, 100, i % 2 == 0, false, 0.02f));
+    TEST_ASSERT_TRUE(b.is_dark());
+  }
+}
+
+// Boot in a dim room (between dark and lit): the readable floor, never more.
+static void test_boot_in_a_dim_room_is_the_floor() {
+  Brightness b;
+  b.await_first_lux();
+  for (int i = 0; i < 30; ++i) b.update(std::nullopt, 100, false, false, 0.04f);
+  for (int i = 0; i < 2000; ++i) TEST_ASSERT_TRUE(b.update(1.0f, 100, false, false, 0.02f) <= b.readable_duty());
+}
+
+// A tap before the first reading lights the readable floor only.
+static void test_tap_while_awaiting_lights_the_floor_only() {
+  Brightness b;
+  b.await_first_lux();
+  TEST_ASSERT_EQUAL_UINT8(b.readable_duty(), b.update(std::nullopt, 100, false, true, 0.04f));
+  TEST_ASSERT_EQUAL_UINT8(0, b.update(std::nullopt, 100, false, false, 0.04f));  // let go: off again
+}
+
+// A sensor that was found but never reads: after the timeout the readable floor, never the ceiling.
+static void test_sensor_never_reads_falls_back_dim() {
+  Brightness b;
+  b.await_first_lux();
+  uint8_t top = 0;
+  for (int i = 0; i < 3000; ++i) {
+    const uint8_t d = b.update(std::nullopt, 100, false, false, 0.02f);
+    top = d > top ? d : top;
+  }
+  TEST_ASSERT_FALSE(b.awaiting_lux());
+  TEST_ASSERT_EQUAL_UINT8(b.readable_duty(), top);
+  // Awake (a tap, the setup screen): still the floor. Under a sleeping ceiling of 0: off.
+  TEST_ASSERT_EQUAL_UINT8(b.readable_duty(), settle(b, std::nullopt, 100, false, true));
+  TEST_ASSERT_EQUAL_UINT8(0, settle(b, std::nullopt, 0, true, false));
+}
+
+// A sensor that drops out at night keeps the room dark; one that drops out in a lit room dims to the floor.
+static void test_sensor_dropout_keeps_dark_and_dims_when_lit() {
+  Brightness b;
+  b.await_first_lux();
+  TEST_ASSERT_EQUAL_UINT8(0, b.update(0.1f, 100, false, false, 0.04f));
+  for (int i = 0; i < 3000; ++i) TEST_ASSERT_EQUAL_UINT8(0, b.update(std::nullopt, 100, false, false, 0.02f));
+  TEST_ASSERT_TRUE(b.is_dark());
+  TEST_ASSERT_EQUAL_UINT8(b.readable_duty(), settle(b, std::nullopt, 100, false, true));  // a tap: readable
+  Brightness lit;
+  lit.await_first_lux();
+  TEST_ASSERT_UINT8_WITHIN(3, 255, settle(lit, 500.f, 100));
+  TEST_ASSERT_UINT8_WITHIN(1, lit.readable_duty(), settle(lit, std::nullopt, 100));
 }
 
 // First reading dark: straight to off, never via the ceiling.
@@ -127,8 +187,10 @@ static void test_first_lux_lit_eases_up_to_curve() {
   Brightness ref;
   const uint8_t curve = settle(ref, 30.f, 100);
   uint8_t prev = b.start_duty();
+  TEST_ASSERT_EQUAL_UINT8(0, prev);
   const uint8_t first = b.update(30.f, 100, false, false, 0.04f);
-  TEST_ASSERT_TRUE(first - prev < 10);  // no jump
+  TEST_ASSERT_EQUAL_UINT8(b.readable_duty(), first);  // off to the readable floor, then eases up
+  prev = first;
   for (int i = 0; i < 400; ++i) {
     const uint8_t d = b.update(30.f, 100, false, false, 0.04f);
     TEST_ASSERT_TRUE(d >= prev && d <= curve);
@@ -137,17 +199,17 @@ static void test_first_lux_lit_eases_up_to_curve() {
   TEST_ASSERT_UINT8_WITHIN(2, curve, prev);
 }
 
-// A present sensor with no reading in 5 s: ease up to the sensor-less level (the ceiling).
-static void test_first_lux_timeout_eases_to_ceiling() {
+// A present sensor with no reading in 5 s: off until then, then the readable floor (dim over bright).
+static void test_first_lux_timeout_falls_back_to_the_floor() {
   Brightness b;
   b.await_first_lux();
   for (int i = 0; i < 123; ++i) b.update(std::nullopt, 100, false, false, 0.04f);
-  TEST_ASSERT_EQUAL_UINT8(b.start_duty(), b.update(std::nullopt, 100, false, false, 0.04f));  // 4.96 s
+  TEST_ASSERT_EQUAL_UINT8(0, b.update(std::nullopt, 100, false, false, 0.04f));  // 4.96 s
   TEST_ASSERT_TRUE(b.awaiting_lux());
   const uint8_t d = b.update(std::nullopt, 100, false, false, 0.08f);  // 5.04 s: timed out
   TEST_ASSERT_FALSE(b.awaiting_lux());
-  TEST_ASSERT_TRUE(d > b.start_duty() && d < pct(15));
-  TEST_ASSERT_UINT8_WITHIN(2, 255, settle(b, std::nullopt, 100));
+  TEST_ASSERT_EQUAL_UINT8(b.readable_duty(), d);
+  TEST_ASSERT_EQUAL_UINT8(b.readable_duty(), settle(b, std::nullopt, 100));
 }
 
 // No sensor: start low and ease up to the ceiling instead of snapping to it.
@@ -164,7 +226,7 @@ static void test_no_sensor_eases_up_from_start() {
   TEST_ASSERT_UINT8_WITHIN(2, 255, settle(b, std::nullopt, 100));
 }
 
-// A tap while waiting for the sensor is readable at once (the start level is the readable floor).
+// A tap while waiting for the sensor is readable at once (the readable floor).
 static void test_tap_while_awaiting_is_readable() {
   Brightness b;
   b.await_first_lux();
@@ -422,9 +484,14 @@ int main(int, char**) {
   RUN_TEST(test_curve_monotonic_between_readable_and_ceiling);
   RUN_TEST(test_start_duty_is_low);
   RUN_TEST(test_awaiting_lux_holds_at_start);
+  RUN_TEST(test_boot_in_a_dark_room_never_lights);
+  RUN_TEST(test_boot_in_a_dim_room_is_the_floor);
+  RUN_TEST(test_tap_while_awaiting_lights_the_floor_only);
+  RUN_TEST(test_sensor_never_reads_falls_back_dim);
+  RUN_TEST(test_sensor_dropout_keeps_dark_and_dims_when_lit);
   RUN_TEST(test_first_lux_dark_goes_off);
   RUN_TEST(test_first_lux_lit_eases_up_to_curve);
-  RUN_TEST(test_first_lux_timeout_eases_to_ceiling);
+  RUN_TEST(test_first_lux_timeout_falls_back_to_the_floor);
   RUN_TEST(test_no_sensor_eases_up_from_start);
   RUN_TEST(test_tap_while_awaiting_is_readable);
   RUN_TEST(test_wake_guard);

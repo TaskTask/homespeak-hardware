@@ -13,7 +13,8 @@
 // Starts the link task if the config has a voice link: the typed server and token, or else the server this screen
 // paired with (core/pairing.h voice_link_settings). Connects as wss://host:port/v1/screen?name=<panel or paired
 // screen> (or ws:// for a plain URL) with the token as a Bearer token, sends hello{proto, fw} first, and
-// reconnects every 5 s while down. For wss:// only the certificate whose SHA-256 is the pin is accepted
+// reconnects while down, backing off from 2 s to 60 s with jitter (core/link_retry.h); a lost link never restarts the
+// board. For wss:// only the certificate whose SHA-256 is the pin is accepted
 // (voice_pin_for, or the paired pin), checked in the handshake before the token is sent. A paired screen first looks
 // for Homespeak's advert and follows it to a new address if the advert carries the same pin.
 // screen_p2: the screen also speaks screen protocol 2 (core/p2.h) on this link: the hello says so, and binary
