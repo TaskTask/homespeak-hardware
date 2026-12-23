@@ -302,14 +302,15 @@ void voice_task(void*) {
       started = true;
       g_retry.start_over(millis());  // the server answered (or there's no TLS to learn): the first try now
     }
-    const uint32_t now_try = millis();
-    if (g_retry.due(now_try)) {
+    if (g_retry.due(millis())) {
       // Down and due: let the library make one connect attempt in this loop(), then put its timer out of reach.
       // A connect in progress (the HTTP upgrade) isn't restarted by this; it only makes the next wait longer.
       g_ws.setReconnectInterval(0);
-      g_ws.loop();
+      g_ws.loop();  // a TCP connect (and TLS) runs inside this call, for up to seconds
       g_ws.setReconnectInterval(kLibraryNeverMs);
-      g_retry.attempted(now_try, esp_random(), g_token_refused);
+      // The wait counts from when the attempt returned: a connect that timed out must not make the next one due at
+      // once (screens timing out together would retry in step).
+      g_retry.attempted(millis(), esp_random(), g_token_refused);
     } else {
       g_ws.loop();
     }

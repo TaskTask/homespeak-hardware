@@ -153,6 +153,7 @@ struct Stats {
   uint32_t rejoins = 0;  // the watchdog's only action: NetWatchdog::Action has no restart to count
   uint32_t longest_back_ms = 0;  // server up again -> link up again
   uint32_t longest_wait_ms = 0;  // between two connect attempts
+  uint32_t shortest_rest_ms = UINT32_MAX;  // from an attempt returning to the next one starting
 };
 
 // The screen: the board's link logic (voice task + net task + main loop), minus the radio.
@@ -168,6 +169,8 @@ struct Screen {
   bool connecting = false;  // an attempt is in flight (the HTTP upgrade)
   uint32_t connect_done_ms = 0;
   uint32_t last_attempt_ms = 0;
+  uint32_t last_attempt_end_ms = 0;
+  uint32_t blocked_until = 0;
   uint32_t seq = 0;
   uint32_t hash = 0;
 
@@ -270,12 +273,19 @@ void run_soak(uint32_t seed, uint32_t hours) {
       }
       // The voice task: a dead link is closed; a down link tries again when the schedule says so.
       if (s.up && s.live.dead(now)) link_down(s, now, rng, stats);
-      if (!s.up && !s.connecting && s.retry.due(now)) {
+      if (!s.up && !s.connecting && static_cast<int32_t>(now - s.blocked_until) >= 0 && s.retry.due(now)) {
         if (stats.attempts > 0 && static_cast<int32_t>(now - s.last_attempt_ms) > static_cast<int32_t>(stats.longest_wait_ms))
           stats.longest_wait_ms = now - s.last_attempt_ms;
-        s.last_attempt_ms = now;
+        if (stats.attempts > 0 && s.last_attempt_end_ms != 0 && now - s.last_attempt_end_ms < stats.shortest_rest_ms)
+          stats.shortest_rest_ms = now - s.last_attempt_end_ms;
         ++stats.attempts;
-        s.retry.attempted(now, rng.next());
+        // The connect runs inside the library's loop(): refused at once, or (a third of the time) a 5 s TCP timeout,
+        // with the voice task blocked meanwhile. The next wait counts from when it returns.
+        const uint32_t took = server == Server::Down ? (rng.next() % 3 == 0 ? 5000u : 50u) : 0u;
+        s.blocked_until = now + took;
+        s.last_attempt_end_ms = now + took;
+        s.last_attempt_ms = now + took;
+        s.retry.attempted(now + took, rng.next());
         if (server != Server::Down) {
           s.connecting = true;  // TCP and TLS up; the upgrade answer takes a moment (none if half-open)
           s.connect_done_ms = now + rng.range(200, 3000);
@@ -285,6 +295,7 @@ void run_soak(uint32_t seed, uint32_t hours) {
         s.connecting = false;
         if (server == Server::Up) {
           s.up = true;
+          s.last_attempt_end_ms = 0;
           ++stats.reconnects;
           s.retry.connected(now);
           s.live.connected(now);
@@ -321,6 +332,7 @@ void run_soak(uint32_t seed, uint32_t hours) {
         s.connecting = false;
         s.retry.start_over(now + 3000);
         s.last_attempt_ms = now + 3000;
+        s.last_attempt_end_ms = 0;  // a new Wi-Fi link starts over: not a retry after a failed connect
       }
       // The main loop: protocol 2's fallback timer, the clock (local SNTP time while the server is away).
       if (s.p2->take_fallback(now)) {
@@ -343,13 +355,13 @@ void run_soak(uint32_t seed, uint32_t hours) {
     // Memory: whatever the session holds after its second link, it holds no more at the end, and its peak is
     // bounded (no growth with the number of outages).
     if (s.up) link_down(s, end, rng, stats);
-    char msg[300];
+    char msg[400];
     snprintf(msg, sizeof(msg),
              "seed %u: %u outages (%u half-open), %u drops mid-turn, %u with a sound playing, %u reconnects, %u tries, "
-             "%u rejoins, longest wait %u ms, back %u ms after the server; allocs %ld (after link 2: %ld, peak %ld), "
+             "%u rejoins, longest wait %u ms, shortest rest %u ms, back %u ms after the server; allocs %ld (after link 2: %ld, peak %ld), "
              "p2 %ld (after link 2: %ld, peak %ld)",
              seed, stats.outages, stats.half_open, stats.drops_mid_turn, stats.drops_with_sound, stats.reconnects,
-             stats.attempts, stats.rejoins, stats.longest_wait_ms, stats.longest_back_ms, g_live_allocs,
+             stats.attempts, stats.rejoins, stats.longest_wait_ms, stats.shortest_rest_ms, stats.longest_back_ms, g_live_allocs,
              allocs_after_first_reconnect, allocs_peak, g_p2_live, p2_after_first_reconnect, p2_peak);
     TEST_MESSAGE(msg);
     TEST_ASSERT_TRUE(stats.rejoins > 0);  // long outages did reach the watchdog, and it only rejoined
@@ -360,6 +372,9 @@ void run_soak(uint32_t seed, uint32_t hours) {
     TEST_ASSERT_TRUE(stats.reconnects > stats.outages / 2);
     // Waits: the backoff's cap plus its jitter (75 s), or the 60 s a refused token waits, plus a tick.
     TEST_ASSERT_TRUE(stats.longest_wait_ms <= 75000 + 3000 + kTick);
+    // Never a retry straight after a slow failed connect: at least the base wait less its jitter (or a rejoin's 3 s,
+    // which starts over), from when the attempt returned.
+    TEST_ASSERT_TRUE(stats.shortest_rest_ms >= 1500);
     // Back within one capped wait plus the slowest upgrade once the server is (and a rejoin's 3 s).
     TEST_ASSERT_TRUE(stats.longest_back_ms <= 75000 + 3000 + 3000 + kTick);
     TEST_ASSERT_TRUE(allocs_after_first_reconnect >= 0);
