@@ -9,6 +9,7 @@
 #include <WiFi.h>
 #include <esp_heap_caps.h>
 #include <esp_mac.h>
+#include <esp_random.h>
 
 #include <atomic>
 #include <deque>
@@ -17,9 +18,9 @@
 #include "board/device_id.h"
 #include "board/ota.h"
 #include "board/resolve.h"
-#include "board/restart.h"
 #include "board/voice_link.h"
 #include "core/backlight_report.h"
+#include "core/backoff.h"
 #include "core/doorbell.h"
 #include "core/lux_report.h"
 #include "core/net_health.h"
@@ -203,7 +204,9 @@ bool mqtt_connect() {
 
 void net_task(void*) {
   uint32_t next_wifi_ms = 0, next_mqtt_ms = 0;
-  uint32_t wifi_backoff = kMinBackoffMs, mqtt_backoff = kMinBackoffMs;
+  // Jittered (core/backoff.h): after a broker restart the screens don't all come back on the same tick.
+  Backoff wifi_backoff(kMinBackoffMs, kMaxBackoffMs);
+  [[maybe_unused]] Backoff mqtt_backoff(kMinBackoffMs, kMaxBackoffMs);
   bool wifi_started = false;
 #if !defined(NS_P2_ONLY)
   LuxReport lux_report;
@@ -213,8 +216,9 @@ void net_task(void*) {
   for (;;) {
     const uint32_t now = millis();
     const bool wifi = WiFi.status() == WL_CONNECTED;
-    // Off MQTT, or for a screen without a broker off Wi-Fi or its Homespeak link, for minutes: rejoin Wi-Fi, then
-    // restart (core/net_health.h, core/net_watchdog.h).
+    // Off MQTT, or for a screen without a broker off Wi-Fi or its Homespeak link, for minutes: rejoin Wi-Fi, with a
+    // growing wait between rejoins. Never a restart: a server that is down must not reboot the screen
+    // (core/net_health.h, core/net_watchdog.h).
     NetHealth health;
     health.wifi = wifi;
     health.has_mqtt = kHasMqtt && !g_cfg.mqtt_host.empty();
@@ -222,20 +226,20 @@ void net_task(void*) {
     health.voice_expected = voice_enabled() && !voice_halted() && !voice_token_refused() && !voice_pin_mismatch();
     health.voice_up = voice_link_up();
     const bool online = net_online(health);
-    const NetWatchdog::Action act = watchdog.update(online, now);
+    const NetWatchdog::Action act = watchdog.update(online, now, esp_random());
     if (act != NetWatchdog::Action::kNone) {
-      Serial.printf("[net] offline %u s (wifi %s, voice link %s, ip %s): %s; internal heap %u free (lowest %u), "
-                    "largest %u\n",
+      Serial.printf("[net] offline %u s (wifi %s, voice link %s, ip %s): rejoining Wi-Fi (rejoin %u); internal heap "
+                    "%u free (lowest %u), largest %u\n",
                     static_cast<unsigned>(watchdog.offline_ms(now) / 1000), wifi ? "up" : "down",
                     health.voice_expected ? (health.voice_up ? "up" : "down") : "not used",
                     WiFi.localIP().toString().c_str(),
-                    act == NetWatchdog::Action::kRestart ? "restarting" : "rejoining Wi-Fi",
+                    static_cast<unsigned>(watchdog.rejoins()),
                     static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
                     static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)),
                     static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
     }
-    if (act == NetWatchdog::Action::kRestart && !ota_in_progress()) system_restart("offline");
-    if (act == NetWatchdog::Action::kReconnectWifi && wifi_started) {
+    // Not during a firmware upload over the LAN: dropping Wi-Fi would cut it off.
+    if (act == NetWatchdog::Action::kReconnectWifi && wifi_started && !ota_in_progress()) {
       // WiFi.status() can say connected while nothing gets through (voice_dev, a893733): drop the link and join
       // again, so DHCP and DNS start over.
 #if !defined(NS_P2_ONLY)
@@ -243,7 +247,7 @@ void net_task(void*) {
 #endif
       WiFi.disconnect();
       WiFi.begin(g_cfg.wifi_ssid.c_str(), g_cfg.wifi_pass.c_str());
-      wifi_backoff = kMinBackoffMs;
+      wifi_backoff.reset();
       next_wifi_ms = now + kMaxBackoffMs;  // give the new join time before the reconnect path below kicks in
       vTaskDelay(pdMS_TO_TICKS(10));
       continue;
@@ -254,7 +258,7 @@ void net_task(void*) {
         snprintf(g_ip, sizeof(g_ip), "%s", WiFi.localIP().toString().c_str());
         Serial.printf("[net] wifi up %s rssi %d bssid %s ch %d\n", g_ip, WiFi.RSSI(), WiFi.BSSIDstr().c_str(),
                       static_cast<int>(WiFi.channel()));
-        wifi_backoff = kMinBackoffMs;
+        wifi_backoff.reset();
         next_mqtt_ms = now;
       } else {
         Serial.println("[net] wifi down");
@@ -281,8 +285,7 @@ void net_task(void*) {
         } else {
           WiFi.reconnect();
         }
-        next_wifi_ms = now + wifi_backoff;
-        wifi_backoff = std::min(wifi_backoff * 2, kMaxBackoffMs);
+        next_wifi_ms = now + wifi_backoff.next(esp_random());
       }
     } else if (!kHasMqtt || g_cfg.mqtt_host.empty()) {
       // No MQTT: a paired screen (its link is board/voice_link), one still pairing, or an NS_P2_ONLY build.
@@ -297,12 +300,11 @@ void net_task(void*) {
       if (static_cast<int32_t>(now - next_mqtt_ms) >= 0) {
         if (mqtt_connect()) {
           backlight_report.reset();
-          mqtt_backoff = kMinBackoffMs;
+          mqtt_backoff.reset();
           g_session.fetch_add(1);
           g_mqtt_up = true;
         } else {
-          next_mqtt_ms = millis() + mqtt_backoff;
-          mqtt_backoff = std::min(mqtt_backoff * 2, kMaxBackoffMs);
+          next_mqtt_ms = millis() + mqtt_backoff.next(esp_random());
         }
       }
     } else {
