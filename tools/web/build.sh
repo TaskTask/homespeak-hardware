@@ -60,7 +60,7 @@ fi
 
 # The UI and the parts of core it uses (not the voice client, the OTA guard, firmware offers or protocol 2: no network or flash here).
 SOURCES=(src/ui/card_data.cpp src/ui/card_list.cpp src/ui/common.cpp src/ui/doorbell.cpp src/ui/jpeg_decode.cpp
-         src/ui/photo.cpp src/ui/popups.cpp src/ui/screensaver.cpp src/ui/system_screens.cpp src/ui/theme.cpp src/ui/thermo.cpp src/ui/ui.cpp tools/render/lint.cpp tools/web/web_main.cpp)
+         src/ui/photo.cpp src/ui/popups.cpp src/ui/screensaver.cpp src/ui/system_screens.cpp src/ui/theme.cpp src/ui/thermo.cpp src/ui/timer_screens.cpp src/ui/ui.cpp tools/render/lint.cpp tools/web/web_main.cpp tools/web/web_voice.cpp)
 for f in "$ROOT"/src/core/*.cpp; do
   case "$(basename "$f")" in voice_state.cpp | pairing.cpp | ota_guard.cpp | p2.cpp | cbor.cpp | fw_offer.cpp) continue ;; esac
   SOURCES+=("src/core/$(basename "$f")")
