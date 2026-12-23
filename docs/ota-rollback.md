@@ -76,6 +76,13 @@ A crash before `setup()` (static initialisation, PSRAM start) is not counted. Th
 roll back: one whose `/info` says `ota` `new`, or one with no `/info` at all (`--first-update`: old firmware can't
 say). `--no-rollback-ok` overrides. USB-flashing the bootloader once gives such a board the real rollback.
 
+nightstand_dev turned out not to be one of these boards. Its first OTA with `/info` (d0995b7, 2026-12-22) read
+`ota` `pending` during the trial and `bootloader` `v5.5.2-729-g87912cd291`, the same as the spare and the lab wall,
+so its bootloader has real rollback. The 0c2f5be hang on 2026-12-15 was the sdkconfig drift with a halt on panic,
+not a missing rollback. Images from before the board marker (such as `nightstand-3675729.bin`) can't be sent back by
+OTA: `/update` and `ota_upload.py` both refuse an image with no `NSBOARD` marker. To go back over Wi-Fi, use a
+marked build.
+
 ## Boot report
 
 Retained on `tele/<panel>/boot`, logged as `[ota] boot report {...}`, and served without auth at `GET /info`:
