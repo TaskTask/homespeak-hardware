@@ -18,8 +18,8 @@ The 4.3-inch slab (`slab.py`) is untouched and still builds; the plinth fits eit
 | | 4.3-inch slab | 7-inch slab |
 |---|---|---|
 | Outside | 150.7 × 90.4 × 14.9 | 211.1 × 128.8 × 25.0 (131.8 tall with the foot) |
-| Glass | behind a 0.8 lip | flush with the front, 0.25 gap round it |
-| Frame round the glass | | 8.8 of bezel + the 0.25 gap, each side |
+| Glass | behind a 0.8 lip | flush with the front, 0.65 gap at the sides, 0.45 at top and bottom |
+| Frame round the glass | | 8.4 of bezel + the 0.65 gap at the sides, 8.6 + 0.45 at top and bottom |
 | Mass with the board (estimate) | 72 g | about 365 g |
 
 ## Flush glass: how it's held
@@ -28,8 +28,9 @@ The 4.3-inch slab (`slab.py`) is untouched and still builds; the plinth fits eit
 
 *Section through the right-hand top pad and backup standoff, seen from below (front at the bottom).*
 
-1. Bezel frame, 8.8 wide.
-2. Cover glass, 1.12 thick, its front level with the bezel's front face. 0.25 of gap round its edge.
+1. Bezel frame, 8.4 wide at the sides, 8.6 at top and bottom.
+2. Cover glass, 1.12 thick, its front level with the bezel's front face. 0.65 of gap at its left and right edges, 0.45
+   at top and bottom.
 3. VHB pad, 0.5 thick, between the glass's overhang and the ledge.
 4. Ledge. The pocket in front of it is 1.62 deep (glass + tape); the ledge runs solid back to the joint.
 5. The LCD's bracket, with one of its four M3 points.
@@ -38,7 +39,8 @@ The 4.3-inch slab (`slab.py`) is untouched and still builds; the plinth fits eit
 
 The touch glass is bonded to the LCD and is the board's only outside edge. It overhangs the LCD's bracket by 11.7
 (L, the header side seen from the back), 15.3 (R), 8.3 (T, the antenna side) and 4.9 (B, the flex side). The bezel has a
-pocket the glass's outline plus 0.25 a side, with the glass's R7.9 corners (R8.1), and behind it a ledge under that
+pocket the glass's outline plus 0.65 a side on the long axis and 0.45 on the short (194.26 × 111.58 for the
+192.96 × 110.68 glass), with R8.33 corners round the glass's R7.88, and behind it a ledge under that
 overhang: 10.7 / 14.3 / 6.9 / 3.6 wide (2.1 at the flex cables, which wrap round the bracket's bottom edge and get a
 notch; 3.0 at the antenna). The 7B goes in **from the front**, glass up: the bracket and the PCB pass through the
 ledge's opening (1.0 round the bracket) and the glass lands on four VHB pads on the side ledges, which hold it.
@@ -154,8 +156,8 @@ python enclosure.py --7b      # only the 7-inch slab (plus the render stand-ins 
 |---|---|---|---|
 | `nightstand_7b_jointtest.stl` | Bezel corner front side down, back-cover corner back face down | 88.0 × 40.0 × 16.2, two pieces | 11.6 g, 39 min |
 | `nightstand_7b_fitring.stl` | Back side down (ledge side up) | 172.8 × 110.3 × 13.4 | 19.3 g, 36 min |
-| `nightstand_7b_fitcheck.stl` | **Front down**, smooth PEI, PLA interface under the ledge | 199.5 × 122.2 × 2.6 | 14.7 g PETG + 3.0 g PLA (purge and prime tower included), 46 min |
-| `nightstand_7b_bezel.stl` | **Front down**, smooth PEI, PLA interface under the ledge | 211.1 × 131.8 × 17.0 | 73.0 g PETG + 2.8 g PLA (purge and prime tower included), 3 h 17 min |
+| `nightstand_7b_fitcheck.stl` | **Front down**, smooth PEI, PLA interface under the ledge | 199.5 × 122.2 × 2.6 | 15.0 g PETG + 3.1 g PLA (purge and prime tower included), 46 min |
+| `nightstand_7b_bezel.stl` | **Front down**, smooth PEI, PLA interface under the ledge | 211.1 × 131.8 × 17.0 | 73.4 g PETG + 3.0 g PLA (purge and prime tower included), 3 h 20 min |
 | `nightstand_7b_back.stl` | Back face down | 211.1 × 141.8 × 16.2, tongue and standoffs included | 87.5 g, 3 h 1 min |
 | `nightstand_plinth.stl`, `nightstand_plinth_base.stl` | | Unchanged: the 4.3-inch slab's plinth, same files | |
 
@@ -181,10 +183,15 @@ face is where the VHB tape goes. The fit-check frame prints the same way, so it 
 | Support / raft base | Filament 1 (PETG): the base is in the pocket and touches only the plate |
 | Support / raft interface | Filament 2 (PLA), 2 top interface layers, 0 bottom, interface spacing 0, rectilinear |
 | Top Z distance | **0** (the PLA touches the ledge) |
-| Support/object XY distance | 0.5 |
+| Support/object XY distance | 0.3 |
+| Detect overhang walls | **Off** (see the first print, below) |
+| Infill/wall overlap, top/bottom infill/wall overlap | 30 % |
+| Seam | Back, scarf seams on all loops, wipe on loops, staggered inner seams |
+| PETG overhang fan | 30 % (filament setting) |
+| PETG minimal purge on the prime tower | 40 mm³ (filament setting) |
 | "Avoid interface filament for base" | On |
 | Prime tower | On, 35 wide (the swaps stop at 1.8 mm, so it stays about 2 mm tall) |
-| Elephant foot compensation | 0.15 (the pocket's front edge is on the bed: without it the glass's 0.25 gap closes up there) |
+| Elephant foot compensation | 0.15 (the pocket's front edge is on the bed: without it the gap round the glass closes up there) |
 | Brim | None |
 
 - Filament swaps: the PLA is on two layers (1.4 and 1.6 mm), so three swaps on the AMS Lite, each flushing about
@@ -201,6 +208,25 @@ face is where the VHB tape goes. The fit-check frame prints the same way, so it 
   long, so a slicer opening its 3MF shows one material and drops the PLA (2026-12-22, Ryan's first try). The script
   pads every per-filament array to two and reads the file back to check. The times and grams above are the CLI's slice
   of those 3MFs.
+
+#### The first face-down print (2026-12-22)
+
+Ryan's first face-down bezel (from d0995b7) had three faults. Each is fixed in the model or the 3MF:
+
+1. **The glass was a little tight both ways**, by under a millimetre on the long axis. The pocket is now 0.8 longer
+   (0.65 a side, was 0.25) and 0.4 taller (0.45 a side), 194.26 × 111.58 with R8.33 corners. Only the pocket moved:
+   the frame is 0.4 thinner at the sides and 0.2 at top and bottom.
+2. **The PETG above the PLA didn't fuse at the ledge's inner edge.** In the old slice the first PETG layer over the PLA
+   (1.8 mm) printed that edge as an "overhang wall", at 90 % fan and before the infill, so its loop lay loose on the
+   PLA, curled and didn't weld to the ledge's infill (the twisted seam with a gap along each side in Ryan's photo).
+   Overhang-wall detection is now off, so that loop prints as a normal wall at the normal 30 % fan, PETG's overhang
+   fan is 30 % anyway, and the infill now overlaps the walls by 30 % (was 15 %) so it welds to them. The PLA still
+   runs to the ledge's inner edge, as it must to hold it up; the XY gap between the support and the walls is 0.3
+   (was 0.5).
+3. **Underextrusion and blobs at the top-left corner.** Both of the slice's seams sat in corners, and after each swap
+   back from PLA the PETG restarted at a corner of the pocket with little purge. The seams now go to the back edge
+   with scarf joins and a wipe, and PETG purges at least 40 mm³ on the prime tower after a swap (was 15). The model
+   doesn't change there: the frame there is 8.4 wide and the corner is a smooth R8.33.
 
 Cosmetic risks of the smooth plate, and what to do:
 
@@ -228,7 +254,7 @@ the top (antenna) edge.
 
 ![The fit-check frame, shown front up (it prints front down, like the bezel), the tab on the top edge](slab-7b/img/fitcheck.png)
 
-1. Pocket, the glass's outline + 0.25 a side, R8.1 corners.
+1. Pocket, the glass's outline + 0.65 a side on the long axis, + 0.45 on the short, R8.33 corners.
 2. Ledge, 1.62 below the front (glass 1.12 + tape 0.5).
 3. Tab: the glass's top (antenna) edge goes this side.
 4. Flex notch at the bottom.
@@ -237,7 +263,7 @@ Set the frame on something that lets the PCB hang below it (two books, or a box'
 up. Check:
 
 - It drops in with no force, and the gap is even all round, the corners included. Tight on one side: tell us which.
-  A gap over about 0.4 anywhere: we can go to 0.2.
+  A gap that looks too wide anywhere (it is meant to be 0.65 at the sides, 0.45 at top and bottom): tell us where.
 - Put the four VHB pads on the ledge with their liners still on (or 0.5 of anything): a straightedge across the glass
   and the frame should rock on neither.
 
@@ -442,7 +468,9 @@ the board's mass (230 g, estimate). The black border no longer matters: nothing 
   smooth plate's finish, and the ledge prints on a PLA support interface (above).
 - **Lap joint** (Ryan, 2026-12-22): the bezel and back cover lock together as the 4.3-inch slab's do. The butt joint
   it replaces was there only so the bezel's back face could lie flat on the bed face up.
-- 0.25 of gap round the glass; the pocket follows the glass's corner radius.
+- Gap round the glass: 0.65 a side on the long axis, 0.45 on the short (Ryan's first face-down bezel, 2026-12-22,
+  was a little tight both ways at 0.25). The pocket's corners are the glass's radius plus 0.45. The frame's outline,
+  screws, lap joint and back cover still follow the 0.25 figure, so they are unchanged.
 - The plinth is unchanged; the joint, cable path and stability checks above show it carries the 7-inch slab.
 - Landscape, with the drawing's top at the top: the antenna and BOOT / RESET at the top, the LCD's flex at the
   bottom. The firmware worker's notes in [boards.md](boards.md#notes-for-the-7b-enclosure) agree.

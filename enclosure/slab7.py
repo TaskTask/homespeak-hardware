@@ -10,7 +10,7 @@ is not changed.
 
 Layout, seen from the back (as board7b.py):
 - Bezel: a solid frame FRAME wide round the cover glass. The glass sits FLUSH with the bezel's front face (nothing
-  overlaps it, Ryan's call 2026-12-18): a pocket the glass's outline plus GLASS_CLR a side, with the glass's corner
+  overlaps it, Ryan's call 2026-12-18): a pocket the glass's outline plus POCKET_CLR_X / _Y a side, with the glass's corner
   radius, GLASS_T + TAPE_T deep, and behind it a ledge under the glass's overhang (the 5-15 mm the glass sticks out past
   the LCD's bracket on each side). The 7B goes in from the FRONT: the bracket and the PCB pass through the ledge's
   opening and the glass lands on four pads of thin VHB tape on the ledge, which hold it. The ledge runs solid back to
@@ -74,7 +74,13 @@ Z_SHOULDER = Z_SPLIT + LIP_H + LIP_END_GAP   # the back cover's full wall starts
 GLASS_CLR = 0.25                      # glass in its pocket, each side: the visible gap round the glass
 PW2 = d.GLASS_W / 2 + GLASS_CLR       # pocket half sizes (96.73 x 55.59)
 PH2 = d.GLASS_H / 2 + GLASS_CLR
-POCKET_R = d.GLASS_R + GLASS_CLR      # the pocket's corners follow the glass's
+# The glass's pocket itself is looser than GLASS_CLR (2026-12-22): Ryan's face-down bezel held the glass "too tight on
+# the long axis, by less than a millimetre, and slightly too tight on the short axis", so the pocket is the glass plus
+# POCKET_CLR_X / POCKET_CLR_Y a side (0.8 / 0.4 more than before overall). PW2 / PH2 (GLASS_CLR) still set the frame,
+# the outline, the screws and the back cover, which don't move; the frame round the pocket is 0.4 / 0.2 thinner.
+POCKET_CLR_X = 0.65                   # long axis (192.96 glass -> 194.26 pocket)
+POCKET_CLR_Y = 0.45                   # short axis (110.68 glass -> 111.58 pocket)
+POCKET_R = d.GLASS_R + POCKET_CLR_Y   # the pocket's corners follow the glass's
 # the ledge's opening: the bracket plus PANEL_CLR a side, and a notch for the flex cables that wrap round the bracket's
 # bottom edge (they stand below it, between the glass and the bracket's back)
 # Ryan's first print (2026-12-21) was very tight round the bracket at 0.5, so 1.0 now: the bracket measured within
@@ -118,6 +124,9 @@ OH = OY1 - OYB
 OCX, OCY = GX, (OYB + OY1) / 2
 PY0, PY1 = GCY - PH2, GCY + PH2       # pocket (cavity) bottom / top
 PX0, PX1 = GX - PW2, GX + PW2
+# the glass pocket proper (POCKET_CLR_X / _Y round the glass)
+QX0, QX1 = GX - d.GLASS_W / 2 - POCKET_CLR_X, GX + d.GLASS_W / 2 + POCKET_CLR_X
+QY0, QY1 = GCY - d.GLASS_H / 2 - POCKET_CLR_Y, GCY + d.GLASS_H / 2 + POCKET_CLR_Y
 OX0, OX1 = GX - OW / 2, GX + OW / 2
 # foot: the strip of the old slab's bottom edge that sinks into the plinth top's cut, y slab.OY0 .. OYB, z slab.Z_F ..
 # Z_BO. It is the joint's seat band (joint.py): since the parts family (2026-12-17) it runs the whole flat bottom edge,
@@ -218,7 +227,13 @@ def _foot(z0, z1):
 
 
 def _pocket(z0, z1):
-    return _rrect(PX0, PX1, PY0, PY1, z0, z1, POCKET_R)
+    """The bezel's glass pocket (POCKET_CLR_X / _Y round the glass)."""
+    return _rrect(QX0, QX1, QY0, QY1, z0, z1, POCKET_R)
+
+
+def _cavity(z0, z1):
+    """The back cover's cavity: the frame's reference outline (GLASS_CLR round the glass), unchanged."""
+    return _rrect(PX0, PX1, PY0, PY1, z0, z1, d.GLASS_R + GLASS_CLR)
 
 
 def top_reliefs():
@@ -289,7 +304,7 @@ def back():
     # lip slides along the foot's top face; a clearance below the lip would leave a slot open at the foot's ends)
     sh = sh.union(_foot(Z_SPLIT, Z_BO))
     sh = sh.cut(_box(FOOT_X0 - 1, FOOT_X1 + 1, OYB, OYB + LIP_T + LIP_CLR, Z_SPLIT - 0.1, Z_SHOULDER))
-    sh = sh.cut(_pocket(Z_SPLIT - 1, Z_BI))
+    sh = sh.cut(_cavity(Z_SPLIT - 1, Z_BI))
     # thin the back plate over the antenna (from inside)
     ax0, ax1 = to_board(d.ANT_X[0], 0)[0] - ANT_MARGIN, to_board(d.ANT_X[1], 0)[0] + ANT_MARGIN
     ay0, ay1 = to_board(0, d.ANT_Y[0])[1] - ANT_MARGIN, min(to_board(0, d.ANT_Y[1])[1] + ANT_MARGIN, PY1)
@@ -402,11 +417,11 @@ def fit_frame(bz=None):
     pocket, plus a tab on the top edge. Same orientation and pocket as the bezel (it prints face down too, its ledge on
     the same PLA support interface)."""
     bz = bezel() if bz is None else bz
-    band = _rrect(PX0 - FIT_WALL, PX1 + FIT_WALL, PY0 - FIT_WALL, PY1 + FIT_WALL, Z_F - 1, Z_LEDGE + FIT_BASE,
+    band = _rrect(QX0 - FIT_WALL, QX1 + FIT_WALL, QY0 - FIT_WALL, QY1 + FIT_WALL, Z_F - 1, Z_LEDGE + FIT_BASE,
                   POCKET_R + FIT_WALL)
     f = bz.intersect(band)
     tw, th = FIT_TAB
-    tab = _box(GX - tw / 2, GX + tw / 2, PY1 + FIT_WALL - 1.0, PY1 + FIT_WALL + th, Z_F, Z_LEDGE + FIT_BASE)
+    tab = _box(GX - tw / 2, GX + tw / 2, QY1 + FIT_WALL - 1.0, QY1 + FIT_WALL + th, Z_F, Z_LEDGE + FIT_BASE)
     return f.union(tab.edges("|Z").fillet(1.5))
 
 

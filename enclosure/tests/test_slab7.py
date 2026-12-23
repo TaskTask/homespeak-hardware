@@ -121,17 +121,22 @@ def test_glass_flush_on_the_ledge(parts, stand):
     assert s7.Z_F == s7.Z_GLASS
     assert vol(bz, stand["glass"]) < 0.01
     assert vol(bz, s7._box(s7.OX0, s7.OX1, s7.OYB - 5, s7.OY1, s7.Z_F - 5, s7.Z_F)) < 0.01
-    # the pocket: GLASS_CLR a side round the glass, corners following the glass's radius
-    assert 0.2 <= s7.GLASS_CLR <= 0.25
-    assert s7.POCKET_R == pytest.approx(d.GLASS_R + s7.GLASS_CLR)
+    # the pocket: POCKET_CLR_X / _Y a side round the glass (2026-12-22: 0.65 / 0.45, Ryan's print was tight on both
+    # axes), corners following the glass's radius; the frame's reference outline (GLASS_CLR) doesn't move
+    assert s7.POCKET_CLR_X == pytest.approx(0.65) and s7.POCKET_CLR_Y == pytest.approx(0.45)
+    assert s7.QX1 - s7.QX0 == pytest.approx(d.GLASS_W + 1.3) and s7.QY1 - s7.QY0 == pytest.approx(d.GLASS_H + 0.9)
+    assert s7.POCKET_R == pytest.approx(d.GLASS_R + s7.POCKET_CLR_Y)
+    assert s7.OX1 - s7.OX0 == pytest.approx(d.GLASS_W + 2 * s7.GLASS_CLR + 2 * s7.FRAME)
     zp = s7.Z_GLASS + 0.5
-    for x, y in ((s7.PX0 - 0.1, s7.GCY), (s7.PX1 + 0.1, s7.GCY), (s7.GX, s7.PY0 - 0.1), (s7.GX, s7.PY1 + 0.1)):
+    for x, y in ((s7.QX0 - 0.1, s7.GCY), (s7.QX1 + 0.1, s7.GCY), (s7.GX, s7.QY0 - 0.1), (s7.GX, s7.QY1 + 0.1)):
         assert inside(bz, (x, y, zp)), (x, y)
-    for x, y in ((s7.PX0 + 0.1, s7.GCY), (s7.PX1 - 0.1, s7.GCY), (s7.GX, s7.PY0 + 0.1), (s7.GX, s7.PY1 - 0.1)):
+    for x, y in ((s7.QX0 + 0.1, s7.GCY), (s7.QX1 - 0.1, s7.GCY), (s7.GX, s7.QY0 + 0.1), (s7.GX, s7.QY1 - 0.1)):
         assert not inside(bz, (x, y, zp)), (x, y)
-    # at 45 degrees into a corner the pocket follows the glass's arc (within 0.05 of the gap)
+    # at 45 degrees into a corner the pocket follows its arc (within 0.05), at least POCKET_CLR_Y from the glass's
     rc = s7.POCKET_R
-    cx, cy = s7.PX1 - rc, s7.PY1 - rc
+    cx, cy = s7.QX1 - rc, s7.QY1 - rc
+    gx, gy = s7.GX + d.GLASS_W / 2 - d.GLASS_R, s7.GCY + d.GLASS_H / 2 - d.GLASS_R
+    assert math.hypot(cx - gx, cy - gy) + d.GLASS_R + s7.POCKET_CLR_Y <= rc + 0.2 + 1e-9
     k = math.sqrt(0.5)
     assert not inside(bz, (cx + k * (rc - 0.05), cy + k * (rc - 0.05), zp))
     assert inside(bz, (cx + k * (rc + 0.05), cy + k * (rc + 0.05), zp))
@@ -266,7 +271,7 @@ def test_fit_frame():
     assert bb.zmin == pytest.approx(s7.Z_F) and bb.zmax == pytest.approx(s7.Z_LEDGE + s7.FIT_BASE)
     # the same pocket and ledge as the bezel
     zp, zl = s7.Z_GLASS + 0.5, s7.Z_LEDGE + 0.3
-    assert inside(f, (s7.PX1 + 0.1, s7.GCY, zp)) and not inside(f, (s7.PX1 - 0.1, s7.GCY, zp))
+    assert inside(f, (s7.QX1 + 0.1, s7.GCY, zp)) and not inside(f, (s7.QX1 - 0.1, s7.GCY, zp))
     assert inside(f, (s7.GX + d.GLASS_W / 2 - 1, s7.GCY, zl))
     assert not inside(f, (s7.GX, s7.GCY, zl))
     assert f.val().Volume() < 15000
