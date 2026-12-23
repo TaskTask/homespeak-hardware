@@ -534,7 +534,7 @@ A change to a data item or section redraws that section in place. Any other chan
 | 33 | `[33, hash]` | Send this layout. Answer with the `layout`, then the page's `state`. |
 | 34 | `[34, page, seq]` | Applied through `seq`: at once after a `state`; after deltas, 100 ms after the last one or at most every 500 ms. |
 | 35 | `[35, page]` | Send the page's `state` again: a gap, a refused message, or the 1.0 `renderCurrentPage`. |
-| 36 | `[36, page, target, action, value?]` | A tap: 1.0's `buttonPress2`. `target` is the slot, or text for a 1.0 name that is not a slot (`screensaver`, `popupNotify`, `cardDoorbell`). `action` and `value` are 1.0's strings (`OnOff`, `button`, `brightnessSlider`, `tempUpd`, `bExit`, ...). |
+| 36 | `[36, page, target, action, value?]` | A tap: 1.0's `buttonPress2`. `target` is the slot, or text for a 1.0 name that is not a slot (`screensaver`, `popupNotify`, `cardDoorbell`). `action` and `value` are 1.0's strings (`OnOff`, `button`, `brightnessSlider`, `tempUpd`, `bExit`, ...). A sideways swipe on a page is a `button` tap on that side's nav slot with `value` `swipe_next` (right to left, the right-hand slot) or `swipe_prev` (left to right, the left-hand slot), so a server can tell it from a tap; one that reads only `action` navigates as for a tap. |
 | 37 | `[37, page, slot]` | Open the slot's popup (1.0 `pageOpenDetail`). Answer with `popup`. |
 | 38 | `[38, page]` | The sleep timeout passed on the page (1.0 `sleepReached`). |
 | 39 | `[39, seq]` | Doorbell frame `seq` drawn, or photo `seq` on the panel. |

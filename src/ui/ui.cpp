@@ -60,10 +60,14 @@ const NavButton* nav_for(lv_dir_t dir) {
 void gesture_cb(lv_event_t*) {
   lv_indev_t* indev = lv_indev_active();
   if (indev == nullptr) return;
-  const NavButton* nav = nav_for(lv_indev_get_gesture_dir(indev));
+  const lv_dir_t dir = lv_indev_get_gesture_dir(indev);
+  const NavButton* nav = nav_for(dir);
   if (nav != nullptr && !nav->entity.empty()) {
     lv_indev_wait_release(indev);
-    ui::send(ev_button(nav->entity, "button"));
+    // A swipe presses that side's nav button, and says it was a swipe (value swipe_next / swipe_prev), so a server
+    // can tell it from a tap: Homespeak moves through a page group on a swipe while the left button stays Home. The
+    // add-on and older servers read only `button` and navigate as before.
+    ui::send(ev_button(nav->entity, "button", dir == LV_DIR_LEFT ? "swipe_next" : "swipe_prev"));
   }
 }
 
