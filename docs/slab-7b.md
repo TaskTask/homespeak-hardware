@@ -71,6 +71,15 @@ and pull the glass back onto the ledge. Snug, no more: the tab is thin sheet met
 the glass 0.5 below the face unless 0.5 mm non-stick pads go on the ledge instead. The nearest of them is about 11 mm
 from the ESP32's antenna; they're the board's own mounting points, and they're empty unless needed.
 
+The standoffs are braced (2026-12-22). On Ryan's first back they popped off: the button head's counterbore goes right
+through the 2 mm plate, so each 7 mm standoff hung on a ring only 0.4 wide (about 7 mm² of joint). Each one is now
+10.5 across (3.55 of wall round the M3 hole), flares to 20 across where it meets the plate (45°, 4.75 deep), and has
+four 2 mm ribs reaching 12 out on the plate and 9 up the standoff: about 250 to 310 mm² of joint each. The flares and
+ribs stop 1 mm short of the board, its leads, the flex and the antenna window, which trims them on the board's side.
+The screw is unchanged (its head bears on the standoff's end, and tightening it only presses the standoff onto the
+bracket), and so are the outside, the lap joint, the cable channel and the antenna window: the change only adds
+plastic inside the cover. `nightstand_7b_back.3mf` carries the print settings (PETG, back face down, 5 mm brim).
+
 Only the bezel's wall, level with it, guards the glass's edge. Knocks on the corner land on the bezel first (it
 stands 0 to 0.1 proud of the glass with print tolerance), but the glass's edge is exposed to anything sliding across
 the face.
@@ -158,7 +167,7 @@ python enclosure.py --7b      # only the 7-inch slab (plus the render stand-ins 
 | `nightstand_7b_fitring.stl` | Back side down (ledge side up) | 172.8 × 110.3 × 13.4 | 19.3 g, 36 min |
 | `nightstand_7b_fitcheck.stl` | **Front down**, smooth PEI, PLA interface under the ledge | 199.5 × 122.2 × 2.6 | 15.0 g PETG + 3.1 g PLA (purge and prime tower included), 46 min |
 | `nightstand_7b_bezel.stl` | **Front down**, smooth PEI, PLA interface under the ledge | 211.1 × 131.8 × 17.0 | 73.4 g PETG + 3.0 g PLA (purge and prime tower included), 3 h 20 min |
-| `nightstand_7b_back.stl` | Back face down | 211.1 × 141.8 × 16.2, tongue and standoffs included | 87.5 g, 3 h 1 min |
+| `nightstand_7b_back.stl` / `.3mf` | Back face down, High Temp (smooth PEI) plate, 5 mm brim, no supports | 211.1 × 141.8 × 16.2, tongue and standoffs included | 91.1 g, 3 h 19 min |
 | `nightstand_plinth.stl`, `nightstand_plinth_base.stl` | | Unchanged: the 4.3-inch slab's plinth, same files | |
 
 Print settings (all parts): PETG, 0.2 mm layers, 3 walls, 20 % gyroid infill, 5 top / 4 bottom layers, **no
@@ -414,7 +423,7 @@ VHB reaches full strength in about a day; leave it face up until then.
 
 *Back cover, inside.*
 
-1. Four backup standoffs, 0.3 short of the bracket's M3 points.
+1. Four backup standoffs, 0.3 short of the bracket's M3 points, each with a flared base and four ribs.
 2. Cable channel: lay both leads in it before the back cover goes on. It runs on down the tongue's front face.
 3. Back plate thinned to 1.2 over the antenna.
 

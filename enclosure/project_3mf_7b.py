@@ -1,11 +1,12 @@
 # Copyright (c) 2026 TaskTask LLC
 # SPDX-License-Identifier: MIT
 """Write the 7B bezel's and fit-check frame's two-filament 3MF projects (PETG in AMS slot 1, PLA support interface in
-slot 2), with OrcaSlicer's CLI, and fix up what the CLI leaves out.
+slot 2), and the back cover's one-filament project (PETG, back face down, brim, no supports), with OrcaSlicer's CLI,
+and fix up what the CLI leaves out.
 
     cd enclosure
     python enclosure.py --7b                     # the STLs, into out/
-    python project_3mf_7b.py [OUT_DIR]           # out/nightstand_7b_bezel.3mf, out/nightstand_7b_fitcheck.3mf
+    python project_3mf_7b.py [OUT_DIR]           # out/nightstand_7b_{bezel,fitcheck,back}.3mf
 
 The settings are in slicer/ (docs/slab-7b.md, "The bezel: face down on the smooth plate"). OrcaSlicer 2.4.2's CLI
 writes the project with the plate's filament map on "Auto For Flush" and with most per-filament arrays one entry long
@@ -29,7 +30,11 @@ MACHINE = os.path.join(SLICER, "a1_0.4_machine.json")
 PROCESS = os.path.join(SLICER, "7b_bezel_facedown_process.json")
 FILAMENTS = [os.path.join(SLICER, "elegoo_petg_rapid_a1.json"), os.path.join(SLICER, "bambu_pla_basic_a1.json")]
 COLOURS = ["#262626", "#E8E8E8"]                 # slot 1 PETG (black), slot 2 PLA (white): distinct in the preview
-PARTS = ["nightstand_7b_bezel", "nightstand_7b_fitcheck"]
+BACK_PROCESS = os.path.join(SLICER, "7b_back_process.json")
+# part -> (process, filament presets, colours)
+PARTS = {"nightstand_7b_bezel": (PROCESS, FILAMENTS, COLOURS),
+         "nightstand_7b_fitcheck": (PROCESS, FILAMENTS, COLOURS),
+         "nightstand_7b_back": (BACK_PROCESS, FILAMENTS[:1], COLOURS[:1])}
 
 # per-filament settings whose names don't start with "filament_" (a filament preset may carry them)
 FILAMENT_KEYS = {
@@ -107,7 +112,8 @@ def fix_project(src, dst, presets, colours=COLOURS):
 
 
 def check_project(path, presets):
-    """Read a 3MF back: every per-filament array has one entry per filament, two distinct colours, a manual map."""
+    """Read a 3MF back: every per-filament array has one entry per filament, distinct colours, a manual map, and (with
+    two filaments) PETG support base and PLA interface."""
     with zipfile.ZipFile(path) as z:
         cfg = json.loads(z.read("Metadata/project_settings.config"))
         ms = z.read("Metadata/model_settings.config").decode()
@@ -120,30 +126,30 @@ def check_project(path, presets):
         problems.append(f"filament_colour not distinct: {cfg['filament_colour']}")
     if 'key="filament_map_mode" value="Manual"' not in ms or 'key="filament_maps"' not in ms:
         problems.append("plate filament map not manual")
-    if str(cfg.get("support_interface_filament")) != "2" or str(cfg.get("support_filament")) != "1":
+    if n == 2 and (str(cfg.get("support_interface_filament")) != "2" or str(cfg.get("support_filament")) != "1"):
         problems.append("support filaments not 1 (base) / 2 (interface)")
     return problems
 
 
-def export(stl, out_3mf):
+def export(stl, out_3mf, process=PROCESS, filaments=FILAMENTS, colours=COLOURS):
     with tempfile.TemporaryDirectory() as td:
         raw = os.path.join(td, "raw.3mf")
-        cmd = ["orca-slicer", "--load-settings", f"{MACHINE};{PROCESS}", "--load-filaments", ";".join(FILAMENTS),
+        cmd = ["orca-slicer", "--load-settings", f"{MACHINE};{process}", "--load-filaments", ";".join(filaments),
                "--allow-mix-temp", "--arrange", "1", "--orient", "0", "--export-3mf", raw, stl]
         if not os.environ.get("DISPLAY") and shutil.which("xvfb-run"):
             cmd = ["xvfb-run", "-a"] + cmd
         subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        presets = [json.load(open(f)) for f in FILAMENTS]
-        fix_project(raw, out_3mf, presets)
+        presets = [json.load(open(f)) for f in filaments]
+        fix_project(raw, out_3mf, presets, colours)
     return presets
 
 
 def main():
     out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "out")
     ok = True
-    for name in PARTS:
+    for name, (process, filaments, colours) in PARTS.items():
         dst = os.path.join(out_dir, name + ".3mf")
-        presets = export(os.path.join(out_dir, name + ".stl"), dst)
+        presets = export(os.path.join(out_dir, name + ".stl"), dst, process, filaments, colours)
         problems = check_project(dst, presets)
         print(dst, "ok" if not problems else problems)
         ok &= not problems

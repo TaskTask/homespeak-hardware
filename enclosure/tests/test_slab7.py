@@ -189,6 +189,27 @@ def test_backup_standoffs(parts, stand):
         assert vol(standoffs, stand[name]) < 0.01, name
 
 
+def test_backup_standoffs_are_braced(parts, stand):
+    """Ryan's first back (2026-12-22): the standoffs popped off. The head's counterbore goes through the plate, so the
+    standoff must join the plate well outside it: thick walls, a flare and four ribs, clear of the board by BACKUP_KEEP."""
+    bk = parts["back"]
+    assert (s7.BACKUP_D - hw.M3_CLR_D) / 2 >= 2.5
+    keep = s7._backup_keepout()
+    for x, y in s7.backups():
+        # the joint with the plate, just in front of its inner face: was a 0.4 ring outside the counterbore (about 7 mm2)
+        ring = vol(bk, s7._box(x - 15, x + 15, y - 15, y + 15, s7.Z_BI - 0.3, s7.Z_BI - 0.1)) / 0.2
+        assert ring >= 200, (x, y, ring)
+        brace = s7._backup_brace(x, y).cut(keep)
+        for name in ("pcb", "lead_power", "lead_i2c", "flex"):
+            assert brace.val().distance(stand[name].val()) >= s7.BACKUP_KEEP - 0.01, name
+    # the antenna window stays clear
+    ax = [s7.to_board(v, 0)[0] for v in d.ANT_X]
+    ay = [s7.to_board(0, v)[1] for v in d.ANT_Y]
+    win = s7._box(ax[0] - s7.ANT_MARGIN, ax[1] + s7.ANT_MARGIN, ay[0] - s7.ANT_MARGIN, ay[1] + s7.ANT_MARGIN,
+                  s7.Z_BI - 0.05, s7.Z_BO - s7.ANT_PLATE - 0.05)
+    assert vol(bk, win) < 0.01
+
+
 def test_board_clearance_round_the_opening(parts, stand):
     """Ryan's first print (2026-12-21) was tight round the bracket, BOOT / RESET and the antenna end: PANEL_CLR round the
     bracket, PARTS_CLR past the top-edge parts, and nothing of the bezel within ANT_CLEAR of the antenna's end."""

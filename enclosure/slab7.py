@@ -163,7 +163,16 @@ def pads():
 
 
 # --- backup: standoffs on the back cover to the bracket's M3 points ---
-BACKUP_D = 7.0                        # standoff diameter
+BACKUP_D = 10.5                       # standoff diameter: 3.55 of wall round the M3 hole (was 7.0, 2026-12-22)
+# Ryan's first back (PETG, back face down) had the standoffs pop off: the head's counterbore goes through the 2 mm plate,
+# so a 7.0 standoff joined the plate by a 0.4 ring. Now each one flares into the plate and has four ribs, all trimmed
+# BACKUP_KEEP clear of the board, its leads and the antenna window.
+BACKUP_FLARE_D = 20.0                 # the flare's diameter at the plate ...
+BACKUP_FLARE_H = 4.75                 # ... narrowing to BACKUP_D this far from it (45 degrees)
+BACKUP_RIB_T = 2.0
+BACKUP_RIB_R = 12.0                   # the ribs reach this far from the axis, on the plate
+BACKUP_RIB_H = 9.0                    # and this far up the standoff
+BACKUP_KEEP = 1.0
 BACKUP_GAP = 0.3                      # standoff tip -> the bracket's back (glass on its tape)
 BACKUP_L = 16.0                       # M3 x 16 button head, head on the standoff (the back plate is counterbored)
 Z_BACKUP_TIP = Z_PANEL + BACKUP_GAP
@@ -173,6 +182,34 @@ BACKUP_SEAT = Z_BI                    # the head's seat: the counterbore goes th
 def backups():
     """(x, y) of the four standoffs (the bracket's M3 points), in this (old board) frame."""
     return [to_board(x, y)[:2] for x, y in d.PANEL_M3]
+
+
+def _backup_keepout():
+    """Where the standoffs' flares and ribs may not go: the board, its leads (with their plugs), the flex and the antenna window,
+    each grown by BACKUP_KEEP."""
+    k = BACKUP_KEEP
+    out = None
+    for sol in [pcb(), flex(), lead("J9 POWER"), lead("H1 I2C")]:
+        bb = sol.val().BoundingBox()
+        b = _box(bb.xmin - k, bb.xmax + k, bb.ymin - k, bb.ymax + k, bb.zmin - k, Z_BI + 1)   # nothing over them, either
+        out = b if out is None else out.union(b)
+    ax0, ax1 = to_board(d.ANT_X[0], 0)[0] - ANT_MARGIN, to_board(d.ANT_X[1], 0)[0] + ANT_MARGIN
+    ay0, ay1 = to_board(0, d.ANT_Y[0])[1] - ANT_MARGIN, min(to_board(0, d.ANT_Y[1])[1] + ANT_MARGIN, PY1)
+    return out.union(_box(ax0 - k, ax1 + k, ay0 - k, ay1 + k, Z_BI - 20, Z_BO + 1))
+
+
+def _backup_brace(x, y):
+    """A standoff's flare and four ribs, before the keep-out trim."""
+    r0, r1 = BACKUP_D / 2, BACKUP_FLARE_D / 2
+    flare = cq.Workplane(obj=cq.Solid.makeCone(r0, r1, BACKUP_FLARE_H, cq.Vector(x, y, Z_BI - BACKUP_FLARE_H)))
+    flare = flare.union(_cyl(x, y, BACKUP_FLARE_D, Z_BI - 0.01, Z_BI + 0.01))
+    for ang in (0, 90, 180, 270):
+        rib = (cq.Workplane("XZ").polyline([(0, Z_BI + 0.01), (BACKUP_RIB_R, Z_BI + 0.01), (BACKUP_RIB_R, Z_BI),
+                                             (r0 - 0.2, Z_BI - BACKUP_RIB_H), (0, Z_BI - BACKUP_RIB_H)]).close()
+               .extrude(BACKUP_RIB_T / 2, both=True)
+               .rotate((0, 0, 0), (0, 0, 1), ang).translate((x, y, 0)))
+        flare = flare.union(rib)
+    return flare
 
 
 # --- fit-check frame: the bezel's front, the pocket and the ledge only, to drop the glass into before the full print ---
@@ -310,8 +347,10 @@ def back():
     ay0, ay1 = to_board(0, d.ANT_Y[0])[1] - ANT_MARGIN, min(to_board(0, d.ANT_Y[1])[1] + ANT_MARGIN, PY1)
     sh = sh.cut(_box(ax0, ax1, ay0, ay1, Z_BI - 0.1, Z_BO - ANT_PLATE))
     # backup standoffs to the bracket's M3 points, with a clearance hole and the head's counterbore through the plate
+    keep = _backup_keepout()
     for x, y in backups():
         sh = sh.union(_cyl(x, y, BACKUP_D, Z_BACKUP_TIP, Z_BI + 0.01))
+        sh = sh.union(_backup_brace(x, y).cut(keep))
         sh = sh.cut(_cyl(x, y, hw.M3_CLR_D, Z_BACKUP_TIP - 0.1, Z_BO + 0.1))
         sh = sh.cut(_cyl(x, y, hw.BH_CBORE_D, BACKUP_SEAT, Z_BO + 0.1))
     # screws: clearance holes through the wall, button heads in counterbores in the back face
