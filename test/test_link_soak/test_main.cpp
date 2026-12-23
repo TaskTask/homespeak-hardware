@@ -150,7 +150,7 @@ enum class Server { Up, Down, HalfOpen };
 
 struct Stats {
   uint32_t outages = 0, drops_mid_turn = 0, drops_with_sound = 0, half_open = 0, reconnects = 0, attempts = 0;
-  uint32_t rejoins = 0, restarts = 0;
+  uint32_t rejoins = 0;  // the watchdog's only action: NetWatchdog::Action has no restart to count
   uint32_t longest_back_ms = 0;  // server up again -> link up again
   uint32_t longest_wait_ms = 0;  // between two connect attempts
 };
@@ -352,7 +352,7 @@ void run_soak(uint32_t seed, uint32_t hours) {
              stats.attempts, stats.rejoins, stats.longest_wait_ms, stats.longest_back_ms, g_live_allocs,
              allocs_after_first_reconnect, allocs_peak, g_p2_live, p2_after_first_reconnect, p2_peak);
     TEST_MESSAGE(msg);
-    TEST_ASSERT_EQUAL_UINT32(0, stats.restarts);
+    TEST_ASSERT_TRUE(stats.rejoins > 0);  // long outages did reach the watchdog, and it only rejoined
     TEST_ASSERT_TRUE(stats.outages > hours * 5);
     TEST_ASSERT_TRUE(stats.half_open > 0);
     TEST_ASSERT_TRUE(stats.drops_mid_turn > 0);
