@@ -182,6 +182,7 @@ DeviceInfo device_info() {
   device.voice = voice_enabled();
   device.p2 = g_p2 != nullptr;
   device.cache = kHasSdCard && g_p2 != nullptr;
+  device.backlight_pwm = kBacklightDims;
   return device;
 }
 

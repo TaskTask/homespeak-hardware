@@ -170,7 +170,8 @@ static void test_hello_announces_version_caps_and_cache() {
   TEST_ASSERT_EQUAL(0, minor);
   TEST_ASSERT_EQUAL(800, w);
   TEST_ASSERT_EQUAL(480, ht);
-  TEST_ASSERT_EQUAL_STRING("cardData+touch+doorbell+voice+photo+layout", std::string(caps).c_str());
+  TEST_ASSERT_EQUAL_STRING("cardData+touch+doorbell+voice+photo+layout+swipe+backlight-pwm+ota",
+                           std::string(caps).c_str());
   TEST_ASSERT_EQUAL(1, hn);
   TEST_ASSERT_EQUAL_HEX32(hash, h0);
 }

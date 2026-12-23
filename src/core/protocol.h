@@ -51,6 +51,10 @@ struct DeviceInfo {
   bool p2 = false;       // speaks protocol 2 on the voice link (core/p2.h): needs the voice link configured
   bool photo = true;     // draws the photo page (protocol 2 type 8) and its frames; said in hello only
   bool cache = false;    // has the SD card cache (core/card_cache.h), card or not; said in hello only
+  // Said in the protocol 2 hello only, so Homespeak shows only what the screen can do (its D124):
+  bool swipe = true;          // a nav tap that was a swipe says so (value swipe_next / swipe_prev, its D118)
+  bool backlight_pwm = true;  // the backlight dims (board/backlight.h kBacklightDims); else it is on or off
+  bool ota = true;            // takes fw.offer: updates from Homespeak (board/ota.h)
   std::string reset;     // why the board last restarted (poweron, brownout, panic, task_wdt, ...); empty: unknown
 };
 
