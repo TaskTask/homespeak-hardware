@@ -102,8 +102,10 @@ void link_thread() {
         sleep_ms(100);
         continue;
       }
-      bool from_advert = false;
-      if (kHasPairing && g_paired && last_unreachable) from_advert = refresh_paired_address(ignore_adverts_until);
+      if (kHasPairing && g_paired && last_unreachable) refresh_paired_address(ignore_adverts_until);
+      // From the address in use, not from whether this try changed it: a link that came up at an advert's address
+      // and dropped is still at it, and a failure there goes back to the stored address like any other.
+      const bool from_advert = kHasPairing && g_paired && (g_host != g_stored_host || g_port != g_stored_port);
       std::string addr;
       if (!resolve_host(g_host, &addr)) {
         logf("[voice] %s doesn't resolve", g_host.c_str());
