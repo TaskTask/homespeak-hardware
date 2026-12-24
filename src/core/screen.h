@@ -6,18 +6,25 @@
 //   nightstand     Sunton ESP32-8048S043C, 4.3" 800x480  (the default)
 //   nightstand-7b  Waveshare ESP32-S3-Touch-LCD-7B, 7" 1024x600  (-DNS_BOARD_WAVESHARE_7B)
 //   crowpanel-7    Elecrow CrowPanel 7.0, 7" 800x480, 4 MB flash  (-DNS_BOARD_CROWPANEL_7)
+//   linux-rpi      a Raspberry Pi on a 1024x600 HDMI touch panel, the Linux app (src/linux, -DNS_BOARD_RPI_HDMI):
+//                  the 7B's geometry, so it draws exactly what the 7B draws
 //
 // Pages are laid out on the NSPanel EU grid (480x320) and scaled to fill the panel's height:
 // 1.5x (720x480, 40 px side margins) on the 4.3", 1.875x (900x600, 62 px side margins) on the 7".
 // Backgrounds fill the whole panel; only the layout grid is inset. Portable (no LVGL), so the
 // layout maths and its tests use the same numbers as the UI.
 
-#if defined(NS_BOARD_WAVESHARE_7B)
+#if defined(NS_BOARD_WAVESHARE_7B) || defined(NS_BOARD_RPI_HDMI)
+#define NS_GEOMETRY_1024X600 1
 constexpr int kDisplayWidth = 1024;
 constexpr int kDisplayHeight = 600;
 constexpr int kEuScaleNum = 15;  // 320 EU -> 600 px
 constexpr int kEuScaleDen = 8;
+#if defined(NS_BOARD_RPI_HDMI)
+#define NS_BOARD_ID "rpi-hdmi-1024x600"
+#else
 #define NS_BOARD_ID "waveshare-7b"
+#endif
 #else
 // The 4.3" Sunton and the 7" CrowPanel share the 800x480 geometry.
 constexpr int kDisplayWidth = 800;
@@ -40,7 +47,12 @@ constexpr const char* kBoardName = NS_BOARD_ID;
 // framebuffers (2.46 MB), and leaves about 2.56 MB, short of the 2.46 MB contiguous that two more 1024x600 frames
 // need beside everything else. With two asked for there, the second never came, so no photo was ever drawn or acked
 // (2026-12-20). With one, the next photo is decoded into it and shown at the dip's dark point.
+// The Pi (NS_BOARD_RPI_HDMI) has the memory for two, so it cross-fades like the 800x480 boards.
+#if defined(NS_BOARD_RPI_HDMI)
+constexpr int kPhotoBuffers = 2;
+#else
 constexpr int kPhotoBuffers = kDisplayWidth * kDisplayHeight > 800 * 480 ? 1 : 2;
+#endif
 
 constexpr int kEuWidth = 480;
 constexpr int kEuHeight = 320;
@@ -83,7 +95,7 @@ struct Scale {
 };
 
 constexpr Scale list_scale(Density d) {
-#if defined(NS_BOARD_WAVESHARE_7B)
+#if defined(NS_GEOMETRY_1024X600)
   return d == Density::Compact ? Scale{1, 1, 960, 600, 32} : Scale{6, 5, 800, 500, 32};
 #else
   return d == Density::Compact ? Scale{5, 4, 608, 384, 20} : Scale{};

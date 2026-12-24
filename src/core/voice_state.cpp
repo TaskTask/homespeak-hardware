@@ -634,3 +634,16 @@ std::string voice_hello(std::string_view fw, bool screen_p2) {
   serializeJson(doc, out);
   return out;
 }
+
+std::string voice_hello(std::string_view fw, bool screen_p2, std::string_view board) {
+  JsonDocument doc;
+  doc["t"] = "hello";
+  doc["proto"]["major"] = kVoiceProtoMajor;
+  doc["proto"]["minor"] = kVoiceProtoMinor;
+  doc["fw"] = fw;
+  if (!board.empty()) doc["board"] = board;
+  if (screen_p2) doc["caps"]["screen"] = "2.0";
+  std::string out;
+  serializeJson(doc, out);
+  return out;
+}

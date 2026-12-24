@@ -385,6 +385,16 @@ void ui_show_pair_search(const std::string& server, const std::string& ip, const
   lv_obj_t* t = centred_text(scr, ui_font_medium(P(26)), theme_text(), what);
   lv_obj_align_to(t, spin, LV_ALIGN_OUT_BOTTOM_MID, 0, P(22));
   std::string hint;
+#if defined(NS_LINUX)
+  // The Pi app (src/linux) has no settings page: the network is the Pi's, and a typed server goes in server.conf.
+  if (ip.empty()) {
+    hint = "Waiting for the network…";
+  } else if (server.empty()) {
+    hint = "Not found? Put Homespeak's address in server.conf (docs/linux.md). This screen is at " + ip + ".";
+  } else {
+    hint = "This screen is at " + ip + ".";
+  }
+#else
   if (ip.empty()) {
     hint = "Joining Wi-Fi…";
   } else if (server.empty()) {
@@ -392,6 +402,7 @@ void ui_show_pair_search(const std::string& server, const std::string& ip, const
   } else {
     hint = "Settings: http://" + ip + "/ (user admin)";
   }
+#endif
   lv_obj_t* h = centred_text(scr, ui_font(P(18)), theme_text_dim(), hint);
   lv_obj_align_to(h, t, LV_ALIGN_OUT_BOTTOM_MID, 0, P(16));
   version_footer(scr, version);
