@@ -62,9 +62,9 @@ std::string short_pin_display(std::string_view pin) {
   return out;
 }
 
-std::string device_id_from_mac(const uint8_t mac[6]) {
+std::string device_id_from_mac(const uint8_t mac[6], std::string_view prefix) {
   static const char kHex[] = "0123456789abcdef";
-  std::string id = "nightstand-";
+  std::string id(prefix);
   for (int i = 3; i < 6; ++i) {
     id += kHex[mac[i] >> 4];
     id += kHex[mac[i] & 0xF];
@@ -72,7 +72,7 @@ std::string device_id_from_mac(const uint8_t mac[6]) {
   return id;
 }
 
-std::string pair_hello(std::string_view fw, std::string_view device_id) {
+std::string pair_hello(std::string_view fw, std::string_view device_id, std::string_view model) {
   JsonDocument doc;
   doc["t"] = "hello";
   doc["proto"]["major"] = kVoiceProtoMajor;
@@ -81,6 +81,7 @@ std::string pair_hello(std::string_view fw, std::string_view device_id) {
   doc["kind"] = "display";
   doc["fw"] = fw;
   doc["name"] = device_id.substr(0, 40);
+  if (!model.empty()) doc["model"] = model;
   std::string out;
   serializeJson(doc, out);
   return out;

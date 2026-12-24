@@ -1,0 +1,59 @@
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
+# The Homespeak screen on a Raspberry Pi (docs/linux.md). Installed by deploy/linux/install.sh.
+[Unit]
+Description=Homespeak screen (the panel's UI and its link to Homespeak)
+Documentation=https://github.com/TaskTask/homespeak-hardware/blob/main/docs/linux.md
+Wants=avahi-daemon.service
+After=avahi-daemon.service systemd-user-sessions.service
+# Crash loops only: a lost server never makes the app exit. The guard needs a few starts to roll a bad release back.
+StartLimitIntervalSec=600
+StartLimitBurst=30
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=homespeak-screen
+Group=homespeak-screen
+SupplementaryGroups=video render input
+Environment=HOMESPEAK_SCREEN_STATE=/var/lib/homespeak-screen
+Environment=HOMESPEAK_SCREEN_ROOT=/opt/homespeak-screen
+# Extra arguments (--headless while staging beside another program on the panel), from a drop-in.
+Environment=HOMESPEAK_SCREEN_ARGS=
+ExecStartPre=/opt/homespeak-screen/homespeak-screen-guard
+ExecStart=/opt/homespeak-screen/current/homespeak-screen $HOMESPEAK_SCREEN_ARGS
+Restart=always
+RestartSec=2
+WatchdogSec=30
+TimeoutStartSec=60
+TimeoutStopSec=10
+RuntimeDirectory=homespeak-screen
+RuntimeDirectoryMode=0700
+StateDirectory=homespeak-screen
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/homespeak-screen /var/lib/homespeak-screen
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+DevicePolicy=closed
+DeviceAllow=char-drm rw
+DeviceAllow=char-input r
+
+[Install]
+WantedBy=multi-user.target

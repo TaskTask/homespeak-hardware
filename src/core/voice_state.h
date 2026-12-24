@@ -299,3 +299,7 @@ std::optional<std::string> normalize_voice_pin(std::string_view pin);
 // screen that speaks screen protocol 2 (core/p2.h) adds "caps":{"screen":"2.0"}; the server then sends that
 // protocol in binary frames on this link (and stops 1.0 on MQTT for the screen once it answers).
 std::string voice_hello(std::string_view fw, bool screen_p2 = false);
+// The same with the board (Homespeak 1.3's optional `board`), for a build that says it from its first release (the
+// Raspberry Pi app). A screen's size and caps names go in its protocol 2 hello (core/p2.h), not here: on a screen link
+// caps.screen is the protocol string.
+std::string voice_hello(std::string_view fw, bool screen_p2, std::string_view board);

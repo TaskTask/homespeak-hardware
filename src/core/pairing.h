@@ -45,13 +45,15 @@ bool pin_matches(std::string_view sha256_hex, std::string_view want);
 std::string short_pin_display(std::string_view pin);
 
 // The screen's device ID from its Wi-Fi MAC: "nightstand-" and the last three bytes in lower-case hex,
-// "nightstand-d1b804" (board/device_id.h). Never configured or stored.
-std::string device_id_from_mac(const uint8_t mac[6]);
+// "nightstand-d1b804" (board/device_id.h). Never configured or stored. The Raspberry Pi screen app (src/linux) says
+// "pi-": "pi-60fbc6".
+std::string device_id_from_mac(const uint8_t mac[6], std::string_view prefix = "nightstand-");
 
 // The pair link's hello: {"t":"hello","proto":{...},"hw":<id>,"kind":"display","fw":...,"name":<id>}. The device ID
 // is both the hardware id and the suggested name: Homespeak connects the screen under that ID (pair.ok's screen must
 // be it) and keeps any friendly name on its Devices page.
-std::string pair_hello(std::string_view fw, std::string_view device_id);
+// model (optional, Homespeak 1.2): the hardware ("rpi-hdmi-1024x600"), so the Devices page can say what is asking.
+std::string pair_hello(std::string_view fw, std::string_view device_id, std::string_view model = {});
 
 // A message from the server on the pair link.
 struct PairMessage {

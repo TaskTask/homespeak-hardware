@@ -1,0 +1,29 @@
+#!/bin/sh
+# Copyright (c) 2026 TaskTask LLC
+# SPDX-License-Identifier: MIT
+# The start guard for a release on trial (docs/linux.md, "Updates"): ExecStartPre of homespeak-screen.service, as the
+# service user. The app writes <state>/trial ("<build> <previous build> <starts> <version>") when it puts an update
+# in place, and deletes it once the release has been healthy for 60 s. Each start of the release on trial is
+# counted here; when it has already had 3 starts without being confirmed, `current` goes back to the previous release
+# and <state>/rolled_back_from says which version failed (the app reports it in fw.state).
+STATE=${HOMESPEAK_SCREEN_STATE:-/var/lib/homespeak-screen}
+ROOT=${HOMESPEAK_SCREEN_ROOT:-/opt/homespeak-screen}
+TRIAL="$STATE/trial"
+[ -f "$TRIAL" ] || exit 0
+read -r build prev starts version < "$TRIAL" || exit 0
+case "$build$prev$starts" in *[!0-9]*|'') rm -f "$TRIAL"; exit 0 ;; esac
+if [ "$(readlink "$ROOT/current")" != "releases/$build" ]; then
+  rm -f "$TRIAL"   # another release is current (installed by hand, or already rolled back)
+  exit 0
+fi
+starts=$((starts + 1))
+if [ "$starts" -gt 3 ] && [ -x "$ROOT/releases/$prev/homespeak-screen" ]; then
+  ln -sfn "releases/$prev" "$ROOT/current.new" && mv -T "$ROOT/current.new" "$ROOT/current"
+  printf '%s\n' "$version" > "$STATE/rolled_back_from"
+  rm -f "$TRIAL"
+  echo "homespeak-screen-guard: release $build ($version) failed 3 starts unconfirmed: back to release $prev"
+  exit 0
+fi
+printf '%s %s %s %s\n' "$build" "$prev" "$starts" "$version" > "$TRIAL.new" && mv "$TRIAL.new" "$TRIAL"
+echo "homespeak-screen-guard: release $build on trial, start $starts"
+exit 0

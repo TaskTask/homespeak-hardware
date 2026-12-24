@@ -8,10 +8,12 @@ on:
   push:
     branches: [main]
     paths: ["src/**", "include/**", "assets/**", "certs/**", "partitions_*.csv", "platformio.ini", "sdkconfig*",
-            "scripts/git_version.py", "scripts/fw_release.py", ".github/workflows/firmware.yml"]
+            "scripts/git_version.py", "scripts/fw_release.py", ".github/workflows/firmware.yml",
+            "deploy/linux/**", "tools/linux/**", "tools/protocol2/**"]
   pull_request:
     paths: ["src/**", "include/**", "assets/**", "certs/**", "partitions_*.csv", "platformio.ini", "sdkconfig*",
-            "scripts/git_version.py", "scripts/fw_release.py", ".github/workflows/firmware.yml"]
+            "scripts/git_version.py", "scripts/fw_release.py", ".github/workflows/firmware.yml",
+            "deploy/linux/**", "tools/linux/**", "tools/protocol2/**"]
   workflow_dispatch:
 
 permissions:
@@ -66,11 +68,61 @@ jobs:
           path: out/
           if-no-files-found: error
 
+  # The Raspberry Pi screen app (docs/linux.md): the same src/core and src/ui as a Linux program, built for arm64 on
+  # Debian 12 (Raspberry Pi OS bookworm, so it links against the Pi's own C library and OpenSSL), on an arm64 runner.
+  # The image is the program itself, stripped; it goes into the same signed release as the boards' images.
+  linux:
+    runs-on: ubuntu-24.04-arm
+    container: debian:bookworm
+    timeout-minutes: 45
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends g++ git python3 python3-venv ca-certificates libssl-dev \
+            libdrm-dev libavahi-client-dev zlib1g-dev binutils
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - run: git config --global --add safe.directory '*'
+      - run: python3 -m venv /opt/pio && /opt/pio/bin/pip install platformio==6.1.19
+      - run: /opt/pio/bin/pio run -e linux-rpi
+      - name: Collect the image
+        run: |
+          v="$(git describe --tags --long --always)"
+          bin=.pio/build/linux-rpi/program
+          strip "$bin"
+          file_arch="$(od -An -tx1 -j18 -N2 "$bin" | tr -d ' ')"
+          [ "$file_arch" = "b700" ] || { echo "not an aarch64 program ($file_arch)"; exit 1; }
+          grep -qaF "$v" "$bin" || { echo "the program does not say version $v"; exit 1; }
+          if grep -qaF "$v-dirty" "$bin"; then echo "a -dirty build"; exit 1; fi
+          "$bin" version
+          mkdir -p out
+          cp "$bin" out/rpi-hdmi-1024x600-std.bin
+          printf '{"board": "rpi-hdmi-1024x600", "variant": "std", "version": "%s"}\n' "$v" > out/rpi-hdmi-1024x600-std.bin.json
+          ls -l out; cat out/rpi-hdmi-1024x600-std.bin.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fw-linux-rpi
+          path: out/
+          if-no-files-found: error
+
+  # The Linux app end to end on a PC (amd64, the same Debian 12 build): pairing, the pinned link, every page acked,
+  # the photo's frameAck and the control socket, against tools/linux/fake_homespeak.py.
+  linux-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install aiohttp "cryptography>=42"
+      - run: tools/linux/build.sh
+      - run: tools/linux/e2e.sh
+
   # Every run checks the manifest with a throwaway key (pull requests never see the real one, and get read-only
   # access). On main, the release job signs it with the release key (the FIRMWARE_SIGNING_KEY secret) and publishes
   # it; old firmware releases beyond the newest 10 are deleted with their tags.
   check-release:
-    needs: build
+    needs: [build, linux]
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -90,7 +142,7 @@ jobs:
           cat release/manifest.json
 
   release:
-    needs: build
+    needs: [build, linux, linux-e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

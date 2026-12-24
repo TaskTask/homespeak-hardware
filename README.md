@@ -40,6 +40,7 @@ no opening at all without Ryan's OK.
 | Sunton ESP32-8048S043C | 4.3" 800x480 | `pio run -e nightstand` | `pio run -e nightstand -t upload` |
 | Waveshare ESP32-S3-Touch-LCD-7B (Touch) | 7" 1024x600 | `pio run -e nightstand-7b` | `pio run -e nightstand-7b -t upload` (the "UART1" USB-C port, its UART switch on UART1: [boards.md](docs/boards.md#usb-ports-flashing-and-logs)) |
 | Elecrow CrowPanel 7.0, basic (4 MB flash; the lab wall screen) | 7" 800x480 | `pio run -e crowpanel-7` | `pio run -e crowpanel-7 -t upload` |
+| Raspberry Pi (Pi 5 or 4, Raspberry Pi OS bookworm, any HDMI or DSI touch panel; the office photo frame) | 1024x600 layout | `tools/linux/build.sh` (`pio run -e linux-rpi` on the Pi) | none: `deploy/linux/install.sh`, then Homespeak updates it ([docs/linux.md](docs/linux.md)) |
 
 The pages are laid out once and scale to either panel. Pins, backlight, light-sensor wiring, 5 V power, memory
 and the 7B's bring-up checklist are in [docs/boards.md](docs/boards.md). Each board needs its own image, by USB or
@@ -146,6 +147,7 @@ pio run -e nightstand-7b                      # 7" firmware
 pio run -e crowpanel-7                        # CrowPanel 7.0 (lab wall screen) firmware, without pairing
 pio run -e nightstand-p2only                  # 4.3" firmware, protocol 2 only (no MQTT); also -7b-p2only, crowpanel-7-p2only
 python3 tools/render/snapshots.py             # every page type and the boot/setup screens for every board, against test/snapshots
+tools/linux/build.sh && tools/linux/e2e.sh   # the Raspberry Pi screen app, and its end-to-end test (docs/linux.md)
 tools/web/build.sh                            # the UI for the browser (the add-on editor's preview)
 python3 tools/render/snapshots.py --web       # the browser build against the same snapshots
 ```
