@@ -198,6 +198,9 @@ bool VoiceState::apply(std::string_view json, uint32_t now_ms) {
     n.source = str(doc["source"]);
     n.ack = str(doc["ack"]);
     n.expires_at = doc["expires_at"].as<double>();
+    n.show = str(doc["show"]);
+    n.show_s = doc["show_s"].is<int>() ? doc["show_s"].as<int>() : 0;
+    if (n.show_s < 0 || n.show_s > 60) n.show_s = 0;
     auto it = std::find_if(notices_.begin(), notices_.end(), [&](const VoiceNotice& x) { return x.id == n.id; });
     if (it != notices_.end()) {
       *it = n;
@@ -558,6 +561,8 @@ uint32_t voice_icon_cp(std::string_view name) {
       {"mdi:dishwasher", 0xF0AAC},        {"mdi:trash-can", 0xF0A79},       {"mdi:battery-alert", 0xF0083},
       {"mdi:power-plug-off", 0xF06A6},    {"mdi:wifi-off", 0xF05AA},        {"mdi:flash-alert", 0xF0EF7},
       {"mdi:calendar-clock", 0xF00F0},
+      // banners (#185): the office frame's BirdNET and Orca Watch lines (full icon font only; not in mdi_subset)
+      {"mdi:bird", 0xF15C6},              {"mdi:dolphin", 0xF18B4},
   };
   for (const auto& e : kIcons) {
     if (name == e.name) return e.cp;

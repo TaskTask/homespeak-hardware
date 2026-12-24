@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: MIT
 # The Linux app end to end against tools/linux/fake_homespeak.py, headless (docs/linux.md, "Testing"): it pairs
 # (typed server, pinned), restarts on the new pairing, links with its token, says its protocol 2 hello, draws each page
-# and acks it, shows the photo and acks the frame once it is on the panel, and answers the control socket.
+# and acks it, shows the photo and acks the frame once it is on the panel (a banner over it), and answers the control
+# socket.
 #   tools/linux/e2e.sh [program]      (default .pio/build/linux-rpi/program)
 set -eu
 cd "$(dirname "$0")/../.."
@@ -27,6 +28,7 @@ APPPID=$!
 sleep 12
 "$APP" ctl status > "$W/status.txt"
 "$APP" ctl screenshot > "$W/shot.png"
+[ -z "${E2E_SHOT:-}" ] || cp "$W/shot.png" "$E2E_SHOT"   # the photo with the banner over it, to look at
 wait $APPPID || true
 cat "$W/status.txt"
 fail=0

@@ -37,8 +37,12 @@ struct VoiceRing {
 struct VoiceNotice {
   std::string id, kind, severity, title, text, icon, category, source, ack;
   double expires_at = 0;  // server clock
+  // `show: banner` (protocol 1.12, Homespeak #185): a strip over the page for show_s seconds, no Got it, no chip.
+  std::string show;
+  int show_s = 0;
   bool urgent() const { return severity == "urgent"; }
   bool info() const { return severity == "info"; }
+  bool banner() const { return show == "banner" && !urgent(); }
 };
 
 // The server asks for a built-in view (`show` / `hide`, Homespeak protocol 1.6, #89): the timers when asked

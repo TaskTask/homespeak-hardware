@@ -10,7 +10,7 @@ It makes a throwaway self-signed certificate and writes the app's server.conf (i
 folder, so the app pairs with it instead of looking for an advert. Then, as Homespeak does:
   /v1/pair    hello -> pair.code (6 digits and the short pin) -> pair.ok after --approve-s (the token, the full pin)
   /v1/screen  the bearer token only; the JSON hello, then protocol 2: each test/fixtures/p2 page in turn (--pages),
-              then the photo page with one frame (acked by the screen once it is on the panel), and a timer.
+              then the photo page with one frame (acked by the screen once it is on the panel), a timer and a banner.
 It prints what the screen sends. Needs aiohttp and cryptography. Nothing here is a real credential.
 """
 from __future__ import annotations
@@ -106,7 +106,7 @@ def main() -> int:
         ws = web.WebSocketResponse(heartbeat=None)
         await ws.prepare(req)
         note(f"screen {req.query.get('name')}: linked")
-        await ws.send_json({"t": "hello", "proto": {"major": 1, "minor": 11}, "server_time": time.time()})
+        await ws.send_json({"t": "hello", "proto": {"major": 1, "minor": 12}, "server_time": time.time()})
 
         async def drive() -> None:
             await asyncio.sleep(1.0)
@@ -124,6 +124,13 @@ def main() -> int:
             note(f"sent the photo page and frame 7 ({len(jpeg)} bytes)")
             await ws.send_json({"t": "timers", "timers": [{"id": "t1", "kind": "timer", "label": "Tea",
                                                             "ends_at": time.time() + 300, "total_s": 300}]})
+            # A banner (protocol 1.12, Homespeak #185): a strip over the photo for 15 s.
+            await ws.send_json({"t": "notice", "id": "bird1", "kind": "alert", "severity": "info",
+                                "title": "Steller's Jay \u00b7 Cyanocitta stelleri", "text": "",
+                                "icon": "mdi:bird", "category": "birds", "source": "BirdNET, via Home Assistant",
+                                "expires_at": time.time() + 15, "ack": "optional", "show": "banner",
+                                "show_s": 15})
+            note("sent a banner")
 
         task = asyncio.create_task(drive())
         try:

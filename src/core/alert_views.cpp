@@ -22,6 +22,8 @@ void AlertViews::update(const VoiceState& v, uint32_t now_ms) {
   seen_.erase(std::remove_if(seen_.begin(), seen_.end(), [&](const Seen& s) { return !there(s.id); }), seen_.end());
   minimised_.erase(std::remove_if(minimised_.begin(), minimised_.end(), [&](const std::string& id) { return !there(id); }),
                    minimised_.end());
+  dismissed_.erase(std::remove_if(dismissed_.begin(), dismissed_.end(), [&](const std::string& id) { return !there(id); }),
+                   dismissed_.end());
   for (const VoiceNotice* n : list) {
     if (std::none_of(seen_.begin(), seen_.end(), [&](const Seen& s) { return s.id == n->id; })) {
       seen_.push_back(Seen{n->id, now_ms});
@@ -64,7 +66,7 @@ const VoiceNotice* AlertViews::shown(const VoiceState& v, uint32_t now_ms, bool 
   }
   if (dark) return nullptr;  // at night a normal alert is a chip only
   for (const VoiceNotice* n : list) {
-    if (n->urgent() || n->info() || is_minimised(n->id)) continue;
+    if (n->urgent() || n->info() || n->banner() || is_minimised(n->id)) continue;
     const auto it = std::find_if(seen_.begin(), seen_.end(), [&](const Seen& s) { return s.id == n->id; });
     if (it == seen_.end() || now_ms - it->at_ms < kNormalMs) return n;  // not yet seen: it just came
   }
@@ -74,7 +76,25 @@ const VoiceNotice* AlertViews::shown(const VoiceState& v, uint32_t now_ms, bool 
 std::vector<const VoiceNotice*> AlertViews::chips(const VoiceState& v, uint32_t now_ms, const VoiceNotice* full) {
   std::vector<const VoiceNotice*> out;
   for (const VoiceNotice* n : up(v, now_ms)) {
+    if (n->banner()) continue;
     if (full == nullptr || n->id != full->id) out.push_back(n);
   }
   return out;
+}
+
+const VoiceNotice* AlertViews::banner(const VoiceState& v, uint32_t now_ms) const {
+  const VoiceNotice* out = nullptr;
+  for (const VoiceNotice* n : up(v, now_ms)) {
+    if (!n->banner()) continue;
+    if (std::find(dismissed_.begin(), dismissed_.end(), n->id) != dismissed_.end()) continue;
+    const uint32_t for_ms = n->show_s > 0 ? static_cast<uint32_t>(n->show_s) * 1000u : kBannerMs;
+    const auto it = std::find_if(seen_.begin(), seen_.end(), [&](const Seen& s) { return s.id == n->id; });
+    if (it != seen_.end() && now_ms - it->at_ms >= for_ms) continue;
+    out = n;  // the newest wins: a newer banner replaces the one showing
+  }
+  return out;
+}
+
+void AlertViews::dismiss(const std::string& id) {
+  if (std::find(dismissed_.begin(), dismissed_.end(), id) == dismissed_.end()) dismissed_.push_back(id);
 }

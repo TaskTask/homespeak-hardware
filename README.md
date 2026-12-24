@@ -108,6 +108,13 @@ waits as a chip (only the chip in a dark room); info is a chip only. A tap on a 
 screen, or "got it" said to the voice device, takes it down on every screen. The alert's words are shown as they
 came, from the server. Renders: `tools/render/alerts.txt`.
 
+A banner (`show: banner` and `show_s`, protocol 1.12, Homespeak #185) is a strip across the top of whatever page is
+up, the photos too: the icon, the title and one line of text, for `show_s` seconds (15 when not given), gone at a
+tap. It never takes over, leaves no chip and has no Got it; it isn't drawn in a dark room and doesn't wake the
+screen. A newer banner replaces the one showing. Older firmware shows it as an info chip until Homespeak closes it.
+The office frame's BirdNET line, from the Raspberry Pi app's end-to-end test:
+![Banner over the photo](docs/screenshots/alerts/linux/banner-over-photo.png)
+
 | Urgent | Normal | Chips |
 |---|---|---|
 | ![Urgent alert](docs/screenshots/alerts/sunton-4.3/alert-urgent.png) | ![Normal alert](docs/screenshots/alerts/sunton-4.3/alert-normal.png) | ![Alert chips](docs/screenshots/alerts/sunton-4.3/alert-chips.png) |
