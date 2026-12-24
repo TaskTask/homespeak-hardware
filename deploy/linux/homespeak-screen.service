@@ -20,7 +20,7 @@ Environment=HOMESPEAK_SCREEN_STATE=/var/lib/homespeak-screen
 Environment=HOMESPEAK_SCREEN_ROOT=/opt/homespeak-screen
 # Extra arguments (--headless while staging beside another program on the panel), from a drop-in.
 Environment=HOMESPEAK_SCREEN_ARGS=
-ExecStartPre=/opt/homespeak-screen/homespeak-screen-guard
+ExecStartPre=/usr/local/lib/homespeak-screen/homespeak-screen-guard
 ExecStart=/opt/homespeak-screen/current/homespeak-screen $HOMESPEAK_SCREEN_ARGS
 Restart=always
 RestartSec=2

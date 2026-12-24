@@ -154,8 +154,13 @@ void link_thread() {
         last_refusal_log = millis() | 1;
       }
       if (from_advert && status == 0) {
+        // An advert's address that doesn't answer is no reason to wait: back to the stored address at once, and no
+        // adverts for 10 minutes (as for a mismatch, and as the boards do), so a copied advert can't hold the link.
         g_host = g_stored_host;
         g_port = g_stored_port;
+        ignore_adverts_until = millis() + 600000;
+        last_unreachable = false;
+        continue;
       }
       retry.attempted(millis(), random32(), g_token_refused || status == 429);
       continue;

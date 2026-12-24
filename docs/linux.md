@@ -53,12 +53,13 @@ system user (groups video, render, input), and lays out:
 ```
 /opt/homespeak-screen/releases/<build>/homespeak-screen   the program, one folder per build
 /opt/homespeak-screen/current -> releases/<build>
-/opt/homespeak-screen/homespeak-screen-guard              start guard (rollback, below)
+/usr/local/lib/homespeak-screen/homespeak-screen-guard    start guard (rollback, below); root's, not the app's
 /etc/systemd/system/homespeak-screen.service
 /var/lib/homespeak-screen/                                paired.json, modes.json, the photo cache, update notes (0700)
 ```
 
-The unit and the guard come out of the program itself (`homespeak-screen show unit`, `show guard`), so they always
+`/opt/homespeak-screen` is the service user's (an update writes there), so the script writes inside it only as that
+user, and refuses a folder there that is a symbolic link. The unit and the guard come out of the program itself (`homespeak-screen show unit`, `show guard`), so they always
 match the build. The service runs as `homespeak-screen` with no capabilities, a read-only system, and only the DRM
 and input devices.
 

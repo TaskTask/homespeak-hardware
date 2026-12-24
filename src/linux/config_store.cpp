@@ -51,6 +51,13 @@ bool config_load(PanelConfig& c) {
       if (paired_valid(p) || pair_again_target(p)) c.paired = p;
     }
   }
+  // A kept server and pin win over server.conf: pairing again goes only to the certificate it was paired with,
+  // never to a typed URL with a different (or no) pin.
+  if (pair_again_target(c.paired) && !c.voice_url.empty()) {
+    logf("[config] server.conf ignored: pairing again with the kept server %s", c.paired.url.c_str());
+    c.voice_url.clear();
+    c.voice_pin.clear();
+  }
   return true;
 }
 

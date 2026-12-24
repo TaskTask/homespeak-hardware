@@ -9,7 +9,8 @@
 # this runs). It downloads the program, checks its sha256, and puts it at /opt/homespeak-screen/releases/<build>
 # with `current` pointing at it; the systemd unit and the start guard come out of the checked program itself
 # (`homespeak-screen show unit|guard`), so nothing unchecked is installed. It creates the service user and the state
-# folder. --headless: staging beside another program on the panel; the app starts without the display (pairing and
+# folder; the start guard goes to /usr/local/lib/homespeak-screen. --headless: staging beside another program on the
+# panel; the app starts without the display (pairing and
 # the pages work, the control socket's screenshot shows them), and is not enabled at boot. Without it the unit is
 # enabled and (re)started on the panel. Changes nothing else on the Pi.
 set -eu
@@ -31,13 +32,27 @@ chmod 0755 "$tmp/homespeak-screen"
 id "$USER_" >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir /nonexistent \
   --shell /usr/sbin/nologin "$USER_"
 usermod -a -G video,render,input "$USER_"
-install -d -o "$USER_" -g "$USER_" -m 0755 "$ROOT" "$ROOT/releases" "$ROOT/releases/$build"
-install -o "$USER_" -g "$USER_" -m 0755 "$tmp/homespeak-screen" "$ROOT/releases/$build/homespeak-screen"
-ln -sfn "releases/$build" "$ROOT/current.new"
-chown -h "$USER_:$USER_" "$ROOT/current.new"
-mv -T "$ROOT/current.new" "$ROOT/current"
+# /opt/homespeak-screen belongs to the service user (the app writes its releases and `current` there on an update), so
+# root never writes inside it: a link planted there must not turn this script's writes into root's. Root makes the
+# folder if it is missing and refuses one that is a link; everything in it is written as the service user. The start
+# guard runs before the app and must not be the app's to change, so it lives in a root-owned folder of its own.
+for d in "$ROOT" "$ROOT/releases" "$ROOT/releases/$build"; do
+  [ ! -L "$d" ] || { echo "$d is a symbolic link: refusing"; exit 2; }
+done
+if [ ! -d "$ROOT" ]; then
+  install -d -o root -g root -m 0755 "$ROOT"
+  chown -h "$USER_:$USER_" "$ROOT"
+fi
+[ "$(stat -c %U "$ROOT")" = "$USER_" ] || { echo "$ROOT is not owned by $USER_: refusing"; exit 2; }
+chmod 0755 "$tmp"
+as_app() { runuser -u "$USER_" -- "$@"; }
+as_app install -d -m 0755 "$ROOT/releases" "$ROOT/releases/$build"
+as_app install -m 0755 "$tmp/homespeak-screen" "$ROOT/releases/$build/homespeak-screen"
+as_app ln -sfn "releases/$build" "$ROOT/current.new"
+as_app mv -T "$ROOT/current.new" "$ROOT/current"
+install -d -o root -g root -m 0755 /usr/local/lib/homespeak-screen
 "$tmp/homespeak-screen" show guard > "$tmp/guard"
-install -o root -g root -m 0755 "$tmp/guard" "$ROOT/homespeak-screen-guard"
+install -o root -g root -m 0755 "$tmp/guard" /usr/local/lib/homespeak-screen/homespeak-screen-guard
 "$tmp/homespeak-screen" show unit > "$tmp/unit"
 install -o root -g root -m 0644 "$tmp/unit" /etc/systemd/system/homespeak-screen.service
 install -d -o "$USER_" -g "$USER_" -m 0700 /var/lib/homespeak-screen

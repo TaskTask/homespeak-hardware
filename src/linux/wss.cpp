@@ -346,6 +346,9 @@ bool WsClient::send_frame(uint8_t opcode, std::string_view payload) {
 
 bool WsClient::poll(int timeout_ms, std::vector<Message>* out) {
   if (!up_) return false;
+  constexpr size_t kMaxPerPoll = 64;
+  constexpr int32_t kMaxPollMs = 200;
+  const uint32_t started = millis();
   uint8_t buf[16384];
   bool waited = false;
   for (;;) {
@@ -397,7 +400,11 @@ bool WsClient::poll(int timeout_ms, std::vector<Message>* out) {
           return false;
       }
       if (!up_) return false;
+      if (out->size() >= kMaxPerPoll) return true;  // the rest stays buffered for the next poll
     }
+    // One poll does a bounded amount of work: whatever is still arriving waits for the next call. (rx_ itself is
+    // bounded: a frame over kMaxMessage is refused above as soon as its header is in.)
+    if (static_cast<int32_t>(millis() - started) > kMaxPollMs) return true;
     const int n = tls_.read(buf, sizeof(buf));
     if (n < 0) {
       close();

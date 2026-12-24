@@ -156,7 +156,13 @@ void pair_begin(const PanelConfig& cfg, const std::string& hello) {
   g_hello = hello;
   if (!cfg.voice_pin.empty()) {
     const auto pin = normalize_voice_pin(cfg.voice_pin);
-    if (pin) g_typed_pin = *pin;
+    if (!pin) {
+      // A pin that doesn't read is never trust on first use: nothing is paired until server.conf is fixed.
+      logf("[pair] server.conf's pin isn't a SHA-256 (64 hex digits): not pairing");
+      g_phase = PairPhase::BadPin;
+      return;
+    }
+    g_typed_pin = *pin;
   }
   if (link_plan(cfg) == LinkPlan::PairAgain) {
     g_typed_url = cfg.paired.url;
