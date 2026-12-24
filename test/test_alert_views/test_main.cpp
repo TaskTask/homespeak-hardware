@@ -26,6 +26,50 @@ void notice(VoiceState& v, const char* id, const char* severity, double expires_
 
 }  // namespace
 
+void banner(VoiceState& v, const char* id, int show_s, const char* severity = "info") {
+  std::string m = std::string(R"({"t":"notice","id":")") + id + R"(","kind":"alert","severity":")" + severity +
+                  R"(","title":"Steller's Jay","text":"","source":"via Home Assistant","expires_at":1000100.0,)" +
+                  R"("ack":"optional","show":"banner","show_s":)" + std::to_string(show_s) + "}";
+  v.apply(m, 0);
+}
+
+static void test_a_banner_shows_for_its_time_and_is_never_a_chip_or_a_takeover() {
+  VoiceState v = linked();
+  AlertViews av;
+  banner(v, "b", 15);
+  TEST_ASSERT_TRUE(v.notices()[0].banner());
+  TEST_ASSERT_EQUAL(15, v.notices()[0].show_s);
+  av.update(v, 1000);
+  TEST_ASSERT_EQUAL_STRING("b", av.banner(v, 1000)->id.c_str());
+  TEST_ASSERT_EQUAL(0, AlertViews::chips(v, 1000, nullptr).size());
+  TEST_ASSERT_NULL(av.shown(v, 1000, false));
+  TEST_ASSERT_NULL(av.urgent(v, 1000));
+  TEST_ASSERT_NOT_NULL(av.banner(v, 15999));
+  TEST_ASSERT_NULL(av.banner(v, 16000));  // its 15 s are up, before the server's close comes
+  // a normal one as a banner isn't a takeover either
+  banner(v, "n", 20, "normal");
+  av.update(v, 20000);
+  TEST_ASSERT_NULL(av.shown(v, 20000, false));
+  TEST_ASSERT_EQUAL_STRING("n", av.banner(v, 20000)->id.c_str());
+}
+
+static void test_a_tap_dismisses_the_banner_and_a_newer_one_replaces_it() {
+  VoiceState v = linked();
+  AlertViews av;
+  banner(v, "a", 15);
+  av.update(v, 0);
+  banner(v, "b", 15);
+  av.update(v, 2000);
+  TEST_ASSERT_EQUAL_STRING("b", av.banner(v, 2000)->id.c_str());  // the newest
+  av.dismiss("b");
+  TEST_ASSERT_EQUAL_STRING("a", av.banner(v, 2000)->id.c_str());  // the older one is still in its time
+  av.dismiss("a");
+  TEST_ASSERT_NULL(av.banner(v, 2000));
+  v.apply(R"({"t":"notice.close","id":"a"})", 0);
+  av.update(v, 3000);
+  TEST_ASSERT_NULL(av.banner(v, 3000));
+}
+
 static void test_notice_messages() {
   VoiceState v = linked();
   notice(v, "a", "urgent");
@@ -108,5 +152,7 @@ int main(int, char**) {
   RUN_TEST(test_normal_for_60_s_then_a_chip);
   RUN_TEST(test_minimise_and_info_is_a_chip_only);
   RUN_TEST(test_expired_alerts_go);
+  RUN_TEST(test_a_banner_shows_for_its_time_and_is_never_a_chip_or_a_takeover);
+  RUN_TEST(test_a_tap_dismisses_the_banner_and_a_newer_one_replaces_it);
   return UNITY_END();
 }

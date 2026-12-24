@@ -51,6 +51,8 @@ TimerScreen g_shown = TimerScreen::None;
 std::string g_alarm_shown;  // the next alarm as last drawn on the clock and the photos
 bool g_view_link = false, g_view_sent = false;  // `view{timers, on}` as last sent on this link
 std::string g_alert_id;  // the alert full screen, when g_shown is Alert
+lv_obj_t* g_banner = nullptr;  // a banner alert's strip (top layer, over the page; #185)
+std::string g_banner_id, g_banner_sig;
 
 // Labels whose text is a time left, refreshed each second.
 struct Live {
@@ -603,6 +605,57 @@ void build_alert(const VoiceNotice& n) {
          keep_id(g_view_ids, n.id));
 }
 
+// ---- a banner (`show: banner`, Homespeak #185) ----
+void banner_tap_cb(lv_event_t*) { g_av.dismiss(g_banner_id); }
+
+// One or two lines in a strip across the top, under the chip band: the icon, the title, and the text when there is
+// one. Over the photos too; a tap takes it away here.
+void build_banner(const VoiceNotice& n) {
+  const int w = kDisplayWidth * 9 / 10;
+  g_banner = lv_obj_create(lv_layer_top());
+  lv_obj_remove_style_all(g_banner);
+  lv_obj_set_size(g_banner, w, LV_SIZE_CONTENT);
+  lv_obj_set_style_radius(g_banner, S(16), 0);
+  lv_obj_set_style_bg_color(g_banner, theme_surface(), 0);
+  lv_obj_set_style_bg_opa(g_banner, LV_OPA_90, 0);
+  lv_obj_set_style_border_color(g_banner, severity_color(n), 0);
+  lv_obj_set_style_border_width(g_banner, 1, 0);
+  lv_obj_set_style_pad_hor(g_banner, S(16), 0);
+  lv_obj_set_style_pad_ver(g_banner, S(10), 0);
+  lv_obj_set_style_pad_column(g_banner, S(12), 0);
+  lv_obj_set_flex_flow(g_banner, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(g_banner, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_remove_flag(g_banner, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_flag(g_banner, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(g_banner, banner_tap_cb, LV_EVENT_SHORT_CLICKED, nullptr);
+  ui_icon(g_banner, S(28), alert_icon(n), severity_color(n));
+  lv_obj_t* col = lv_obj_create(g_banner);
+  lv_obj_remove_style_all(col);
+  const int tw = w - S(32) - S(28) - S(12);
+  lv_obj_set_size(col, tw, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_style_pad_row(col, S(2), 0);
+  lv_obj_remove_flag(col, LV_OBJ_FLAG_CLICKABLE);
+  const lv_font_t* tf = ui_font_medium(S(type::kBody));
+  lv_obj_t* t = text(col, tf, theme_text(), n.title);
+  lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_DOTS);
+  lv_obj_set_size(t, tw, lv_font_get_line_height(tf));
+  if (!n.text.empty()) {
+    const lv_font_t* bf = ui_font(S(type::kCaption));
+    lv_obj_t* b = text(col, bf, theme_text_dim(), n.text);
+    lv_label_set_long_mode(b, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_size(b, tw, lv_font_get_line_height(bf));
+  }
+  lv_obj_align(g_banner, LV_ALIGN_TOP_MID, 0, S(3) + S(28) + S(8));
+}
+
+void close_banner() {
+  if (g_banner != nullptr) {
+    lv_obj_delete(g_banner);
+    g_banner = nullptr;
+  }
+}
+
 std::string view_signature(TimerScreen s, const std::vector<ShownRing>& rs, uint32_t now) {
   std::string sig = std::to_string(static_cast<int>(s)) + (g_dark ? "d" : "l");
   if (s == TimerScreen::Alert) {
@@ -726,6 +779,16 @@ void timer_ui_render(uint32_t now) {
   } else {
     lv_obj_add_flag(g_chips, LV_OBJ_FLAG_HIDDEN);
   }
+  // A banner: over pages and the photos, not over a full view and not in a dark room (it never wakes the screen).
+  const VoiceNotice* b = g_view == nullptr && !g_dark ? g_av.banner(*g_vs, now) : nullptr;
+  const std::string bsig = b == nullptr ? std::string() : b->id + "\n" + b->severity + b->icon + b->title + "\n" + b->text;
+  if (bsig != g_banner_sig) {
+    g_banner_sig = bsig;
+    close_banner();
+    g_banner_id = b != nullptr ? b->id : std::string();
+    if (b != nullptr) build_banner(*b);
+  }
+  if (g_banner != nullptr) lv_obj_move_foreground(g_banner);
   for (const auto& lv : g_live_chips) {
     if (const VoiceTimer* t = find_timer(lv.id)) lv_label_set_text(lv.label, voice_format_remaining(left_s(*t, now)).c_str());
   }
