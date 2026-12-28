@@ -411,6 +411,8 @@ void net_publish_event(const std::string& ev) {
   g_out.push_back(wrap_custom_recv(ev));
 }
 
+int net_rssi() { return WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0; }
+
 void net_set_lux_sensor_present(bool present) { g_lux_present = present; }
 
 void net_publish_lux(float lux) {

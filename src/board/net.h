@@ -15,6 +15,8 @@ void net_loop();
 bool net_take_frame(std::string* out);
 bool net_mqtt_connected();
 bool net_wifi_connected();
+// The Wi-Fi signal now, in dBm (0 while not joined).
+int net_rssi();
 // Increments every time a new MQTT session comes up.
 uint32_t net_session();
 void net_publish_event(const std::string& ev);  // wraps as {"CustomRecv":...}

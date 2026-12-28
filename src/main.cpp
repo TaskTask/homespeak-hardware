@@ -26,6 +26,7 @@
 #include "board/sd_card.h"
 #include "board/touch_gt911.h"
 #include "board/voice_link.h"
+#include "core/backlight_report.h"
 #include "core/brightness.h"
 #include "core/clock_source.h"
 #include "core/doorbell.h"
@@ -1011,15 +1012,21 @@ void loop() {
     static uint32_t last_refresh = 0;
     if (now - last_refresh > 1000) {
       last_refresh = now;
+      if (g_p2 != nullptr && net_wifi_connected()) g_p2->report_rssi(net_rssi(), now);
       refresh_clock();
       if (!g_blank.blanked()) {  // no redraws behind the black; unblank_panel() catches up
         refresh_boot_status();
         ui_set_offline(!screen_link_up(), offline_banner(now));
       }
     }
-    if (light_sensor_loop(now)) net_publish_lux(*light_sensor_lux());
+    if (light_sensor_loop(now)) {
+      net_publish_lux(*light_sensor_lux());
+      if (g_p2 != nullptr && g_lux_present) g_p2->report_lux(*light_sensor_lux(), now);
+    }
     update_backlight(now);
     net_report_backlight(backlight_duty());
+    // Protocol 2 sends them to Homespeak, which publishes them to Home Assistant (core/p2.h report_*).
+    if (g_p2 != nullptr) g_p2->report_backlight(backlight_pct(backlight_duty()), now);
     if (!g_blank.blanked()) {
       ui_photo_hold(voice_ui_covers_screen());
       ui_render(now);

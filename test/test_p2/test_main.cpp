@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: MIT
 #include <unity.h>
 
+#include <cmath>
 #include <random>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -750,6 +752,83 @@ static void test_photo_page() {
   TEST_ASSERT_EQUAL(refused + 1, s.stats().refused);
 }
 
+// [40, kind, value] as (kind, value), or (0, 0) for anything else.
+std::pair<uint32_t, int32_t> sensor_of(const std::string& m) {
+  cbor::Reader r(u8(m), m.size());
+  uint32_t n = 0, k = 0, kind = 0;
+  int32_t v = 0;
+  if (!r.read_array(&n) || n != 3 || !r.read_uint(&k) || k != p2::kSensor || !r.read_uint(&kind) || !r.read_int(&v)) {
+    return {0, 0};
+  }
+  return {kind, v};
+}
+
+static void test_sensor_readings_go_while_protocol_2_drives_the_screen() {
+  PanelState st;
+  P2Session s{&st, capture};
+  g_sent.clear();
+  // Before the link and before the server takes the screen: kept, not sent.
+  s.report_lux(12.345f, 0);
+  s.report_backlight(40, 0);
+  s.report_rssi(-61, 0);
+  TEST_ASSERT_EQUAL(0, g_sent.size());
+  s.on_link(true, 0);
+  TEST_ASSERT_EQUAL(1, g_sent.size());  // hello only: the server may still release it
+  uint32_t hash = 0;
+  feed(s, layout_msg(1, grid_body(), &hash), 100);
+  // Taken: every reading at once, lux in hundredths.
+  TEST_ASSERT_EQUAL(4, g_sent.size());
+  TEST_ASSERT_TRUE((sensor_of(g_sent[1]) == std::pair<uint32_t, int32_t>{p2::kSensorLux, 1235}));
+  TEST_ASSERT_TRUE((sensor_of(g_sent[2]) == std::pair<uint32_t, int32_t>{p2::kSensorBacklight, 40}));
+  TEST_ASSERT_TRUE((sensor_of(g_sent[3]) == std::pair<uint32_t, int32_t>{p2::kSensorRssi, -61}));
+  g_sent.clear();
+  // The dead bands: lux within 10 %, RSSI within 2 dB, the same backlight: nothing.
+  s.report_lux(13.0f, 200);
+  s.report_rssi(-63, 40000);
+  s.report_backlight(40, 2000);
+  TEST_ASSERT_EQUAL(0, g_sent.size());
+  s.report_lux(20.0f, 300);
+  s.report_backlight(41, 2000);
+  s.report_rssi(-70, 40000);
+  TEST_ASSERT_EQUAL(3, g_sent.size());
+  TEST_ASSERT_TRUE((sensor_of(g_sent[0]) == std::pair<uint32_t, int32_t>{p2::kSensorLux, 2000}));
+  TEST_ASSERT_TRUE((sensor_of(g_sent[1]) == std::pair<uint32_t, int32_t>{p2::kSensorBacklight, 41}));
+  TEST_ASSERT_TRUE((sensor_of(g_sent[2]) == std::pair<uint32_t, int32_t>{p2::kSensorRssi, -70}));
+  g_sent.clear();
+  // Not readings: NaN, a negative lux, an RSSI of 0 (not joined).
+  s.report_lux(-1.f, 60000);
+  s.report_lux(std::nanf(""), 60000);
+  s.report_rssi(0, 400000);
+  TEST_ASSERT_EQUAL(0, g_sent.size());
+  // The link drops: nothing goes; when the server takes the screen again, all of them go again.
+  s.on_link(false, 70000);
+  s.report_backlight(80, 71000);
+  TEST_ASSERT_EQUAL(0, g_sent.size());
+  s.on_link(true, 72000);
+  feed(s, show_msg(1, hash, 2), 72100);
+  int sensors = 0;
+  for (const auto& m : g_sent) sensors += sensor_of(m).first != 0;
+  TEST_ASSERT_EQUAL(3, sensors);
+  // Released to 1.0: nothing more.
+  g_sent.clear();
+  feed(s, cb([](W& w) {
+         w.array(1);
+         w.uint(p2::kRelease);
+       }), 73000);
+  s.report_backlight(10, 80000);
+  TEST_ASSERT_EQUAL(0, g_sent.size());
+}
+
+static void test_rssi_report_cadence() {
+  RssiReport r;
+  TEST_ASSERT_TRUE(r.should_publish(-60, 0));
+  TEST_ASSERT_FALSE(r.should_publish(-62, 40000));   // jitter
+  TEST_ASSERT_FALSE(r.should_publish(-65, 10000));   // moved, but within 30 s
+  TEST_ASSERT_TRUE(r.should_publish(-65, 30000));
+  TEST_ASSERT_FALSE(r.should_publish(-65, 300000));
+  TEST_ASSERT_TRUE(r.should_publish(-65, 330000));   // 5 min refresh
+}
+
 static void test_fuzz_session() {
   Fixture f;
   std::mt19937 rng(7);
@@ -794,6 +873,8 @@ int main(int, char**) {
   RUN_TEST(test_doorbell_frames_reassemble_in_order);
   RUN_TEST(test_thermostat_and_screensaver_layouts);
   RUN_TEST(test_photo_page);
+  RUN_TEST(test_sensor_readings_go_while_protocol_2_drives_the_screen);
+  RUN_TEST(test_rssi_report_cadence);
   RUN_TEST(test_fuzz_session);
   return UNITY_END();
 }

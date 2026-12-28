@@ -274,6 +274,7 @@ void P2Session::on_link(bool up, uint32_t now_ms) {
     fallback_armed_ = false;
     have_key_ = false;  // a new key with every link
     held_ack_.clear();
+    readings_due_ = true;
     send(hello());
     if (card_ != nullptr && device_.cache) send_cache_state();
     return;
@@ -317,6 +318,53 @@ void P2Session::send_ack() {
   send(out);
 }
 
+void P2Session::send_sensor(uint8_t kind, int64_t value) {
+  std::string out;
+  cbor::Writer w(&out);
+  w.array(3);
+  w.uint(p2::kSensor);
+  w.uint(kind);
+  w.integer(value);
+  send(out);
+}
+
+void P2Session::send_lux(uint32_t now_ms) {
+  if (!have_lux_ || !active_ || !link_ || !lux_report_.should_publish(lux_, now_ms)) return;
+  send_sensor(p2::kSensorLux, static_cast<int64_t>(lux_ * 100.f + 0.5f));
+}
+
+void P2Session::send_backlight(uint32_t now_ms) {
+  if (backlight_ < 0 || !active_ || !link_ ||
+      !backlight_report_.should_publish(static_cast<uint8_t>(backlight_), now_ms)) {
+    return;
+  }
+  send_sensor(p2::kSensorBacklight, backlight_);
+}
+
+void P2Session::send_rssi(uint32_t now_ms) {
+  if (!have_rssi_ || !active_ || !link_ || !rssi_report_.should_publish(rssi_, now_ms)) return;
+  send_sensor(p2::kSensorRssi, rssi_);
+}
+
+void P2Session::report_lux(float lux, uint32_t now_ms) {
+  if (!(lux >= 0.f) || lux > 200000.f) return;  // NaN or out of the sensor's range: not a reading
+  have_lux_ = true;
+  lux_ = lux;
+  send_lux(now_ms);
+}
+
+void P2Session::report_backlight(uint8_t pct, uint32_t now_ms) {
+  backlight_ = pct > 100 ? 100 : pct;
+  send_backlight(now_ms);
+}
+
+void P2Session::report_rssi(int dbm, uint32_t now_ms) {
+  if (dbm >= 0 || dbm < -127) return;  // 0: not associated
+  have_rssi_ = true;
+  rssi_ = dbm;
+  send_rssi(now_ms);
+}
+
 void P2Session::loop(uint32_t now_ms) {
   if (!ack_due_ || !link_) return;
   if (now_ms - last_ack_ms_ >= kAckIntervalMs || now_ms - last_rx_ms_ >= kAckIdleMs) {
@@ -354,6 +402,16 @@ uint8_t P2Session::on_message(const uint8_t* p, size_t n, uint32_t now_ms) {
     active_ = true;
     result |= kActivated;
     logf("[p2] the server speaks protocol 2: 1.0 on MQTT is off");
+  }
+  if (readings_due_ && active_ && kind < p2::kHello) {
+    // The server's first message on this link: every reading it may not have, at once.
+    readings_due_ = false;
+    lux_report_.reset();
+    backlight_report_.reset();
+    rssi_report_.reset();
+    send_lux(now_ms);
+    send_backlight(now_ms);
+    send_rssi(now_ms);
   }
   fallback_armed_ = false;
   last_rx_ms_ = now_ms;
