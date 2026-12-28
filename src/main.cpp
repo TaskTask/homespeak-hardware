@@ -1012,7 +1012,7 @@ void loop() {
     static uint32_t last_refresh = 0;
     if (now - last_refresh > 1000) {
       last_refresh = now;
-      if (g_p2 != nullptr && net_wifi_connected()) g_p2->report_rssi(net_rssi(), now);
+      if (g_p2 != nullptr) g_p2->report_rssi(net_rssi(), now);  // 0 off Wi-Fi: ignored
       refresh_clock();
       if (!g_blank.blanked()) {  // no redraws behind the black; unblank_panel() catches up
         refresh_boot_status();

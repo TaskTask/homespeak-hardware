@@ -395,6 +395,7 @@ uint8_t P2Session::on_message(const uint8_t* p, size_t n, uint32_t now_ms) {
     have_state_ = false;
     pending_ = false;
     ack_due_ = false;
+    readings_due_ = true;  // taken again on this link: all of them again
     if (was) logf("[p2] the server released the screen: back to protocol 1.0 on MQTT");
     return was ? kReleased : kNone;
   }

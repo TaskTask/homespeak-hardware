@@ -817,16 +817,45 @@ static void test_sensor_readings_go_while_protocol_2_drives_the_screen() {
        }), 73000);
   s.report_backlight(10, 80000);
   TEST_ASSERT_EQUAL(0, g_sent.size());
+  // Taken again on the same link (switched back to protocol 2): all of them at once again.
+  feed(s, show_msg(1, hash, 3), 81000);
+  sensors = 0;
+  for (const auto& m : g_sent) sensors += sensor_of(m).first != 0;
+  TEST_ASSERT_EQUAL(3, sensors);
+}
+
+static void test_a_reading_that_comes_later_goes_at_once_and_bounds_hold() {
+  PanelState st;
+  P2Session s{&st, capture};
+  s.on_link(true, 0);
+  uint32_t hash = 0;
+  feed(s, layout_msg(1, grid_body(), &hash), 100);
+  g_sent.clear();
+  // The light sensor's first reading lands after the server's first message: it goes at once.
+  s.report_lux(200000.f, 500);
+  TEST_ASSERT_EQUAL(1, g_sent.size());
+  TEST_ASSERT_TRUE((sensor_of(g_sent[0]) == std::pair<uint32_t, int32_t>{p2::kSensorLux, 20000000}));
+  g_sent.clear();
+  s.report_lux(200001.f, 60000);  // past the sensor's range: not a reading
+  s.report_rssi(-128, 600);       // below what Wi-Fi reports
+  TEST_ASSERT_EQUAL(0, g_sent.size());
+  s.report_rssi(-127, 700);
+  s.report_backlight(101, 800);   // clamped
+  TEST_ASSERT_EQUAL(2, g_sent.size());
+  TEST_ASSERT_TRUE((sensor_of(g_sent[0]) == std::pair<uint32_t, int32_t>{p2::kSensorRssi, -127}));
+  TEST_ASSERT_TRUE((sensor_of(g_sent[1]) == std::pair<uint32_t, int32_t>{p2::kSensorBacklight, 100}));
 }
 
 static void test_rssi_report_cadence() {
   RssiReport r;
   TEST_ASSERT_TRUE(r.should_publish(-60, 0));
-  TEST_ASSERT_FALSE(r.should_publish(-62, 40000));   // jitter
   TEST_ASSERT_FALSE(r.should_publish(-65, 10000));   // moved, but within 30 s
-  TEST_ASSERT_TRUE(r.should_publish(-65, 30000));
-  TEST_ASSERT_FALSE(r.should_publish(-65, 300000));
-  TEST_ASSERT_TRUE(r.should_publish(-65, 330000));   // 5 min refresh
+  TEST_ASSERT_FALSE(r.should_publish(-62, 40000));   // jitter
+  TEST_ASSERT_TRUE(r.should_publish(-63, 40000));    // 3 dB
+  TEST_ASSERT_FALSE(r.should_publish(-63, 300000));
+  TEST_ASSERT_TRUE(r.should_publish(-63, 340000));   // 5 min refresh
+  r.reset();
+  TEST_ASSERT_TRUE(r.should_publish(-63, 340001));   // a new link sends at once
 }
 
 static void test_fuzz_session() {
@@ -874,6 +903,7 @@ int main(int, char**) {
   RUN_TEST(test_thermostat_and_screensaver_layouts);
   RUN_TEST(test_photo_page);
   RUN_TEST(test_sensor_readings_go_while_protocol_2_drives_the_screen);
+  RUN_TEST(test_a_reading_that_comes_later_goes_at_once_and_bounds_hold);
   RUN_TEST(test_rssi_report_cadence);
   RUN_TEST(test_fuzz_session);
   return UNITY_END();
