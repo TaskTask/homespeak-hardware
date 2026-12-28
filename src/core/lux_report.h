@@ -7,6 +7,7 @@
 class LuxReport {
  public:
   bool should_publish(float lux, uint32_t now_ms);
+  void reset() { sent_ = false; }  // a new session publishes at once
 
  private:
   static constexpr uint32_t kPeriodMs = 30000;

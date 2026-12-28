@@ -108,6 +108,7 @@ bool g_lux_new = false;
 std::atomic<int> g_backlight_duty{-1};  // -1 until main reports the applied duty
 std::atomic<bool> g_mqtt_up{false};
 std::atomic<bool> g_wifi_up{false};
+std::atomic<int> g_rssi{0};  // dBm, read on this task once a second (0 off Wi-Fi), so the UI loop never asks the driver
 std::atomic<uint32_t> g_session{0};
 char g_ip[16] = "";
 
@@ -213,9 +214,17 @@ void net_task(void*) {
   BacklightReport backlight_report;
 #endif
   NetWatchdog watchdog;
+  uint32_t next_rssi_ms = 0;
   for (;;) {
     const uint32_t now = millis();
     const bool wifi = WiFi.status() == WL_CONNECTED;
+    if (!wifi) {
+      g_rssi = 0;
+      next_rssi_ms = now;  // read at once when it joins, however long it was off
+    } else if (static_cast<int32_t>(now - next_rssi_ms) >= 0) {
+      g_rssi = WiFi.RSSI();
+      next_rssi_ms = now + 1000;
+    }
     // Off MQTT, or for a screen without a broker off Wi-Fi or its Homespeak link, for minutes: rejoin Wi-Fi, with a
     // growing wait between rejoins. Never a restart: a server that is down must not reboot the screen
     // (core/net_health.h, core/net_watchdog.h).
@@ -410,6 +419,8 @@ void net_publish_event(const std::string& ev) {
   if (g_out.size() >= kMaxOutbound) g_out.pop_front();
   g_out.push_back(wrap_custom_recv(ev));
 }
+
+int net_rssi() { return g_rssi.load(); }
 
 void net_set_lux_sensor_present(bool present) { g_lux_present = present; }
 

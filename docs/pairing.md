@@ -208,9 +208,8 @@ speaks protocol 2 to Homespeak:
   "Homespeak unreachable · reconnecting", with the clock still running and the link retrying. Every screen with no
   MQTT host (a paired screen on the default build too) does the same.
 - OTA health: the image is kept once the Homespeak link has been up for 60 s (Wi-Fi alone while still pairing).
-- Not there yet (later steps of Homespeak's plan): the light sensor and backlight reach Home Assistant only over
-  MQTT today, so a protocol-2-only screen doesn't report them until `[40]` sensor messages exist; OTA through
-  Homespeak is a later step too, so updates still go through the screen's own `/update`.
+- The light sensor, backlight and Wi-Fi signal reach Home Assistant through Homespeak, in `[40]` sensor messages
+  ([protocol-2.md](protocol-2.md) 6.3, TaskTask/homespeak #163).
 
 Rolling it out (Homespeak's plan): first the spare 4.3" (voice_dev), then the bedroom screen after a week, the
 CrowPanel last. The default builds keep MQTT as before.

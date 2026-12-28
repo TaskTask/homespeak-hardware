@@ -15,9 +15,12 @@
 #include <string>
 #include <string_view>
 
+#include "core/backlight_report.h"
 #include "core/card_cache.h"
+#include "core/lux_report.h"
 #include "core/page_model.h"
 #include "core/protocol.h"
+#include "core/rssi_report.h"
 
 class ClockSource;
 
@@ -94,6 +97,10 @@ enum Fid : uint8_t {
 // kDensity: the list pages' density, 0 comfortable, 1 compact (core/screen.h). kHomeLayout: the home page's layout,
 // 0 the clock over its tiles, 1 split (clock and status chips left, tiles right). Unknown values: the default.
 enum ScreenKey : uint8_t { kDim = 1, kTimeout = 2, kDate = 3, kClock12h = 4, kDensity = 5, kHomeLayout = 6 };
+
+// `sensor` kinds ([40, kind, value], screen to server). Lux is in hundredths of a lux (the subset has no floats),
+// only from a screen with a VEML7700; backlight the level applied, 0-100 %; RSSI in dBm, live. 4 uptime is reserved.
+enum SensorKind : uint8_t { kSensorLux = 1, kSensorBacklight = 2, kSensorRssi = 3, kSensorUptime = 4 };
 
 // `popup` kinds.
 enum PopupKind : uint8_t { kPopupLight = 1, kPopupShutter = 2, kPopupNotify = 3 };
@@ -211,6 +218,15 @@ class P2Session {
   // The key the photos are sealed with, once the server sent it on this link (cacheKey).
   bool card_key(uint8_t out[32]) const;
 
+  // Readings for the server (`sensor`, [40, kind, value]), which publishes them to Home Assistant. Feed each new lux
+  // reading (only with a light sensor fitted), and the backlight % and Wi-Fi RSSI every pass or so. Sent only while
+  // protocol 2 drives the screen, within the 1.0 path's dead bands (core/lux_report.h, core/backlight_report.h,
+  // core/rssi_report.h), and every known one again at once when the server takes the screen, so a reconnect
+  // restores them.
+  void report_lux(float lux, uint32_t now_ms);
+  void report_backlight(uint8_t pct, uint32_t now_ms);
+  void report_rssi(int dbm, uint32_t now_ms);
+
   // The hello message, as on_link(true) sends it.
   std::string hello() const;
   LayoutCache& cache() { return cache_; }
@@ -259,6 +275,10 @@ class P2Session {
   void send_cache_ack(const std::string& m);
   void resync();
   void send_ack();
+  void send_sensor(uint8_t kind, int64_t value);
+  void send_lux(uint32_t now_ms);
+  void send_backlight(uint32_t now_ms);
+  void send_rssi(uint32_t now_ms);
   void send(const std::string& m);
   void logf(const char* fmt, ...);
 
@@ -305,6 +325,17 @@ class P2Session {
   std::string held_ack_;  // a cacheAck held while busy
   bool have_key_ = false;
   uint8_t key_[32] = {0};
+
+  // The readings (report_*): the last of each, and when each last went out.
+  bool readings_due_ = false;  // the link came up: all of them with the server's first message
+  bool have_lux_ = false;
+  float lux_ = 0.f;
+  int16_t backlight_ = -1;  // -1 none yet
+  bool have_rssi_ = false;
+  int rssi_ = 0;
+  LuxReport lux_report_;
+  BacklightReport backlight_report_;
+  RssiReport rssi_report_;
 
   Stats stats_;
 };

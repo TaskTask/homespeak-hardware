@@ -538,11 +538,10 @@ A change to a data item or section redraws that section in place. Any other chan
 | 37 | `[37, page, slot]` | Open the slot's popup (1.0 `pageOpenDetail`). Answer with `popup`. |
 | 38 | `[38, page]` | The sleep timeout passed on the page (1.0 `sleepReached`). |
 | 39 | `[39, seq]` | Doorbell frame `seq` drawn, or photo `seq` on the panel. |
+| 40 | `[40, kind, value]` | **sensor**: one reading, all integers. Kind 1 lux in hundredths of a lux (the subset has no floats; only with a VEML7700 fitted, caps `lux`), 2 backlight 0-100 %, the level applied, 3 Wi-Fi RSSI in dBm, live, 4 uptime in seconds (reserved, not sent yet). Sent while protocol 2 drives the screen: on change within the 1.0 MQTT path's dead bands (`core/lux_report.h`: 10 % or every 30 s; `core/backlight_report.h`: a point, at most every second, or every 30 s; `core/rssi_report.h`: 3 dB at most every 30 s, or every 5 min), and every known reading again with the server's first message on each link (or after a release, when it takes the screen again), so a reconnect restores them. The board reads RSSI on its network task once a second, never from the UI loop. A server ignores a kind it doesn't know. Homespeak publishes them to Home Assistant (TaskTask/homespeak #163, D142). |
 | 41 | `[41, set, status, free MB, [id, ...]]` | **cacheState**: the card's status (0 ready, 1 no card or it does not answer, 2 no FAT filesystem, 3 failed), free space under the 1 GB cap, and the plan's items it lacks (as many as fit). Sent after `hello` on every link up, after each `cachePlan`, and whenever the card is mounted, pulled or fails. |
 | 42 | `[42, id, offset]` | **cacheAck**: item `id` is on the card up to `offset` (its size: complete and checked; less: send from there; 0: start again, or not planned). Held back while the voice overlay or the doorbell has the screen, so the transfer pauses. |
 | 43 | `[43, seq, id]` | **cacheMiss**: `frameFromCache` named an item the screen does not hold or cannot open; the server sends that photo live. |
-
-`sensor` (40) is reserved: lux and backlight still go to MQTT as today until phase 3.
 
 ### 6.4 Negotiation and fallback
 
