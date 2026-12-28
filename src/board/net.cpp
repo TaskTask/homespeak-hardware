@@ -220,6 +220,7 @@ void net_task(void*) {
     const bool wifi = WiFi.status() == WL_CONNECTED;
     if (!wifi) {
       g_rssi = 0;
+      next_rssi_ms = now;  // read at once when it joins, however long it was off
     } else if (static_cast<int32_t>(now - next_rssi_ms) >= 0) {
       g_rssi = WiFi.RSSI();
       next_rssi_ms = now + 1000;
