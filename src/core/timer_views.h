@@ -73,7 +73,8 @@ class TimerViews {
   bool cancel_tap(const std::string& id, uint32_t now_ms);
   // The timer whose × waits for its second tap ("" if none).
   std::string armed(uint32_t now_ms) const;
-  const std::string& focus() const { return focus_; }
+  // The timer an opened view is focused on; "" once the view's time is up (the idle view shows them all, #87).
+  std::string focus(uint32_t now_ms) const { return opened(now_ms) ? focus_ : std::string(); }
 
   // Call on every change of the timer lists (and each second): notes rings that ran out (missed) and forgets
   // a focus on a timer that is gone.
@@ -86,10 +87,15 @@ class TimerViews {
   // What shows now. `idle`: the page is the clock or the photos. `dark`: the room is dark (the backlight is
   // off unless something wakes it). `doorbell`: the doorbell is up (it is above a ringing alarm or timer, D103).
   TimerScreen screen(const VoiceState& v, uint32_t now_ms, bool idle, bool dark, bool doorbell) const;
+  // Whether the timer view is up for "close" (what `view{timers}` reports): it shows now, or would show but for a
+  // turn the person started covering it. The idle timer view counts too, so "close the timer" said over it (the
+  // wake word brings the turn up first) closes it rather than reaching the model (#89).
+  bool timers_up(const VoiceState& v, uint32_t now_ms, bool idle, bool dark, bool doorbell) const;
   // Whether what shows should light a dark room: a ring on this screen's own device (or one tapped open).
   bool wakes(const VoiceState& v, uint32_t now_ms, bool idle, bool dark, bool doorbell) const;
 
  private:
+  TimerScreen screen_(const VoiceState& v, uint32_t now_ms, bool idle, bool dark, bool doorbell, bool turn) const;
   std::string focus_;
   bool opened_ = false;
   uint32_t touch_ms_ = 0;

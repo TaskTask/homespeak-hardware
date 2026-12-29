@@ -43,7 +43,7 @@ static void test_chip_tap_opens_for_15_s_and_minimise_closes() {
   TEST_ASSERT_EQUAL(int(TimerScreen::None), int(tv.screen(v, 0, false, false, false)));
   tv.open("t", 1000);
   TEST_ASSERT_EQUAL(int(TimerScreen::Timers), int(tv.screen(v, 1000, false, false, false)));
-  TEST_ASSERT_EQUAL_STRING("t", tv.focus().c_str());
+  TEST_ASSERT_EQUAL_STRING("t", tv.focus(1000).c_str());
   tv.touch(10000);
   TEST_ASSERT_EQUAL(int(TimerScreen::Timers), int(tv.screen(v, 24000, false, false, false)));
   TEST_ASSERT_EQUAL(int(TimerScreen::None), int(tv.screen(v, 25000, false, false, false)));
@@ -134,7 +134,8 @@ static void test_show_asked_and_set_from_the_server() {
   TEST_ASSERT_EQUAL(int(TimerScreen::None), int(tv.screen(v, 30000, true, false, false)));
   tv.show("p", "asked", 31000);
   TEST_ASSERT_EQUAL(int(TimerScreen::Timers), int(tv.screen(v, 100000, true, false, false)));
-  TEST_ASSERT_EQUAL_STRING("p", tv.focus().c_str());
+  TEST_ASSERT_EQUAL_STRING("p", tv.focus(31000).c_str());
+  TEST_ASSERT_EQUAL_STRING("", tv.focus(100000).c_str());  // after its 15 s the idle view shows every timer
   tv.minimise(100000);  // `hide`
   TEST_ASSERT_EQUAL(int(TimerScreen::None), int(tv.screen(v, 100000, true, false, false)));
 }
@@ -152,6 +153,52 @@ static void test_asked_by_voice_counts_from_the_turns_end() {
   tv.update(v, 20000);
   TEST_ASSERT_EQUAL(int(TimerScreen::Timers), int(tv.screen(v, 34000, false, false, false)));
   TEST_ASSERT_EQUAL(int(TimerScreen::None), int(tv.screen(v, 35500, false, false, false)));
+}
+
+static void test_a_just_set_focus_goes_with_its_5_s_so_the_idle_view_shows_cards() {
+  // #87 (bench run Dec 28): three timers, the last one just set by voice (`show` "set" focused on it). After its
+  // 5 s the idle view showed only that timer as one ring; it should show the cards of all three.
+  VoiceState v = linked();
+  v.apply(R"({"t":"timers","list":[)"
+          R"({"id":"e","kind":"timer","label":"egg","name":"egg timer","duration_s":120,"ends_at":1000120.0},)"
+          R"({"id":"r","kind":"timer","label":"rice","name":"rice timer","duration_s":900,"ends_at":1000900.0},)"
+          R"({"id":"b","kind":"timer","label":"bean","name":"bean timer","duration_s":120,"ends_at":1000125.0}]})", 0);
+  TimerViews tv;
+  tv.set_idle(true);
+  tv.show("b", "set", 1000);
+  tv.update(v, 1000);
+  TEST_ASSERT_EQUAL_STRING("b", tv.focus(1000).c_str());
+  TEST_ASSERT_EQUAL_STRING("", tv.focus(6000).c_str());  // the 5 s are up: no focus, even before update()
+  tv.update(v, 6000);
+  TEST_ASSERT_FALSE(tv.opened(6000));
+  TEST_ASSERT_EQUAL(int(TimerScreen::Timers), int(tv.screen(v, 6000, true, false, false)));  // the idle view
+  TEST_ASSERT_EQUAL_STRING("", tv.focus(6000).c_str());
+  // a later tap on a chip focuses again
+  tv.open("r", 7000);
+  TEST_ASSERT_EQUAL_STRING("r", tv.focus(7000).c_str());
+}
+
+static void test_idle_view_counts_as_up_under_the_persons_turn() {
+  // #89 (bench run Dec 28): "close the timer" said over the idle timer view. The wake word brings the person's turn
+  // up, which covers the view; the screen then told the server the view was down, so the model heard "close the
+  // timer" and cancelled it. The idle view is still up for "close" while the turn covers it.
+  VoiceState v = linked();
+  v.apply(kTwo, 0);
+  TimerViews tv;
+  tv.set_idle(true);
+  tv.update(v, 0);
+  TEST_ASSERT_TRUE(tv.timers_up(v, 0, true, false, false));
+  v.apply(R"({"t":"state","phase":"listening","turn":3})", 1000);
+  tv.update(v, 1000);
+  TEST_ASSERT_EQUAL(int(TimerScreen::None), int(tv.screen(v, 1000, true, false, false)));  // the turn covers it
+  TEST_ASSERT_TRUE(tv.timers_up(v, 1000, true, false, false));                            // but it is up
+  TEST_ASSERT_FALSE(tv.timers_up(v, 1000, false, false, false));  // over another page, nothing opened: not up
+  TEST_ASSERT_FALSE(tv.timers_up(v, 1000, true, false, true));    // the doorbell is above it
+  tv.minimise(1000);                                              // the server's `hide`
+  TEST_ASSERT_FALSE(tv.timers_up(v, 1000, true, false, false));
+  // an opened view over another page is up under the turn too
+  tv.open("", 2000);
+  TEST_ASSERT_TRUE(tv.timers_up(v, 2000, false, false, false));
 }
 
 static void test_next_alarm_within_12_hours() {
@@ -240,6 +287,8 @@ int main(int, char**) {
   RUN_TEST(test_next_alarm_within_12_hours);
   RUN_TEST(test_a_ring_that_runs_out_is_missed_for_30_minutes);
   RUN_TEST(test_messages);
+  RUN_TEST(test_a_just_set_focus_goes_with_its_5_s_so_the_idle_view_shows_cards);
+  RUN_TEST(test_idle_view_counts_as_up_under_the_persons_turn);
   RUN_TEST(test_a_link_drop_is_not_a_missed_ring);
   RUN_TEST(test_rings_forgotten_when_the_link_drops);
   RUN_TEST(test_chips_keep_the_order_they_came_in);

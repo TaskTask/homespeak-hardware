@@ -460,7 +460,8 @@ void build_timers(uint32_t now) {
   g_view = new_view(theme_bg());
   chrome(g_view, true);
   const auto run = TimerViews::running(*g_vs);
-  const VoiceTimer* focus = g_tv.focus().empty() ? nullptr : find_timer(g_tv.focus());
+  const std::string f = g_tv.focus(now);
+  const VoiceTimer* focus = f.empty() ? nullptr : find_timer(f);
   if (focus != nullptr || run.size() == 1) {
     one_timer(g_view, focus != nullptr ? *focus : *run[0], now);
   } else if (run.size() <= 4) {
@@ -666,7 +667,7 @@ std::string view_signature(TimerScreen s, const std::vector<ShownRing>& rs, uint
   } else if (s == TimerScreen::Ringing) {
     for (const auto& r : rs) sig += "r" + r.id + (r.own ? "o" : "x") + r.room;
   } else if (s == TimerScreen::Timers) {
-    sig += "f" + g_tv.focus() + "a" + g_tv.armed(now);
+    sig += "f" + g_tv.focus(now) + "a" + g_tv.armed(now);
     for (const VoiceTimer* t : TimerViews::running(*g_vs)) {
       sig += "t" + t->id + t->label + std::to_string(static_cast<long>(t->duration_s));
     }
@@ -768,7 +769,11 @@ void timer_ui_render(uint32_t now) {
     g_view_link = link;
     g_view_sent = false;
   }
-  const bool view_up = s == TimerScreen::Timers || (person_turn && g_tv.opened(now));
+  // Under the person's turn it is up only if nothing else would cover it then: an alert full screen ("done" would
+  // close the timer view instead of the alert).
+  const bool covered = alert != nullptr || (person_turn && g_av.shown(*g_vs, now, g_dark) != nullptr);
+  const bool view_up = s == TimerScreen::Timers ||
+                       (person_turn && !covered && g_tv.timers_up(*g_vs, now, idle, g_dark, doorbell));
   if (link && view_up != g_view_sent) {
     g_view_sent = view_up;
     send(voice_msg_view("timers", view_up));
