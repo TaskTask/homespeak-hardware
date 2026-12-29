@@ -769,7 +769,11 @@ void timer_ui_render(uint32_t now) {
     g_view_link = link;
     g_view_sent = false;
   }
-  const bool view_up = s == TimerScreen::Timers || (person_turn && g_tv.timers_up(*g_vs, now, idle, g_dark, doorbell));
+  // Under the person's turn it is up only if nothing else would cover it then: an alert full screen ("done" would
+  // close the timer view instead of the alert).
+  const bool covered = alert != nullptr || (person_turn && g_av.shown(*g_vs, now, g_dark) != nullptr);
+  const bool view_up = s == TimerScreen::Timers ||
+                       (person_turn && !covered && g_tv.timers_up(*g_vs, now, idle, g_dark, doorbell));
   if (link && view_up != g_view_sent) {
     g_view_sent = view_up;
     send(voice_msg_view("timers", view_up));
