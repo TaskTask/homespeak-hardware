@@ -117,6 +117,12 @@ void TimerViews::update(const VoiceState& v, uint32_t now_ms) {
   // A turn the person started covers the view: its time counts from the turn's end (asked by voice, it opens
   // while the answer is said).
   if (opened_ && v.turn_active() && !v.alert_turn() && now_ms - touch_ms_ < open_ms_) touch_ms_ = now_ms;
+  // Its time is up: the view closes, and its focus goes with it (the idle view after a timer was just set shows
+  // every timer, not that one, #87).
+  if (opened_ && !opened(now_ms)) {
+    opened_ = false;
+    focus_.clear();
+  }
 }
 
 void TimerViews::set_idle(bool idle) {
@@ -129,8 +135,17 @@ void TimerViews::dismiss_missed(const std::string& id) {
 }
 
 TimerScreen TimerViews::screen(const VoiceState& v, uint32_t now_ms, bool idle, bool dark, bool doorbell) const {
+  return screen_(v, now_ms, idle, dark, doorbell, true);
+}
+
+bool TimerViews::timers_up(const VoiceState& v, uint32_t now_ms, bool idle, bool dark, bool doorbell) const {
+  return screen_(v, now_ms, idle, dark, doorbell, false) == TimerScreen::Timers;
+}
+
+TimerScreen TimerViews::screen_(const VoiceState& v, uint32_t now_ms, bool idle, bool dark, bool doorbell,
+                                bool turn) const {
   // A turn the person started covers everything here; the server's alert turn (for a ring) does not.
-  if (v.turn_active() && !v.alert_turn()) return TimerScreen::None;
+  if (turn && v.turn_active() && !v.alert_turn()) return TimerScreen::None;
   const std::vector<ShownRing> rs = rings(v);
   if (!rs.empty()) {
     const bool own = std::any_of(rs.begin(), rs.end(), [](const ShownRing& r) { return r.own; });
