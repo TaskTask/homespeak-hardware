@@ -42,7 +42,11 @@ Home Assistant is used only to read and control devices. There is no Assist pipe
 - Knowing *who* is speaking (speaker ID). Everyone gets the same assistant. See open question 11.
 - Wake-word-free offline commands. Without the server, the only voice features are the ones on the device
   (ocean noise keeps playing, timers already set still ring). See Failure modes.
-- Music or podcast playback. The speaker is a 3 W bedside speaker; this is not a media player.
+- Music or podcast playback *on the bedside speaker as its main job*. It is a 3 W speaker, not a hi-fi. Music
+  itself is no longer a non-goal (2026-12-30): voice plays music on the Home Assistant or Music Assistant speakers
+  listed by name in `entities.yaml` ("play Norah Jones on the kitchen speaker"), and on a Homespeak device that says it can play music
+  ([homespeak #11](https://github.com/TaskTask/homespeak/issues/11), homespeak `src/homespeak/voice/tools/music.py`,
+  `docs/plans/2026-12-22-music-on-every-device.md`). Music and the sleep sound replace each other on a device.
 - Any change to the NSPanel Lovelace UI add-on. The screen's pages still come from it, unchanged.
 - Signed firmware, secure boot, flash encryption (same scope as the screen; see Security).
 
@@ -545,9 +549,18 @@ device's side → a fuzzy match above a threshold. If it's still ambiguous, the 
 the model asks ("the left lamp or the right one?"). A target that resolves to nothing is an error the model reports;
 it never guesses an entity.
 
-**Confirmation.** Entities marked `confirm: true` in the entity file (garage door, a lock) need the model to ask
-and the user to say yes in a follow-up before the server will run the action. The server checks this itself; it
-does not trust the model to have asked.
+**Safe mode** (replaces `confirm: true` for security devices, 2026-12-30; homespeak #12, `voice/ha/safety.py`).
+Locks, garage doors, alarm panels and door openers are security devices. With safe mode on, voice can read their
+state ("is the front door locked?", "is the garage open?") and move them only in the safe direction: lock a lock,
+close a garage door. Unlock, open and disarm are refused, and so is anything that would do them indirectly ("let the
+dog walker in", a scene that includes one; a script's steps can't be seen, so no script that unlocks or opens
+anything is listed). The refusal is enforced in the tool layer (`ha_control`), on
+the service about to be called, before any call to Home Assistant, whatever the model asks for. A "yes" after a
+refusal changes nothing, and nor does a web result. The assistant says it can't do that from here, and the screen
+shows the same. Safe mode is `safe_mode:` in `entities.yaml`, on when absent, and is changed only in that file,
+never by voice. Each entity's class (`security: lock | garage | status | none`) says which direction is safe; it is
+worked out from HA when not set. Who is speaking (speaker ID) is never an input to it. `confirm: true` remains for
+other entities that should ask first.
 
 ### Home Assistant client
 
@@ -606,11 +619,9 @@ rooms:
     entities:                             # no include_area: only these
       light.kitchen_main: { names: [kitchen lights] }
       cover.garage_door:
-        names: [garage, garage door]
-        confirm: true                     # asks before acting
+        names: [garage, garage door]      # safe mode: status and close only, never open
       lock.front_door:
-        names: [front door]
-        read_only: true                   # voice can say if it's locked; it can't unlock it
+        names: [front door]               # safe mode: status and lock only, never unlock
 
 groups:
   all bedroom lights: [light.bedside_left, light.bedside_right, light.bedroom_ceiling]
@@ -621,8 +632,12 @@ Rules:
 - An `include_area` brings in only the listed `domains`; `exclude` takes glob patterns on entity ids.
 - Listing an entity under `entities:` includes it even outside the area, and adds its names.
 - An entity without names gets its HA friendly name as its only name.
-- `read_only`: state yes, control no. `confirm`: control only after a spoken yes.
-- Locks, alarms and garage doors are never brought in by an area include, only by name.
+- `read_only`: state yes, control no. `confirm`: control only after a spoken yes (not used for security devices:
+  safe mode decides those).
+- `safe_mode: true` (top level, the default): security devices answer status and move only in their safe direction
+  (above). `security:` on an entity sets its class when HA's own can't tell.
+- Locks, alarms, garage doors, gates and doors, scenes, scripts and media players are never brought in by an area
+  include, only by name. A lock or an alarm can't be marked `security: none`.
 - `voice-ents check` validates the file against live HA: unknown ids, names used twice in one room, areas that
   don't exist, and what each include actually brought in. `voice-ents show bedroom` prints exactly what voice
   sees. The check runs at server start; a bad file refuses to load (the server keeps the last good one).
@@ -950,8 +965,8 @@ The first set is about 80 cases: 40 HA (every room, "my", ambiguity, confirm, re
 - **Mute** stops the frames at the source (above).
 - **Stored audio** is turn audio only, kept 14 days unless promoted to an eval case. The family should know this;
   open question 7.
-- **Tool limits** are enforced by the server, not the prompt: unlisted entities don't exist, `read_only` and
-  `confirm` are checked in code.
+- **Tool limits** are enforced by the server, not the prompt: unlisted entities don't exist, `read_only`,
+  `confirm` and safe mode (no unlock, open or disarm) are checked in code.
 - **Out of scope**, as on the screen: signed OTA, secure boot, flash encryption. Anyone with the admin password or
   USB access can reflash the XIAO.
 
@@ -1039,10 +1054,14 @@ be run.
 Both nightstands live. Watch the turn log daily: promote misses to eval cases, add aliases, tune endpointing.
 Meet the latency targets.
 
-### Phase 3: later
+### Later work
 
-Weather, calendar and shopping list tools; a custom wake word; screen → XIAO direct sleep-sound control when the server
-is down (open question 10); XMOS updates over I2C; speaker ID if wanted.
+Later work is tracked as issues, not in this doc:
+[homespeak's voice-assistant issues](https://github.com/TaskTask/homespeak/issues?q=is%3Aopen+label%3Avoice-assistant)
+(and this repo's issues for the firmware). The old phase 3 list has been built, or each item has its own issue there.
+Weather, calendar and the shopping list are built (homespeak #13, #14, #15). Speaker ID is built and enrolled (homespeak #18).
+The custom wake word is homespeak #16, and sleep-sound control from the screen when the server is down (open
+question 10) is homespeak #17. XMOS updates over I2C were written for the XIAO board and have no issue.
 
 ## Open questions
 
