@@ -43,8 +43,8 @@ Home Assistant is used only to read and control devices. There is no Assist pipe
 - Wake-word-free offline commands. Without the server, the only voice features are the ones on the device
   (ocean noise keeps playing, timers already set still ring). See Failure modes.
 - Music or podcast playback *on the bedside speaker as its main job*. It is a 3 W speaker, not a hi-fi. Music
-  itself is no longer a non-goal (2026-12-30): voice plays music on any speaker Home Assistant or Music Assistant
-  knows ("play Norah Jones on the kitchen speaker"), and on a Homespeak device that says it can play music
+  itself is no longer a non-goal (2026-12-30): voice plays music on the Home Assistant or Music Assistant speakers
+  listed by name in `entities.yaml` ("play Norah Jones on the kitchen speaker"), and on a Homespeak device that says it can play music
   ([homespeak #11](https://github.com/TaskTask/homespeak/issues/11), homespeak `src/homespeak/voice/tools/music.py`,
   `docs/plans/2026-12-22-music-on-every-device.md`). Music and the sleep sound replace each other on a device.
 - Any change to the NSPanel Lovelace UI add-on. The screen's pages still come from it, unchanged.
@@ -636,7 +636,8 @@ Rules:
   safe mode decides those).
 - `safe_mode: true` (top level, the default): security devices answer status and move only in their safe direction
   (above). `security:` on an entity sets its class when HA's own can't tell.
-- Locks, alarms and garage doors are never brought in by an area include, only by name.
+- Locks, alarms, garage doors, gates and doors, scenes, scripts and media players are never brought in by an area
+  include, only by name. A lock or an alarm can't be marked `security: none`.
 - `voice-ents check` validates the file against live HA: unknown ids, names used twice in one room, areas that
   don't exist, and what each include actually brought in. `voice-ents show bedroom` prints exactly what voice
   sees. The check runs at server start; a bad file refuses to load (the server keeps the last good one).
@@ -1058,7 +1059,7 @@ Meet the latency targets.
 Later work is tracked as issues, not in this doc:
 [homespeak's voice-assistant issues](https://github.com/TaskTask/homespeak/issues?q=is%3Aopen+label%3Avoice-assistant)
 (and this repo's issues for the firmware). The old phase 3 list has been built, or each item has its own issue there.
-Weather, calendar and the shopping list are built (homespeak #13, #14, #15). Speaker ID is built and waits for enrollment (homespeak #18).
+Weather, calendar and the shopping list are built (homespeak #13, #14, #15). Speaker ID is built and enrolled (homespeak #18).
 The custom wake word is homespeak #16, and sleep-sound control from the screen when the server is down (open
 question 10) is homespeak #17. XMOS updates over I2C were written for the XIAO board and have no issue.
 
